@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: backend
+  datasource:
+    url: jdbc:postgresql://localhost:5432/${POSTGRES_DB:hoesikday}
+    username: ${POSTGRES_USER:hoesikday}
+    password: ${POSTGRES_PASSWORD:hoesikday}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    # schema.sql을 Hibernate 스키마 생성 이후에 실행
+    defer-datasource-initialization: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  sql:
+    init:
+      # 기본값(embedded)은 내장 DB에서만 schema.sql을 실행하므로 PostgreSQL에서도 실행되게 한다
+      mode: always
+
+logging:
+  level:
+    org.hibernate.SQL: debug
+    org.hibernate.orm.jdbc.bind: trace
