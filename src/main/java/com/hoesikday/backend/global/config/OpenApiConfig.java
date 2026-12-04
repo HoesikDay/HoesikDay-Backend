@@ -1,7 +1,9 @@
 package com.hoesikday.backend.global.config;
 
+import com.hoesikday.backend.global.auth.CurrentUser;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -15,6 +17,11 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class OpenApiConfig {
+
+	static {
+		// @CurrentUser 파라미터는 요청 값이 아니라 토큰에서 채우므로 문서에 보이지 않게 한다
+		SpringDocUtils.getConfig().addAnnotationsToIgnore(CurrentUser.class);
+	}
 
 	@Bean
 	public OpenAPI openApi() {
