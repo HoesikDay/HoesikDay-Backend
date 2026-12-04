@@ -122,7 +122,12 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 			result = transactionTemplate.execute(status -> sync(csvPath, LocalDateTime.now()));
 		} catch (RuntimeException e) {
 			syncRun.fail(failureMessage(e));
-			syncRunRepository.save(syncRun);
+			try {
+				syncRunRepository.save(syncRun);
+			} catch (RuntimeException saveError) {
+				// 이력 저장 실패가 원래 적재 오류를 덮지 않도록, 원래 예외에 붙여서 함께 던진다
+				e.addSuppressed(saveError);
+			}
 			throw e;
 		}
 		syncRun.succeed(result.inserted(), result.updated(), result.closed());
