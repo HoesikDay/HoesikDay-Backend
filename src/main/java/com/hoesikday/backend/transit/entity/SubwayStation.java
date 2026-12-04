@@ -13,6 +13,9 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.locationtech.jts.geom.Point;
 
 /**
  * 지하철역
@@ -42,16 +45,17 @@ public class SubwayStation {
 	@Column(name = "line", length = 20, nullable = false)
 	private String line;
 
-	/** 역 좌표 (위도, 경도) */
-	@Column(name = "location", length = 100, nullable = false)
-	private String location;
+	/** 역 좌표 (WGS84, x = 경도, y = 위도) */
+	@JdbcTypeCode(SqlTypes.GEOGRAPHY)
+	@Column(name = "location", columnDefinition = "geography(Point, 4326)", nullable = false)
+	private Point location;
 
 	/** 역 ID (외부 데이터 출처의 역 코드, 참고용이라 비어 있을 수 있음) */
 	@Column(name = "source_code", length = 20)
 	private String sourceCode;
 
 	@Builder
-	private SubwayStation(String name, String line, String location, String sourceCode) {
+	private SubwayStation(String name, String line, Point location, String sourceCode) {
 		this.name = requireNonNull(name, "name은 필수입니다.");
 		this.line = requireNonNull(line, "line은 필수입니다.");
 		this.location = requireNonNull(location, "location은 필수입니다.");

@@ -49,3 +49,6 @@ logs/
 ### OS ###
 .DS_Store
 Thumbs.db
+### 데이터 (원본·정제 CSV는 용량이 커서 커밋하지 않음) ###
+data/
+__pycache__/

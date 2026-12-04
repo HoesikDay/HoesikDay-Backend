@@ -21,6 +21,8 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.NotFound;
+import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.annotations.SQLRestriction;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
@@ -55,8 +57,15 @@ public class VenueCandidate {
 	@JoinColumn(name = "room_id", nullable = false)
 	private Room room;
 
-	/** 음식점 (FK: restaurant_id, DB에 없는 장소면 null) */
-	@ManyToOne(fetch = FetchType.LAZY)
+	/**
+	 * 음식점 (FK: restaurant_id, DB에 없는 장소거나 폐업 처리된 음식점이면 null)
+	 * <p>
+	 * Restaurant의 @SQLRestriction("closed_at IS NULL") 때문에 폐업 음식점은 FK 값이 있어도 행을 찾지 못한다.
+	 * @NotFound(IGNORE)가 없으면 지연 로딩 때 EntityNotFoundException이 나므로 null로 처리한다.
+	 * Hibernate는 @NotFound 연관을 지연 로딩할 수 없어(행이 있는지 알아야 null 여부를 정할 수 있음) EAGER로 둔다.
+	 */
+	@ManyToOne(fetch = FetchType.EAGER)
+	@NotFound(action = NotFoundAction.IGNORE)
 	@JoinColumn(name = "restaurant_id")
 	private Restaurant restaurant;
 
