@@ -12,6 +12,15 @@ docker compose up -d
   docker compose down -v && docker compose up -d
   ```
 
+## API 문서 (Swagger)
+
+서버를 켜고(`./gradlew bootRun`) 브라우저에서 엽니다.
+
+- 화면: http://localhost:8080/swagger-ui.html (`/swagger-ui/index.html`로 이동)
+- OpenAPI JSON: http://localhost:8080/v3/api-docs
+
+API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 적습니다.
+
 ## 테스트
 
 ```bash
@@ -33,6 +42,8 @@ Python 없이 Docker로 실행하려면:
 docker run --rm -v "$(pwd):/app" -w /app python:3.13-slim \
   sh -c "pip install -q -r scripts/restaurants/requirements.txt && python -m unittest discover -s scripts/restaurants -v"
 ```
+
+지하철역 정제 스크립트 테스트도 같은 방식입니다 (`scripts/restaurants` 대신 `scripts/stations`).
 
 ## 음식점 데이터 적재
 
@@ -131,3 +142,59 @@ SELECT id, display_name FROM restaurants WHERE closed_at IS NULL AND display_nam
 ```
 
 **profile 없이 실행**: `./gradlew bootRun`으로 서버를 켰을 때 로그에 `음식점 적재`가 나오지 않아야 합니다.
+
+## 지하철역 데이터 적재
+
+집 근처역 선택, 역 검색, 주소의 "OO역 도보 N분", 이동 시간 계산에 쓰는 수도권(서울·경기·인천) 지하철역을 `subway_stations` 테이블에 넣습니다.
+원본과 정제 CSV는 `data/` 아래에 두고 커밋하지 않습니다.
+
+### 1. 원본 받기
+
+- 공공데이터포털 전국도시철도역사정보표준데이터에서 `전체_도시철도역사정보_YYYYMMDD.xlsx`를 받습니다.
+- `data/stations/raw/` 아래에 둡니다.
+
+### 2. 정제 (`scripts/stations/normalize.py`)
+
+```bash
+docker run --rm -v "$(pwd):/app" -w /app python:3.13-slim \
+  sh -c "pip install -q -r scripts/stations/requirements.txt && python scripts/stations/normalize.py \
+    --input data/stations/raw/전체_도시철도역사정보_YYYYMMDD.xlsx \
+    --output data/stations/stations_normalized.csv"
+```
+
+- 수도권 밖 도시철도와 자기부상철도를 빼고, 역사 주소가 서울·경기·인천인 역만 남깁니다 (1호선 충남 구간, 경춘선 강원 구간 제외).
+- 노선명을 부르는 이름으로 바꿉니다 (경부선·경인선 → 1호선, 분당선·수인선 → 수인분당선 등). 원본은 법정 노선(선로) 기준이라, 경원선은 용산~왕십리를 경의중앙선, 청량리부터를 1호선으로 나눕니다(`LINE_BY_STATION`).
+- **표에 없는 노선명이 나오면 멈춥니다.** 새 노선이 생겼다는 뜻이니 스크립트의 `LINE_NAMES` 또는 `EXCLUDED_LINES`에 추가하세요.
+- 역 이름은 괄호 부제와 끝의 "역"을 뗀 기본 이름입니다 (`청량리(서울시립대입구)`, `청량리역` → `청량리`). 같은 역·같은 노선 중복 행은 하나로 합칩니다.
+- 같은 노선에서 역번호가 같은데 이름이 다른 행은 한 역으로 합치고 괄호 없는 이름을 남깁니다 (7호선 `이수`와 `총신대입구(이수)` → `이수`).
+- 좌표가 주소의 시·도와 맞지 않는 행은 빼고 실행 결과에 `[좌표 오류로 제외]`로 출력합니다 (현재 양원역).
+- 원본 오류는 수정 표 `FIXES`로 고칩니다.
+  - 빠진 노선 보충: 2호선 까치산 (5호선 까치산 좌표 사용)
+  - 다른 역 좌표가 들어간 역: 4호선 이촌 (원본 좌표가 신용산과 같음 → 경의중앙선 이촌 좌표 사용)
+  - 고칠 수 없는 역 제외: 5호선 마곡 (원본 좌표가 발산과 같고, 빌려올 다른 노선이 없음)
+- 같은 노선에서 이름이 다른 두 역이 100m 안에 있으면 멈춥니다. 한쪽에 다른 역 좌표가 들어간 경우라서, 확인한 뒤 `FIXES`에 추가하세요.
+
+출력 CSV 컬럼: `name, line, region, longitude, latitude, source_code`
+(`region`은 `StationRegion` enum 이름, `source_code`는 원본 역번호이며 운영기관마다 번호가 겹쳐 참고용입니다)
+
+### 3. 적재
+
+```bash
+./gradlew bootRun --args='--spring.profiles.active=load-stations'
+```
+
+- CSV 경로 기본값은 `data/stations/stations_normalized.csv`이고, `--station.load.csv-path=<경로>`로 바꿀 수 있습니다.
+- (역 이름, 호선)이 같으면 같은 역입니다. 새 역은 추가하고, 이미 있는 역은 **지역·좌표·역 코드가 바뀐 경우에만** 갱신하므로 역 ID가 유지됩니다.
+- CSV에 없는 역은 **지우지 않고** 로그에 경고만 남깁니다. 사용자 집 근처역, 구간, 막차가 역을 참조하기 때문입니다. 역 이름이 바뀐 경우(예: 당고개 → 불암산)는 참조를 옮긴 뒤 직접 정리하세요.
+- CSV 형식이 틀리거나(헤더, 지역 값) 같은 역·호선이 두 번 나오면 아무것도 쓰지 않고 멈춥니다. 전체가 한 트랜잭션이고, 다른 적재가 실행 중이면 실패합니다(advisory lock).
+
+### 4. 적재 결과 확인
+
+같은 CSV로 다시 적재하면 로그에 `추가 0개, 갱신 0개`가 나와야 합니다.
+
+```sql
+SELECT line, count(*) FROM subway_stations GROUP BY line ORDER BY line;
+
+-- 이름이 같은 다른 역은 지역으로 구분된다
+SELECT name, line, region FROM subway_stations WHERE name = '양평';
+```

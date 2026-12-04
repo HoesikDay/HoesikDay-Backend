@@ -25,3 +25,10 @@ logging:
   level:
     org.hibernate.SQL: debug
     org.hibernate.orm.jdbc.bind: trace
+springdoc:
+  swagger-ui:
+    # API·메서드를 이름순으로 보여준다 (기본값은 코드에 선언한 순서)
+    tags-sorter: alpha
+    operations-sorter: alpha
+  # 응답의 기본 media type을 application/json으로 표시한다 (기본값 */*)
+  default-produces-media-type: application/json
