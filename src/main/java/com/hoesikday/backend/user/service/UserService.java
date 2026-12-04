@@ -7,6 +7,7 @@ import com.hoesikday.backend.transit.entity.SubwayStation;
 import com.hoesikday.backend.transit.exception.TransitErrorCode;
 import com.hoesikday.backend.transit.exception.TransitException;
 import com.hoesikday.backend.transit.repository.SubwayStationRepository;
+import com.hoesikday.backend.transit.service.StationService;
 import com.hoesikday.backend.user.dto.CreateUserRequest;
 import com.hoesikday.backend.user.dto.CreateUserResponse;
 import com.hoesikday.backend.user.dto.MyInfoResponse;
@@ -18,7 +19,6 @@ import com.hoesikday.backend.user.exception.UserException;
 import com.hoesikday.backend.user.repository.DeviceTokenRepository;
 import com.hoesikday.backend.user.repository.UserRepository;
 import com.hoesikday.backend.user.token.DeviceTokens;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +36,7 @@ public class UserService {
 	private final UserRepository userRepository;
 	private final DeviceTokenRepository deviceTokenRepository;
 	private final SubwayStationRepository subwayStationRepository;
+	private final StationService stationService;
 
 	/**
 	 * 새 사용자를 내 정보와 함께 만들고 이 기기의 토큰을 발급한다.
@@ -46,10 +47,14 @@ public class UserService {
 	 */
 	@Transactional
 	public CreateUserResponse create(CreateUserRequest request, String userAgent) {
+		SubwayStation homeStation = findHomeStation(request.homeStationId());
+
 		User user = User.builder().name(request.name().strip()).build();
+		if (homeStation != null) {
+			user.chooseHomeStation(homeStation);
+		}
 		user.updateProfile(
 			request.name().strip(),
-			findHomeStation(request.homeStationId()),
 			Set.copyOf(requireNonNullElse(request.dietTags(), List.of())),
 			blankToNull(request.dietNote()),
 			requireNonNullElse(request.drinks(), true));
@@ -76,17 +81,22 @@ public class UserService {
 	@Transactional
 	public MyInfoResponse updateMyInfo(Long userId, UpdateMyInfoRequest request) {
 		User user = findUser(userId);
-		SubwayStation homeStation = request.getHomeStationId() == null
-			? user.getHomeStation()
-			: findHomeStation(request.getHomeStationId().orElse(null));
+		if (request.getHomeStationId() != null) {
+			// null을 보냈으면 집을 지운다 (근처역·주소 어느 쪽이든)
+			SubwayStation homeStation = findHomeStation(request.getHomeStationId().orElse(null));
+			if (homeStation == null) {
+				user.clearHome();
+			} else {
+				user.chooseHomeStation(homeStation);
+			}
+		}
 
 		user.updateProfile(
 			request.getName() == null ? user.getName() : request.getName().strip(),
-			homeStation,
 			request.getDietTags() == null ? user.getDietTags() : Set.copyOf(request.getDietTags()),
 			request.getDietNote() == null ? user.getDietNote() : blankToNull(request.getDietNote().orElse(null)),
 			request.getDrinks() == null ? user.isDrinks() : request.getDrinks());
-		return MyInfoResponse.of(user, homeStationOf(homeStation));
+		return MyInfoResponse.of(user, homeStationOf(user.getHomeStation()));
 	}
 
 	/**
@@ -99,7 +109,7 @@ public class UserService {
 		if (stationId == null) {
 			return null;
 		}
-		return representativeOf(subwayStationRepository.findById(stationId)
+		return stationService.representativeOf(subwayStationRepository.findById(stationId)
 			.orElseThrow(() -> new TransitException(TransitErrorCode.SUBWAY_STATION_NOT_FOUND)));
 	}
 
@@ -109,18 +119,7 @@ public class UserService {
 
 	/** 집 근처역을 역 검색 결과와 같은 형식(같은 이름·지역 묶음)으로. 근처역이 없으면 null */
 	private StationSearchResponse homeStationOf(SubwayStation station) {
-		return station == null ? null : StationSearchResponse.of(stationGroupOf(station));
-	}
-
-	/** 같은 이름·지역 묶음의 대표 역 (가장 작은 ID, 역 검색의 stationId와 같다) */
-	private SubwayStation representativeOf(SubwayStation station) {
-		return stationGroupOf(station).stream()
-			.min(Comparator.comparing(SubwayStation::getId))
-			.orElse(station);
-	}
-
-	private List<SubwayStation> stationGroupOf(SubwayStation station) {
-		return subwayStationRepository.findByNameAndRegion(station.getName(), station.getRegion());
+		return station == null ? null : StationSearchResponse.of(stationService.groupOf(station));
 	}
 
 	private static String blankToNull(String value) {

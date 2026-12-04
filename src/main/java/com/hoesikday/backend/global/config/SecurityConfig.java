@@ -44,6 +44,8 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.POST, "/api/users").permitAll()
 				// 역 검색
 				.requestMatchers(HttpMethod.GET, "/api/stations").permitAll()
+				// 주소 검색 (방장은 회식을 만들 때 토큰 없이 회사 주소를 검색한다)
+				.requestMatchers(HttpMethod.GET, "/api/addresses").permitAll()
 				// Swagger
 				.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
 				// 오류 응답 경로 (컨트롤러 밖 오류를 Spring Boot가 /error로 보낸다)

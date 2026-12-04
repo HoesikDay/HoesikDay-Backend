@@ -1,5 +1,6 @@
 package com.hoesikday.backend.transit.service;
 
+import com.hoesikday.backend.global.geo.GeoPoints;
 import com.hoesikday.backend.transit.dto.StationSearchResponse;
 import com.hoesikday.backend.transit.entity.StationRegion;
 import com.hoesikday.backend.transit.entity.SubwayStation;
@@ -8,8 +9,10 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.locationtech.jts.geom.Point;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +23,9 @@ public class StationService {
 
 	/** 검색 결과 최대 개수 (역·지역 묶음 기준) */
 	static final int MAX_RESULTS = 20;
+
+	/** 근처역으로 볼 최대 거리 (미터). 이보다 멀면 근처역이 없다고 본다 */
+	static final double NEAREST_MAX_METERS = 10_000;
 
 	private final SubwayStationRepository subwayStationRepository;
 
@@ -46,6 +52,29 @@ public class StationService {
 				.thenComparing(StationSearchResponse::region))
 			.limit(MAX_RESULTS)
 			.toList();
+	}
+
+	/**
+	 * 좌표에서 가장 가까운 역 (같은 이름·지역 묶음의 대표 역). 집 주소의 근처역을 정할 때 쓴다.
+	 *
+	 * @return {@link #NEAREST_MAX_METERS} 안에 역이 없으면 빈 값 (수도권 밖 주소 등)
+	 */
+	public Optional<SubwayStation> findNearest(Point location) {
+		return subwayStationRepository.findNearest(
+				GeoPoints.latitude(location), GeoPoints.longitude(location), NEAREST_MAX_METERS)
+			.map(this::representativeOf);
+	}
+
+	/** 같은 이름·지역 묶음의 대표 역 (가장 작은 ID, 역 검색의 stationId와 같다) */
+	public SubwayStation representativeOf(SubwayStation station) {
+		return groupOf(station).stream()
+			.min(Comparator.comparing(SubwayStation::getId))
+			.orElse(station);
+	}
+
+	/** 같은 이름·지역의 역들 (호선만 다른 같은 역) */
+	public List<SubwayStation> groupOf(SubwayStation station) {
+		return subwayStationRepository.findByNameAndRegion(station.getName(), station.getRegion());
 	}
 
 	/**
