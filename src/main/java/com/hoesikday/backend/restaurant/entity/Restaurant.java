@@ -12,19 +12,25 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 import org.locationtech.jts.geom.Point;
 
 /**
  * 음식점
+ * <p>
+ * 폐업 처리된 가게(closed_at이 있는 행)는 JPA 조회 결과에 나오지 않는다 ({@link SQLRestriction}).
+ * 적재기(RestaurantCsvLoader)는 JdbcTemplate을 쓰므로 이 조건의 영향을 받지 않는다.
  */
 @Getter
 @Entity
+@SQLRestriction("closed_at IS NULL")
 @Table(
 	name = "restaurants",
 	uniqueConstraints = @UniqueConstraint(name = "uk_restaurants_license_no", columnNames = "license_no")
@@ -62,6 +68,15 @@ public class Restaurant extends BaseTimeEntity {
 	/** 카카오 장소 ID (카카오 지도와 매칭된 경우에만 존재) */
 	@Column(name = "kakao_place_id", length = 20)
 	private String kakaoPlaceId;
+
+	/**
+	 * 폐업 처리 일시 (영업 중이면 null)
+	 * <p>
+	 * 적재 때 원본에서 빠진 가게에 기록한다. 장소 후보(venue_candidates)가 참조할 수 있어 행을 지우지 않는다.
+	 * 검색·추천은 closed_at IS NULL인 가게만 대상으로 한다.
+	 */
+	@Column(name = "closed_at")
+	private LocalDateTime closedAt;
 
 	@Builder
 	private Restaurant(String licenseNo, String displayName, RestaurantCategory category, String roadAddress,
