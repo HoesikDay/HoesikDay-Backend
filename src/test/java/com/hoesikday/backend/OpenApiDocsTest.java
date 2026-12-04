@@ -29,7 +29,7 @@ class OpenApiDocsTest {
 	void OpenAPI_문서에_API가_들어_있다() throws Exception {
 		mockMvc.perform(get("/v3/api-docs"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.info.title").value("회식데이 API"))
+			.andExpect(jsonPath("$.info.title").value("회식날 API"))
 			.andExpect(jsonPath("$.paths['/api/stations'].get.summary").value("역 이름 검색"));
 	}
 

@@ -19,8 +19,8 @@ public class OpenApiConfig {
 	@Bean
 	public OpenAPI openApi() {
 		return new OpenAPI().info(new Info()
-			.title("회식데이 API")
-			.description("회식 일정·장소를 정하는 회식데이 백엔드 API")
+			.title("회식날 API")
+			.description("직장인을 위한 회식 조율 서비스 회식날 백엔드 API")
 			.version("v1"));
 	}
 }
