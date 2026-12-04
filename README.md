@@ -58,14 +58,16 @@ docker run --rm -v "$(pwd):/app" -w /app python:3.13-slim \
 - `load-restaurants` profile일 때만 적재가 실행되고, 웹 서버 없이 적재가 끝나면 종료됩니다. profile 없이 서버를 켜면 적재하지 않습니다.
 - CSV 경로 기본값은 `data/restaurants/restaurants_normalized.csv`이고, `--restaurant.load.csv-path=<경로>`로 바꿀 수 있습니다.
 - 적재는 CSV 기준 **동기화**입니다.
-  - CSV에 있는 가게: 1,000건 단위 batch로 추가하거나 갱신합니다(`ON CONFLICT (license_no) DO UPDATE`). 여러 번 실행해도 중복이 생기지 않고, 폐업 처리됐던 가게가 다시 나타나면 영업 중으로 되돌립니다.
+  - CSV에 있는 가게: 새 가게는 추가하고, 이미 있는 가게는 **이름·카테고리·주소·좌표가 바뀐 경우에만** 갱신합니다(1,000건 단위 batch, `ON CONFLICT (license_no) DO UPDATE`). 여러 번 실행해도 중복이 생기지 않고, 폐업 처리됐던 가게가 다시 나타나면 영업 중으로 되돌립니다.
+    - 바뀐 게 없는 가게는 DB에 보내지 않습니다. PostgreSQL은 UPDATE마다 새 행 버전을 만들어서, 같은 내용으로 전체를 갱신하면 테이블·인덱스가 커지고 조회가 느려집니다.
   - CSV에 없는 영업 중 가게: `closed_at`을 기록해 **폐업 처리**합니다. 장소 후보(`venue_candidates`)가 참조할 수 있어 행을 지우지 않습니다.
     - JPA 조회에서는 `@SQLRestriction("closed_at IS NULL")`로 폐업 가게가 자동으로 빠지고, 장소 후보의 `restaurant`는 null이 됩니다.
     - **네이티브 SQL**(PostGIS 반경 조회 등)에는 이 조건이 붙지 않으므로 `closed_at IS NULL`을 직접 넣어야 합니다.
 - 전체를 한 트랜잭션으로 적재하므로 중간에 실패하면 아무것도 바뀌지 않습니다.
-- 폐업 처리 대상이 영업 중 가게의 10%를 넘으면 잘못된 파일로 보고 적재를 중단합니다(전체 롤백). 의도한 경우라면 `--restaurant.load.max-close-ratio=<0~1>`로 허용 비율을 올리세요.
-- 실행마다 `restaurant_sync_runs`에 결과(추가·갱신·폐업 건수, 성공/실패와 오류 내용)가 남습니다.
-- 로그에 추가·갱신·영업 재개·폐업 건수, 테이블의 영업 중/전체 건수, 카테고리별 건수, 소요 시간이 나옵니다.
+- 폐업 처리 대상이 영업 중 가게의 10%를 넘으면 잘못된 파일로 보고 DB에 쓰기 전에 적재를 중단합니다. 의도한 경우라면 `--restaurant.load.max-close-ratio=<0~1>`로 허용 비율을 올리세요.
+- 다른 적재가 실행 중이면 기다리지 않고 실패합니다(PostgreSQL advisory lock). 앞선 적재가 끝난 뒤 다시 실행하세요.
+- 실행마다 `restaurant_sync_runs`에 결과(추가·갱신·폐업 건수, 성공/실패와 오류 내용)가 남습니다. `updated`는 실제로 내용이 바뀐 가게 수입니다.
+- 로그에 추가·갱신·영업 재개·변경 없음·폐업 건수, 테이블의 영업 중/전체 건수, 카테고리별 건수, 소요 시간이 나옵니다.
 
 ### 4. 적재 결과 확인
 
@@ -75,7 +77,7 @@ DB에 접속합니다 (계정·DB 이름은 `.env`의 `POSTGRES_USER`, `POSTGRES
 docker exec -it hoesikday-db psql -U <POSTGRES_USER> -d <POSTGRES_DB>
 ```
 
-**건수**: 영업 중 건수가 적재 로그의 CSV 건수와 같아야 합니다. 적재를 다시 실행해도 그대로여야 합니다.
+**건수**: 영업 중 건수가 적재 로그의 CSV 건수와 같아야 합니다. 같은 CSV로 적재를 다시 실행하면 건수는 그대로이고, 로그에 `추가 0건, 갱신 0건`이 나와야 합니다.
 
 ```sql
 SELECT count(*) FILTER (WHERE closed_at IS NULL) AS active, count(*) AS total FROM restaurants;
