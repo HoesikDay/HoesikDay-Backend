@@ -4,6 +4,8 @@ import static java.util.Objects.requireNonNull;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -37,13 +39,18 @@ public class SubwayStation {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	/** 역 이름 */
+	/** 역 이름 (괄호 부제와 끝의 "역"을 뗀 기본 이름, 예: "강남") */
 	@Column(name = "name", length = 50, nullable = false)
 	private String name;
 
 	/** 호선 */
 	@Column(name = "line", length = 20, nullable = false)
 	private String line;
+
+	/** 지역 (이름이 같은 다른 역 구분용) */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "region", length = 10, nullable = false)
+	private StationRegion region;
 
 	/** 역 좌표 (WGS84, x = 경도, y = 위도) */
 	@JdbcTypeCode(SqlTypes.GEOGRAPHY)
@@ -55,9 +62,10 @@ public class SubwayStation {
 	private String sourceCode;
 
 	@Builder
-	private SubwayStation(String name, String line, Point location, String sourceCode) {
+	private SubwayStation(String name, String line, StationRegion region, Point location, String sourceCode) {
 		this.name = requireNonNull(name, "name은 필수입니다.");
 		this.line = requireNonNull(line, "line은 필수입니다.");
+		this.region = requireNonNull(region, "region은 필수입니다.");
 		this.location = requireNonNull(location, "location은 필수입니다.");
 		this.sourceCode = sourceCode;
 	}

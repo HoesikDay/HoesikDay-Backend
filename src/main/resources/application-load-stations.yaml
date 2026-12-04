@@ -1,0 +1,10 @@
+# 지하철역 적재 전용 profile: ./gradlew bootRun --args='--spring.profiles.active=load-stations'
+spring:
+  main:
+    # 웹 서버를 띄우지 않는다. 적재(ApplicationRunner)가 끝나면 애플리케이션이 스스로 종료된다
+    web-application-type: none
+
+station:
+  load:
+    # 정제 CSV 경로 (상대 경로는 실행 위치 기준). --station.load.csv-path=... 로 바꿀 수 있다
+    csv-path: data/stations/stations_normalized.csv
