@@ -174,10 +174,14 @@ public class User extends BaseTimeEntity {
 		this.homeLocation = null;
 	}
 
-	/** 내 정보의 회사 주소를 바꾼다 */
+	/**
+	 * 내 정보의 회사 주소를 바꾼다.
+	 *
+	 * @param location 회사 좌표. 좌표 조회 연동 전까지 null일 수 있다
+	 */
 	public void changeOffice(String roadAddress, Point location) {
 		this.officeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
-		this.officeLocation = requireNonNull(location, "location은 필수입니다.");
+		this.officeLocation = location;
 	}
 
 	public void delete() {

@@ -9,6 +9,7 @@ import com.hoesikday.backend.restaurant.repository.RestaurantSyncRunRepository;
 import com.hoesikday.backend.room.entity.MemberRole;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
+import com.hoesikday.backend.room.entity.RoomDuration;
 import com.hoesikday.backend.room.entity.RoomType;
 import com.hoesikday.backend.user.entity.User;
 import com.hoesikday.backend.vote.entity.VenueCandidate;
@@ -263,10 +264,10 @@ class RestaurantCsvLoaderIntegrationTest {
 		User user = User.builder().name("테스트").build();
 		em.persist(user);
 		Room room = Room.builder().host(user).code(UUID.randomUUID().toString().substring(0, 12))
-			.type(RoomType.FLASH).title("회식").officeRoadAddress("주소").officeLocation("위치").build();
+			.type(RoomType.FLASH).title("회식").officeRoadAddress("주소").duration(RoomDuration.TWO_HOURS).build();
 		em.persist(room);
-		RoomMember member = RoomMember.builder().user(user).room(room).displayName("테스트").role(MemberRole.HOST)
-			.officeRoadAddress("주소").officeLocation("위치").build();
+		RoomMember member = RoomMember.builder().user(user).room(room).role(MemberRole.HOST)
+			.officeRoadAddress("주소").build();
 		em.persist(member);
 		VenueCandidate candidate = VenueCandidate.builder().room(room).restaurant(restaurant).addedBy(member).build();
 		em.persist(candidate);

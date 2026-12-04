@@ -27,7 +27,10 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.type.SqlTypes;
+import org.locationtech.jts.geom.Point;
 
 /**
  * 회식
@@ -46,6 +49,9 @@ import org.hibernate.annotations.SQLRestriction;
 @SQLRestriction("deleted_at IS NULL")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Room extends BaseTimeEntity {
+
+	/** 회식 이름 최대 길이 (시안 입력 칸과 같다. 컬럼은 40자) */
+	public static final int TITLE_MAX_LENGTH = 30;
 
 	/** 회식 ID */
 	@Id
@@ -90,23 +96,25 @@ public class Room extends BaseTimeEntity {
 	@Column(name = "office_road_address", length = 200, nullable = false)
 	private String officeRoadAddress;
 
-	/** 회사 좌표 (위도, 경도) */
-	@Column(name = "office_location", length = 100, nullable = false)
-	private String officeLocation;
+	/** 회사 좌표 (WGS84, x = 경도, y = 위도). 좌표 조회 연동 전까지 null일 수 있다 */
+	@JdbcTypeCode(SqlTypes.GEOGRAPHY)
+	@Column(name = "office_location", columnDefinition = "geography(Point, 4326)")
+	private Point officeLocation;
 
 	/** 회식 시작 시간 */
 	@Column(name = "time_start")
 	private LocalTime timeStart;
 
-	/** 회식 종료 시간 */
-	@Column(name = "time_end")
-	private LocalTime timeEnd;
+	/** 예상 소요 시간 */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "duration", length = 20, nullable = false)
+	private RoomDuration duration;
 
 	/** 1인당 예산 */
 	@Column(name = "budget_per_person")
 	private Integer budgetPerPerson;
 
-	/** 익명 여부 */
+	/** 익명 여부 (공식 회식 날짜 투표에서 "안 돼요"를 누른 사람 이름을 숨긴다). 보류: 아직 API에서 쓰지 않는다 */
 	@ColumnDefault("false")
 	@Column(name = "anonymous", nullable = false)
 	private boolean anonymous;
@@ -121,15 +129,15 @@ public class Room extends BaseTimeEntity {
 
 	@Builder
 	private Room(User host, String code, RoomType type, String title, String officeRoadAddress,
-		String officeLocation, LocalTime timeStart, LocalTime timeEnd, Integer budgetPerPerson, Boolean anonymous) {
+		Point officeLocation, LocalTime timeStart, RoomDuration duration, Integer budgetPerPerson, Boolean anonymous) {
 		this.host = requireNonNull(host, "host는 필수입니다.");
 		this.code = requireNonNull(code, "code는 필수입니다.");
 		this.type = requireNonNull(type, "type은 필수입니다.");
 		this.title = requireNonNull(title, "title은 필수입니다.");
 		this.officeRoadAddress = requireNonNull(officeRoadAddress, "officeRoadAddress는 필수입니다.");
-		this.officeLocation = requireNonNull(officeLocation, "officeLocation은 필수입니다.");
+		this.officeLocation = officeLocation;
 		this.timeStart = timeStart;
-		this.timeEnd = timeEnd;
+		this.duration = requireNonNull(duration, "duration은 필수입니다.");
 		this.budgetPerPerson = budgetPerPerson;
 		this.anonymous = requireNonNullElse(anonymous, false);
 		this.status = RoomStatus.VOTING;
