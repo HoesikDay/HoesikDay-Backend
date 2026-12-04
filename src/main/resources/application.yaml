@@ -26,6 +26,10 @@ spring:
       # 기본값(embedded)은 내장 DB에서만 schema.sql을 실행하므로 PostgreSQL에서도 실행되게 한다
       mode: always
 
+cors:
+  # 프론트 주소. 여러 개면 쉼표로 구분한다 (예: http://localhost:3000,https://hoesikday.com)
+  allowed-origins: ${FRONTEND_ORIGIN:http://localhost:3000}
+
 logging:
   level:
     org.hibernate.SQL: debug

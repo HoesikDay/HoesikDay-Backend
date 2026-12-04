@@ -6,6 +6,7 @@ import com.hoesikday.backend.user.service.DeviceTokenService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -27,6 +28,9 @@ public class SecurityConfig {
 		JsonAuthenticationEntryPoint authenticationEntryPoint) throws Exception {
 		http
 			// 쿠키 세션을 쓰지 않고 헤더로 토큰을 보내므로 CSRF 공격 대상이 아니다
+			// CorsConfig의 CorsConfigurationSource를 쓴다. Security 7은 이 빈이 있으면 자동으로 켜지만,
+			// 빈 타입이 바뀌면 조용히 꺼지므로 명시한다
+			.cors(Customizer.withDefaults())
 			.csrf(csrf -> csrf.disable())
 			.formLogin(form -> form.disable())
 			.httpBasic(basic -> basic.disable())

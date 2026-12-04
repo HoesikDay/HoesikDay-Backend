@@ -33,7 +33,13 @@ class OpenApiDocsTest {
 			.andExpect(jsonPath("$.paths['/api/stations'].get.summary").value("역 이름 검색"))
 			// @CurrentUser 파라미터는 토큰에서 채우므로 문서에 요청 파라미터로 나오지 않는다
 			.andExpect(jsonPath("$.paths['/api/users/me'].get.summary").value("내 정보 조회"))
-			.andExpect(jsonPath("$.paths['/api/users/me'].get.parameters").doesNotExist());
+			.andExpect(jsonPath("$.paths['/api/users/me'].get.parameters").doesNotExist())
+			// 토큰이 필요한 API에만 기기 토큰 인증이 붙는다
+			.andExpect(jsonPath("$.components.securitySchemes.deviceToken.scheme").value("bearer"))
+			.andExpect(jsonPath("$.paths['/api/users/me'].get.security[0].deviceToken").exists())
+			.andExpect(jsonPath("$.paths['/api/users/me'].put.security[0].deviceToken").exists())
+			.andExpect(jsonPath("$.paths['/api/stations'].get.security").doesNotExist())
+			.andExpect(jsonPath("$.paths['/api/users'].post.security").doesNotExist());
 	}
 
 	@Test

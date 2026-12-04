@@ -7,6 +7,7 @@ docker compose up -d
 ```
 
 - 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다.
+- 프론트 주소는 `.env`의 `FRONTEND_ORIGIN`으로 정합니다(CORS, 기본값 `http://localhost:3000`, 여러 개면 쉼표로 구분).
 - PostGIS 이미지(`postgis/postgis:17-3.5`)를 쓰고, 처음 볼륨을 만들 때 `docker/db/init/01-extensions.sql`이 `postgis`, `pg_trgm` 확장을 설치합니다.
 - 초기화 스크립트는 **볼륨을 처음 만들 때만** 실행됩니다. 확장이 없다는 오류(`type "geography" does not exist`)가 나면 볼륨을 다시 만드세요. 로컬 DB 데이터는 모두 지워집니다.
   ```bash
@@ -20,7 +21,12 @@ docker compose up -d
 - 화면: http://localhost:8080/swagger-ui.html (`/swagger-ui/index.html`로 이동)
 - OpenAPI JSON: http://localhost:8080/v3/api-docs
 
-API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 적습니다.
+**토큰이 필요한 API 호출하기** (자물쇠 표시가 있는 API)
+1. `POST /api/users`를 실행해 응답의 `token`을 복사합니다.
+2. 오른쪽 위 **Authorize**에 토큰만 붙여 넣습니다(`Bearer `는 붙이지 않습니다).
+3. 이후 요청에 `Authorization: Bearer <토큰>` 헤더가 함께 갑니다.
+
+API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 적습니다. 컨트롤러 파라미터에 `@CurrentUser`가 있는 API에는 자물쇠 표시가 자동으로 붙습니다.
 
 ## 테스트
 
