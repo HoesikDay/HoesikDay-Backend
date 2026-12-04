@@ -6,8 +6,9 @@
 docker compose up -d
 ```
 
-- 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다.
+- 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다. Spring은 properties 형식으로 읽으므로 **주석은 줄 맨 앞 `#`으로 따로 한 줄**에 쓰고(값 뒤에 `# 설명`을 붙이면 값에 포함됩니다), 값을 따옴표로 감싸지 않습니다.
 - 프론트 주소는 `.env`의 `FRONTEND_ORIGIN`으로 정합니다(CORS, 기본값 `http://localhost:3000`, 여러 개면 쉼표로 구분).
+- 행안부 도로명주소 API 승인키(business.juso.go.kr): `JUSO_SEARCH_API_KEY`(도로명주소 검색 API), `JUSO_COORD_API_KEY`(좌표제공 검색 API). 테스트는 행안부를 가짜 서버로 대신하므로 키 없이도 통과합니다.
 - PostGIS 이미지(`postgis/postgis:17-3.5`)를 쓰고, 처음 볼륨을 만들 때 `docker/db/init/01-extensions.sql`이 `postgis`, `pg_trgm` 확장을 설치합니다.
 - 초기화 스크립트는 **볼륨을 처음 만들 때만** 실행됩니다. 확장이 없다는 오류(`type "geography" does not exist`)가 나면 볼륨을 다시 만드세요. 로컬 DB 데이터는 모두 지워집니다.
   ```bash
