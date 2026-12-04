@@ -1,6 +1,7 @@
 package com.hoesikday.backend;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -37,9 +38,12 @@ class OpenApiDocsTest {
 			// 토큰이 필요한 API에만 기기 토큰 인증이 붙는다
 			.andExpect(jsonPath("$.components.securitySchemes.deviceToken.scheme").value("bearer"))
 			.andExpect(jsonPath("$.paths['/api/users/me'].get.security[0].deviceToken").exists())
-			.andExpect(jsonPath("$.paths['/api/users/me'].put.security[0].deviceToken").exists())
+			.andExpect(jsonPath("$.paths['/api/users/me'].patch.security[0].deviceToken").exists())
 			.andExpect(jsonPath("$.paths['/api/stations'].get.security").doesNotExist())
-			.andExpect(jsonPath("$.paths['/api/users'].post.security").doesNotExist());
+			.andExpect(jsonPath("$.paths['/api/users'].post.security").doesNotExist())
+			// 수정 요청의 Optional 필드가 안쪽 타입으로 문서에 나온다
+			.andExpect(jsonPath("$.components.schemas.UpdateMyInfoRequest.properties.homeStationId.type", hasItem("integer")))
+			.andExpect(jsonPath("$.components.schemas.UpdateMyInfoRequest.properties.dietNote.type", hasItem("string")));
 	}
 
 	@Test

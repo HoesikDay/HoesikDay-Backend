@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -70,17 +70,15 @@ class MyInfoControllerTest {
 	@Test
 	void 토큰이_없으면_내_정보를_볼_수_없다() throws Exception {
 		mockMvc.perform(get("/api/users/me")).andExpect(status().isUnauthorized());
-		mockMvc.perform(put("/api/users/me").contentType(MediaType.APPLICATION_JSON).content("{}"))
+		mockMvc.perform(patch("/api/users/me").contentType(MediaType.APPLICATION_JSON).content("{}"))
 			.andExpect(status().isUnauthorized());
 	}
 
 	@Test
-	void 내_정보를_바꾸면_응답과_다음_조회에_그대로_나온다() throws Exception {
-		String body = """
+	void 보낸_항목을_모두_바꾸면_응답과_다음_조회에_그대로_나온다() throws Exception {
+		updateMyInfo("""
 			{"name":" 김과장 ","homeStationId":%d,"dietTags":["PORK","SEAFOOD"],"dietNote":" 오이 ","drinks":false}"""
-			.formatted(gangnam2);
-
-		updateMyInfo(body)
+			.formatted(gangnam2))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.name").value("김과장"));
 
@@ -97,30 +95,74 @@ class MyInfoControllerTest {
 	}
 
 	@Test
+	void 보내지_않은_항목은_그대로_둔다() throws Exception {
+		// 술 여부만 바꾼다 (화면의 토글)
+		updateMyInfo("""
+			{"drinks":false}""").andExpect(status().isOk());
+
+		// 다른 항목만 바꾼다: 앞에서 바꾼 술 여부가 기본값으로 돌아가면 안 된다
+		updateMyInfo("""
+			{"homeStationId":%d,"dietTags":["VEGAN"],"dietNote":"오이"}""".formatted(yeoksam))
+			.andExpect(status().isOk());
+
+		getMyInfo()
+			.andExpect(jsonPath("$.data.name").value("박대리"))
+			.andExpect(jsonPath("$.data.homeStation.stationId").value(yeoksam))
+			.andExpect(jsonPath("$.data.dietTags[*].code", contains("VEGAN")))
+			.andExpect(jsonPath("$.data.dietNote").value("오이"))
+			.andExpect(jsonPath("$.data.drinks").value(false));
+	}
+
+	@Test
+	void 빈_요청은_아무것도_바꾸지_않는다() throws Exception {
+		updateMyInfo("{}")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.name").value("박대리"))
+			.andExpect(jsonPath("$.data.drinks").value(true));
+	}
+
+	@Test
 	void 같은_역의_다른_호선_ID를_보내도_대표_역으로_저장한다() throws Exception {
-		updateMyInfo(body(gangnamSinbundang))
+		updateMyInfo("""
+			{"homeStationId":%d}""".formatted(gangnamSinbundang))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.homeStation.stationId").value(gangnam2));
 
-		getMyInfo().andExpect(jsonPath("$.data.homeStation.stationId").value(gangnam2));
 		// 응답은 어느 호선 ID든 묶음의 대표 ID를 보여주므로, 저장된 값을 직접 확인한다
 		assertThat(jdbcTemplate.queryForObject("SELECT home_station_id FROM users WHERE id = ?", Long.class,
 			user.userId())).isEqualTo(gangnam2);
 	}
 
 	@Test
-	void 집_근처역을_null로_보내면_지운다() throws Exception {
-		updateMyInfo(body(yeoksam)).andExpect(status().isOk());
+	void 근처역과_직접_입력은_null을_보내면_지운다() throws Exception {
+		updateMyInfo("""
+			{"homeStationId":%d,"dietTags":["VEGAN"],"dietNote":"오이"}""".formatted(yeoksam))
+			.andExpect(status().isOk());
 
-		updateMyInfo(body(null)).andExpect(status().isOk());
+		updateMyInfo("""
+			{"homeStationId":null,"dietTags":[],"dietNote":null}""").andExpect(status().isOk());
 
-		getMyInfo().andExpect(jsonPath("$.data.homeStation").doesNotExist());
+		getMyInfo()
+			.andExpect(jsonPath("$.data.homeStation").doesNotExist())
+			.andExpect(jsonPath("$.data.dietTags", empty()))
+			.andExpect(jsonPath("$.data.dietNote").doesNotExist());
+	}
+
+	@Test
+	void 직접_입력은_빈_문자열이어도_지운다() throws Exception {
+		updateMyInfo("""
+			{"dietNote":"오이"}""").andExpect(status().isOk());
+
+		updateMyInfo("""
+			{"dietNote":"   "}""").andExpect(status().isOk());
+
+		getMyInfo().andExpect(jsonPath("$.data.dietNote").doesNotExist());
 	}
 
 	@Test
 	void 없는_역이면_404이고_아무것도_바꾸지_않는다() throws Exception {
 		updateMyInfo("""
-			{"name":"김과장","homeStationId":999999,"dietTags":[],"dietNote":null,"drinks":false}""")
+			{"name":"김과장","homeStationId":999999,"drinks":false}""")
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("TRANSIT_404_1"));
 
@@ -130,35 +172,30 @@ class MyInfoControllerTest {
 	}
 
 	@Test
-	void 모르는_음식_코드는_400이다() throws Exception {
+	void 이름은_지울_수_없다() throws Exception {
 		updateMyInfo("""
-			{"name":"박대리","homeStationId":null,"dietTags":["CHOCOLATE"],"dietNote":null,"drinks":true}""")
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("COMMON_400"));
-	}
-
-	@Test
-	void 빠진_항목이_있으면_400이다() throws Exception {
-		updateMyInfo("""
-			{"name":"박대리","homeStationId":null,"dietTags":[],"dietNote":null}""")
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("음주 여부를 보내 주세요."));
-		updateMyInfo("""
-			{"name":"박대리","homeStationId":null,"dietNote":null,"drinks":true}""")
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("못 먹는 음식을 보내 주세요. 없으면 빈 목록입니다."));
-		updateMyInfo("""
-			{"name":"  ","homeStationId":null,"dietTags":[],"dietNote":null,"drinks":true}""")
+			{"name":"   "}""")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("이름을 입력하세요."));
+		updateMyInfo("""
+			{"name":"%s"}""".formatted("가".repeat(21)))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("이름은 20자 이하로 입력하세요."));
+
+		// null은 보내지 않은 것과 같다
+		updateMyInfo("""
+			{"name":null}""").andExpect(status().isOk());
+		getMyInfo().andExpect(jsonPath("$.data.name").value("박대리"));
 	}
 
 	@Test
-	void 직접_입력은_비우면_null이고_100자를_넘으면_400이다() throws Exception {
-		updateMyInfo(bodyWithNote("   ")).andExpect(status().isOk());
-		getMyInfo().andExpect(jsonPath("$.data.dietNote").doesNotExist());
-
-		updateMyInfo(bodyWithNote("가".repeat(101)))
+	void 모르는_음식_코드나_긴_직접_입력은_400이다() throws Exception {
+		updateMyInfo("""
+			{"dietTags":["CHOCOLATE"]}""")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("COMMON_400"));
+		updateMyInfo("""
+			{"dietNote":"%s"}""".formatted("가".repeat(101)))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("못 먹는 음식 직접 입력은 100자 이하로 입력하세요."));
 	}
@@ -168,7 +205,8 @@ class MyInfoControllerTest {
 		jdbcTemplate.update("UPDATE users SET office_road_address = '서울특별시 강남구 테헤란로 152' WHERE id = ?",
 			user.userId());
 
-		updateMyInfo(body(null)).andExpect(status().isOk());
+		updateMyInfo("""
+			{"drinks":false}""").andExpect(status().isOk());
 
 		getMyInfo().andExpect(jsonPath("$.data.officeRoadAddress").value("서울특별시 강남구 테헤란로 152"));
 	}
@@ -177,7 +215,8 @@ class MyInfoControllerTest {
 	void 다른_사용자의_정보는_바뀌지_않는다() throws Exception {
 		CreateUserResponse other = userService.create(new CreateUserRequest("이사원", null, null, null, null), "JUnit");
 
-		updateMyInfo(body(yeoksam)).andExpect(status().isOk());
+		updateMyInfo("""
+			{"homeStationId":%d}""".formatted(yeoksam)).andExpect(status().isOk());
 
 		mockMvc.perform(get("/api/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + other.token()))
 			.andExpect(jsonPath("$.data.name").value("이사원"))
@@ -189,20 +228,10 @@ class MyInfoControllerTest {
 	}
 
 	private ResultActions updateMyInfo(String json) throws Exception {
-		return mockMvc.perform(put("/api/users/me")
+		return mockMvc.perform(patch("/api/users/me")
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + user.token())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(json));
-	}
-
-	private static String body(Long homeStationId) {
-		return """
-			{"name":"박대리","homeStationId":%s,"dietTags":[],"dietNote":null,"drinks":true}""".formatted(homeStationId);
-	}
-
-	private static String bodyWithNote(String dietNote) {
-		return """
-			{"name":"박대리","homeStationId":null,"dietTags":[],"dietNote":"%s","drinks":true}""".formatted(dietNote);
 	}
 
 	private long station(String name, String line) {

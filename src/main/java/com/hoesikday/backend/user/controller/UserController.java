@@ -16,7 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -68,14 +68,17 @@ public class UserController {
 	@Operation(
 		summary = "내 정보 수정",
 		description = """
-			이름, 집 근처역, 못 먹는 음식, 음주 여부를 한 번에 바꿉니다. 모든 항목을 보내야 합니다.
+			보낸 항목만 바꾸고, 보내지 않은 항목은 그대로 둡니다. 화면에서 항목마다 고치므로 바꾼 항목만 보내면 됩니다.
 
-			- 집 근처역은 역 검색 결과의 `stationId`를 보냅니다. 없는 역이면 404 `TRANSIT_404_1`입니다.
+			- 예) 술 여부만 바꾸기: `{"drinks": false}`
+			- 집 근처역은 역 검색 결과의 `stationId`를 보냅니다. `null`을 보내면 지웁니다. 없는 역이면 404 `TRANSIT_404_1`입니다.
 			  같은 이름·같은 지역의 다른 호선 ID를 보내도 역 검색의 `stationId`(대표 역)로 저장합니다.
-			- 못 먹는 음식이 없으면 빈 목록을 보냅니다. 모르는 코드는 400입니다.
-			- 회사 주소는 여기서 바꾸지 않습니다.
+			- 못 먹는 음식은 바꿀 때 전체 목록을 보냅니다. 빈 목록이면 모두 지웁니다. 모르는 코드는 400입니다.
+			- 직접 입력은 `null`이나 빈 문자열을 보내면 지웁니다.
+			- 이름은 지울 수 없습니다. 빈 이름은 400입니다.
+			- 회사 주소는 여기서 바꾸지 않습니다. 회식별 회사는 회식 참여에서 정합니다.
 			""")
-	@PutMapping("/me")
+	@PatchMapping("/me")
 	public ApiResponse<MyInfoResponse> updateMyInfo(@CurrentUser Long userId,
 		@Valid @RequestBody UpdateMyInfoRequest request) {
 		return ApiResponse.ok(userService.updateMyInfo(userId, request));
