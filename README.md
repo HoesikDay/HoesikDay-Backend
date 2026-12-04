@@ -21,6 +21,19 @@ docker compose up -d
 - **Docker가 실행 중이어야 합니다.** DB를 쓰는 테스트는 Testcontainers로 로컬 DB와 같은 PostGIS 이미지(`postgis/postgis:17-3.5`)를 띄워 실행하고, 끝나면 컨테이너를 지웁니다. 로컬 DB(`docker compose`)는 켜 둘 필요가 없고, 테스트가 로컬 DB 데이터를 건드리지 않습니다.
 - 공용 컨테이너 설정은 `TestcontainersConfiguration`입니다. DB가 필요한 테스트는 `@SpringBootTest`에 `@Import(TestcontainersConfiguration.class)`를 붙입니다.
 
+음식점 정제 스크립트 테스트 (requirements 설치 후, 프로젝트 루트에서):
+
+```bash
+python -m unittest discover -s scripts/restaurants -v
+```
+
+Python 없이 Docker로 실행하려면:
+
+```bash
+docker run --rm -v "$(pwd):/app" -w /app python:3.13-slim \
+  sh -c "pip install -q -r scripts/restaurants/requirements.txt && python -m unittest discover -s scripts/restaurants -v"
+```
+
 ## 음식점 데이터 적재
 
 회식 장소 후보 추가·추천에 쓰는 서울 음식점 데이터를 `restaurants` 테이블에 넣습니다.
