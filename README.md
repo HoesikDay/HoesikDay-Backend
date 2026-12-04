@@ -6,6 +6,7 @@
 docker compose up -d
 ```
 
+- 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다.
 - PostGIS 이미지(`postgis/postgis:17-3.5`)를 쓰고, 처음 볼륨을 만들 때 `docker/db/init/01-extensions.sql`이 `postgis`, `pg_trgm` 확장을 설치합니다.
 - 초기화 스크립트는 **볼륨을 처음 만들 때만** 실행됩니다. 확장이 없다는 오류(`type "geography" does not exist`)가 나면 볼륨을 다시 만드세요. 로컬 DB 데이터는 모두 지워집니다.
   ```bash
