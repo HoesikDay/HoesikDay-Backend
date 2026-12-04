@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       (폐업 처리됐던 가게는 다시 영업 중으로)</li>
  *   <li>CSV에 없는 영업 중 가게: closed_at을 기록해 폐업 처리한다 (장소 후보가 참조할 수 있어 지우지 않는다)</li>
  *   <li>실행마다 restaurant_sync_runs에 결과(추가·갱신·폐업 건수, 성공/실패)를 남긴다</li>
+ *   <li>여러 적재가 동시에 실행되면 먼저 시작한 하나만 진행하고 나머지는 실패로 기록한다</li>
  * </ul>
  * load-restaurants profile로 실행할 때만 빈으로 등록되므로 평소 서버 실행에는 영향이 없다.
  */
@@ -62,6 +63,12 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 
 	private static final List<String> HEADER =
 		List.of("license_no", "name", "category", "road_address", "longitude", "latitude");
+
+	/**
+	 * 동시 실행을 막는 PostgreSQL advisory lock 키 (이 적재 작업 전용으로 정한 임의의 값).
+	 * 트랜잭션 단위 잠금이라 커밋·롤백 때 자동으로 풀린다.
+	 */
+	private static final long LOAD_LOCK_KEY = 0x5245_5354_4C4FL;
 
 	/** 비교에 쓰는 현재 테이블 값. location은 geometry로 바꿔 경도(ST_X)·위도(ST_Y)를 꺼낸다 */
 	private static final String EXISTING_SQL = """
@@ -125,7 +132,13 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 	}
 
 	private SyncResult sync(Path csvPath, LocalDateTime now) {
-		// 관리번호 → 현재 값 (CSV와 비교해 바뀐 가게만 갱신한다). 10만 건 기준 수십 MB라 메모리에 올려도 부담이 없다
+		// 다른 적재가 실행 중이면 기다리지 않고 실패한다 (기다렸다 이어서 실행하면 같은 CSV를 두 번 적재할 뿐이다)
+		if (!Boolean.TRUE.equals(jdbcTemplate.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean.class,
+			LOAD_LOCK_KEY))) {
+			throw new IllegalStateException("다른 음식점 적재가 실행 중입니다. 끝난 뒤 다시 실행하세요.");
+		}
+
+		// 관리번호 → 현재 값. 잠금을 잡은 뒤에 읽어야 앞선 적재가 커밋한 결과를 기준으로 비교한다
 		Map<String, Existing> existing = new HashMap<>();
 		jdbcTemplate.query(EXISTING_SQL, rs -> {
 			existing.put(rs.getString("license_no"), new Existing(
