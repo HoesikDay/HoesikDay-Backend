@@ -1,0 +1,31 @@
+package com.hoesikday.backend;
+
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
+
+/**
+ * 테스트용 PostgreSQL(PostGIS) 컨테이너
+ * <p>
+ * 로컬 docker-compose와 같은 이미지와 초기화 스크립트(postgis, pg_trgm 확장 설치)를 쓴다.
+ * {@link ServiceConnection}이 컨테이너 접속 정보를 spring.datasource에 넣어 주므로, 테스트는 로컬 DB에 접속하지 않는다.
+ * 테스트 실행에 Docker가 필요하다.
+ */
+@TestConfiguration(proxyBeanMethods = false)
+public class TestcontainersConfiguration {
+
+	private static final DockerImageName POSTGIS = DockerImageName.parse("postgis/postgis:17-3.5")
+		.asCompatibleSubstituteFor("postgres");
+
+	@Bean
+	@ServiceConnection
+	PostgreSQLContainer postgres() {
+		// 이미지에 들어 있는 PostGIS 설치 스크립트(10_postgis.sh)는 그대로 두고, 프로젝트 초기화 스크립트를 옆에 추가한다
+		return new PostgreSQLContainer(POSTGIS)
+			.withCopyFileToContainer(MountableFile.forHostPath("docker/db/init/01-extensions.sql"),
+				"/docker-entrypoint-initdb.d/01-extensions.sql");
+	}
+}

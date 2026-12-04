@@ -66,9 +66,9 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 
 	/**
 	 * 동시 실행을 막는 PostgreSQL advisory lock 키 (이 적재 작업 전용으로 정한 임의의 값).
-	 * 트랜잭션 단위 잠금이라 커밋·롤백 때 자동으로 풀린다.
+	 * 트랜잭션 단위 잠금이라 커밋·롤백 때 자동으로 풀린다. (테스트에서 잠금을 재현하려고 package-private)
 	 */
-	private static final long LOAD_LOCK_KEY = 0x5245_5354_4C4FL;
+	static final long LOAD_LOCK_KEY = 0x5245_5354_4C4FL;
 
 	/** 비교에 쓰는 현재 테이블 값. location은 geometry로 바꿔 경도(ST_X)·위도(ST_Y)를 꺼낸다 */
 	private static final String EXISTING_SQL = """
