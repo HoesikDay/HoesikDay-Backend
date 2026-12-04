@@ -30,7 +30,10 @@ class OpenApiDocsTest {
 		mockMvc.perform(get("/v3/api-docs"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.info.title").value("회식날 API"))
-			.andExpect(jsonPath("$.paths['/api/stations'].get.summary").value("역 이름 검색"));
+			.andExpect(jsonPath("$.paths['/api/stations'].get.summary").value("역 이름 검색"))
+			// @CurrentUser 파라미터는 토큰에서 채우므로 문서에 요청 파라미터로 나오지 않는다
+			.andExpect(jsonPath("$.paths['/api/users/me'].get.summary").value("내 정보 조회"))
+			.andExpect(jsonPath("$.paths['/api/users/me'].get.parameters").doesNotExist());
 	}
 
 	@Test

@@ -1,8 +1,11 @@
 package com.hoesikday.backend.user.controller;
 
+import com.hoesikday.backend.global.auth.CurrentUser;
 import com.hoesikday.backend.global.response.ApiResponse;
 import com.hoesikday.backend.user.dto.CreateUserRequest;
 import com.hoesikday.backend.user.dto.CreateUserResponse;
+import com.hoesikday.backend.user.dto.MyInfoResponse;
+import com.hoesikday.backend.user.dto.UpdateMyInfoRequest;
 import com.hoesikday.backend.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -11,7 +14,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,5 +47,34 @@ public class UserController {
 		@Valid @RequestBody CreateUserRequest request,
 		@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
 		return ApiResponse.ok(userService.create(request.name(), userAgent));
+	}
+
+	@Operation(
+		summary = "내 정보 조회",
+		description = """
+			이름, 집 근처역, 못 먹는 음식, 음주 여부, 회사 주소를 돌려줍니다.
+
+			- 집 근처역은 역 검색 결과와 같은 형식입니다. 고르지 않았으면 `null`입니다.
+			- 회사 주소는 회식을 만들거나 참여할 때 입력합니다. 아직 없으면 `null`입니다.
+			""")
+	@GetMapping("/me")
+	public ApiResponse<MyInfoResponse> getMyInfo(@CurrentUser Long userId) {
+		return ApiResponse.ok(userService.getMyInfo(userId));
+	}
+
+	@Operation(
+		summary = "내 정보 수정",
+		description = """
+			이름, 집 근처역, 못 먹는 음식, 음주 여부를 한 번에 바꿉니다. 모든 항목을 보내야 합니다.
+
+			- 집 근처역은 역 검색 결과의 `stationId`를 보냅니다. 없는 역이면 404 `TRANSIT_404_1`입니다.
+			  같은 이름·같은 지역의 다른 호선 ID를 보내도 역 검색의 `stationId`(대표 역)로 저장합니다.
+			- 못 먹는 음식이 없으면 빈 목록을 보냅니다. 모르는 코드는 400입니다.
+			- 회사 주소는 여기서 바꾸지 않습니다.
+			""")
+	@PutMapping("/me")
+	public ApiResponse<MyInfoResponse> updateMyInfo(@CurrentUser Long userId,
+		@Valid @RequestBody UpdateMyInfoRequest request) {
+		return ApiResponse.ok(userService.updateMyInfo(userId, request));
 	}
 }
