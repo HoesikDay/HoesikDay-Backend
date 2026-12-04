@@ -66,3 +66,44 @@ docker run --rm -v "$(pwd):/app" -w /app python:3.13-slim \
 - 폐업 처리 대상이 영업 중 가게의 10%를 넘으면 잘못된 파일로 보고 적재를 중단합니다(전체 롤백). 의도한 경우라면 `--restaurant.load.max-close-ratio=<0~1>`로 허용 비율을 올리세요.
 - 실행마다 `restaurant_sync_runs`에 결과(추가·갱신·폐업 건수, 성공/실패와 오류 내용)가 남습니다.
 - 로그에 추가·갱신·영업 재개·폐업 건수, 테이블의 영업 중/전체 건수, 카테고리별 건수, 소요 시간이 나옵니다.
+
+### 4. 적재 결과 확인
+
+DB에 접속합니다 (계정·DB 이름은 `.env`의 `POSTGRES_USER`, `POSTGRES_DB`).
+
+```bash
+docker exec -it hoesikday-db psql -U <POSTGRES_USER> -d <POSTGRES_DB>
+```
+
+**건수**: 영업 중 건수가 적재 로그의 CSV 건수와 같아야 합니다. 적재를 다시 실행해도 그대로여야 합니다.
+
+```sql
+SELECT count(*) FILTER (WHERE closed_at IS NULL) AS active, count(*) AS total FROM restaurants;
+```
+
+**카테고리별 건수**: 정제 스크립트 출력과 같아야 합니다.
+
+```sql
+SELECT category, count(*) FROM restaurants WHERE closed_at IS NULL GROUP BY category ORDER BY 2 DESC;
+```
+
+**실행 이력**: 마지막 실행이 `SUCCESS`인지, 폐업 처리 건수가 예상 범위인지 봅니다. 실패했다면 `error`에 원인이 남습니다.
+
+```sql
+SELECT id, status, inserted, updated, closed, started_at, finished_at, error
+  FROM restaurant_sync_runs ORDER BY id DESC LIMIT 5;
+```
+
+**인덱스 사용**: 역삼역 반경 500m 조회가 `idx_restaurants_location`(GiST)을, 이름 검색이 `idx_restaurants_display_name_trgm`을 타야 합니다.
+
+```sql
+EXPLAIN ANALYZE
+SELECT id, display_name FROM restaurants
+ WHERE closed_at IS NULL
+   AND ST_DWithin(location, ST_SetSRID(ST_MakePoint(127.0364, 37.5006), 4326)::geography, 500);
+
+EXPLAIN ANALYZE
+SELECT id, display_name FROM restaurants WHERE closed_at IS NULL AND display_name ILIKE '%이자카야%';
+```
+
+**profile 없이 실행**: `./gradlew bootRun`으로 서버를 켰을 때 로그에 `음식점 적재`가 나오지 않아야 합니다.
