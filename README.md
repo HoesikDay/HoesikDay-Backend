@@ -12,6 +12,15 @@ docker compose up -d
   docker compose down -v && docker compose up -d
   ```
 
+## API 문서 (Swagger)
+
+서버를 켜고(`./gradlew bootRun`) 브라우저에서 엽니다.
+
+- 화면: http://localhost:8080/swagger-ui.html (`/swagger-ui/index.html`로 이동)
+- OpenAPI JSON: http://localhost:8080/v3/api-docs
+
+API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 적습니다.
+
 ## 테스트
 
 ```bash
