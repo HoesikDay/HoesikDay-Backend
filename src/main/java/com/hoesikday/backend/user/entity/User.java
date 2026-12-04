@@ -1,10 +1,12 @@
 package com.hoesikday.backend.user.entity;
 
+import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
 import com.hoesikday.backend.global.entity.BaseTimeEntity;
 import com.hoesikday.backend.transit.entity.SubwayStation;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -18,6 +20,9 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -25,6 +30,11 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.SQLRestriction;
 
+/**
+ * 사용자
+ * <p>
+ * 회원가입 없이 기기 토큰({@link DeviceToken})으로 식별한다.
+ */
 @Getter
 @Entity
 @Table(
@@ -39,57 +49,65 @@ import org.hibernate.annotations.SQLRestriction;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseTimeEntity {
 
+	/** 이름 최대 길이 */
+	public static final int NAME_MAX_LENGTH = 20;
+
+	/** 못 먹는 음식 기타 메모 최대 길이 */
+	public static final int DIET_NOTE_MAX_LENGTH = 100;
+
 	/** 사용자 ID */
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	/** 근처역 (FK: home_station_id) */
+	/** 근처역 (FK: home_station_id, 아직 고르지 않았으면 null) */
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "home_station_id")
 	private SubwayStation homeStation;
 
 	/** 이름 */
 	@ColumnDefault("''")
-	@Column(name = "name", length = 20, nullable = false)
+	@Column(name = "name", length = NAME_MAX_LENGTH, nullable = false)
 	private String name;
 
-	/** 집 주소 유형 (ADD/STA) */
+	/** 집 주소 유형 (ADD/STA). 지금은 근처역(STA)만 지원한다 */
 	@Enumerated(EnumType.STRING)
-	@ColumnDefault("'ADD'")
+	@ColumnDefault("'STA'")
 	@Column(name = "home_type", length = 10, nullable = false)
 	private HomeType homeType;
 
-	/** 도로명 주소 */
+	/** 도로명 주소 (homeType = ADD일 때, 주소 검색 이슈에서 사용) */
 	@Column(name = "home_road_address", length = 200)
 	private String homeRoadAddress;
 
-	/** 집 좌표 (위도, 경도) */
+	/** 집 좌표 (homeType = ADD일 때, 주소 검색 이슈에서 PostGIS 좌표로 바꾼다) */
 	@Column(name = "home_location", length = 100)
 	private String homeLocation;
 
-	/** 못 먹는 음식 */
+	/** 못 먹는 음식 (없으면 빈 목록, 컬럼에는 "SEAFOOD,PORK" 형식) */
+	@Convert(converter = DietTagsConverter.class)
 	@ColumnDefault("''")
 	@Column(name = "diet_tags", length = 200, nullable = false)
-	private String dietTags;
+	private Set<DietTag> dietTags;
 
 	/** 못 먹는 음식 기타 */
-	@Column(name = "diet_note", length = 100)
+	@Column(name = "diet_note", length = DIET_NOTE_MAX_LENGTH)
 	private String dietNote;
 
-	/** 음주 여부 */
-	@ColumnDefault("false")
+	/** 음주 여부 (기본값: 마셔요) */
+	@ColumnDefault("true")
 	@Column(name = "drinks", nullable = false)
 	private boolean drinks;
 
-	/** 회사 도로명 주소 */
-	@ColumnDefault("''")
-	@Column(name = "office_road_address", length = 200, nullable = false)
+	/**
+	 * 회사 도로명 주소 (회사→회식 장소 이동 시간·경로 안내용, 아직 입력하지 않았으면 null).
+	 * 회식을 만들거나 참여할 때 입력한 값이 내 정보의 회사 주소가 된다
+	 */
+	@Column(name = "office_road_address", length = 200)
 	private String officeRoadAddress;
 
-	/** 회사 좌표 (위도, 경도) */
-	@ColumnDefault("''")
-	@Column(name = "office_location", length = 100, nullable = false)
+	/** 회사 좌표 (주소 검색 이슈에서 PostGIS 좌표로 바꾼다) */
+	@Column(name = "office_location", length = 100)
 	private String officeLocation;
 
 	/** 소셜 로그인 종류 */
@@ -105,21 +123,30 @@ public class User extends BaseTimeEntity {
 	private LocalDateTime deletedAt;
 
 	@Builder
-	private User(SubwayStation homeStation, String name, HomeType homeType, String homeRoadAddress,
-		String homeLocation, String dietTags, String dietNote, Boolean drinks,
-		String officeRoadAddress, String officeLocation, String socialProvider, String socialProviderId) {
+	private User(String name) {
+		this.name = requireNonNull(name, "name은 필수입니다.");
+		this.homeType = HomeType.STA;
+		this.dietTags = Collections.unmodifiableSet(EnumSet.noneOf(DietTag.class));
+		this.drinks = true;
+	}
+
+	/**
+	 * 내 정보를 한 번에 바꾼다 (화면에서 한꺼번에 저장한다).
+	 *
+	 * @param homeStation 집 근처역 (고르지 않았으면 null)
+	 * @param dietTags    못 먹는 음식 (없으면 빈 목록)
+	 */
+	public void updateProfile(String name, SubwayStation homeStation, Set<DietTag> dietTags, String dietNote,
+		boolean drinks) {
+		this.name = requireNonNull(name, "name은 필수입니다.");
+		this.homeType = HomeType.STA;
 		this.homeStation = homeStation;
-		this.name = requireNonNullElse(name, "");
-		this.homeType = requireNonNullElse(homeType, HomeType.ADD);
-		this.homeRoadAddress = homeRoadAddress;
-		this.homeLocation = homeLocation;
-		this.dietTags = requireNonNullElse(dietTags, "");
+		// 새 Set으로 바꿔 넣는다: 컨버터 필드는 Set 안을 고치면 Hibernate가 변경을 놓칠 수 있다
+		Set<DietTag> tags = requireNonNullElse(dietTags, Set.of());
+		this.dietTags = Collections.unmodifiableSet(
+			tags.isEmpty() ? EnumSet.noneOf(DietTag.class) : EnumSet.copyOf(tags));
 		this.dietNote = dietNote;
-		this.drinks = requireNonNullElse(drinks, false);
-		this.officeRoadAddress = requireNonNullElse(officeRoadAddress, "");
-		this.officeLocation = requireNonNullElse(officeLocation, "");
-		this.socialProvider = socialProvider;
-		this.socialProviderId = socialProviderId;
+		this.drinks = drinks;
 	}
 
 	public void delete() {
