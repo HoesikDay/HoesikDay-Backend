@@ -34,11 +34,14 @@ public class UserController {
 	@Operation(
 		summary = "사용자 생성 (기기 토큰 발급)",
 		description = """
-			회원가입 없이 새 사용자를 만들고 이 기기의 토큰을 발급합니다. 로그인 없이 호출할 수 있습니다.
+			회원가입 없이 새 사용자를 내 정보와 함께 만들고 이 기기의 토큰을 발급합니다. 로그인 없이 호출할 수 있습니다.
+			처음 내 정보를 저장할 때(회식 참여 정보 입력을 마칠 때 등) 한 번 호출합니다. 이후에는 내 정보 수정을 씁니다.
 
 			- 응답의 `token`은 이때 한 번만 내려줍니다. 브라우저에 저장해 두고 이후 요청마다
 			  `Authorization: Bearer <토큰>` 헤더로 보냅니다.
-			- 새 사용자의 기본값: 음주 여부 `true`(마셔요), 못 먹는 음식 없음, 집 근처역 없음.
+			- 이름만 필수입니다. 빠진 항목은 기본값: 음주 여부 `true`(마셔요), 못 먹는 음식 없음, 집 근처역 없음.
+			- 없는 역이면 404 `TRANSIT_404_1`이고 사용자를 만들지 않습니다.
+			- 회사 주소는 회식을 만들거나 참여할 때 정합니다.
 			- 토큰을 잃어버리면(브라우저 저장소 삭제, 다른 기기) 같은 사용자로 돌아갈 방법이 없습니다.
 			""")
 	@PostMapping
@@ -46,7 +49,7 @@ public class UserController {
 	public ApiResponse<CreateUserResponse> create(
 		@Valid @RequestBody CreateUserRequest request,
 		@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
-		return ApiResponse.ok(userService.create(request.name(), userAgent));
+		return ApiResponse.ok(userService.create(request, userAgent));
 	}
 
 	@Operation(

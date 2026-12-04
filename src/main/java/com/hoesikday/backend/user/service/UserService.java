@@ -1,14 +1,18 @@
 package com.hoesikday.backend.user.service;
 
+import static java.util.Objects.requireNonNullElse;
+
 import com.hoesikday.backend.transit.dto.StationSearchResponse;
 import com.hoesikday.backend.transit.entity.SubwayStation;
 import com.hoesikday.backend.transit.exception.TransitErrorCode;
 import com.hoesikday.backend.transit.exception.TransitException;
 import com.hoesikday.backend.transit.repository.SubwayStationRepository;
+import com.hoesikday.backend.user.dto.CreateUserRequest;
 import com.hoesikday.backend.user.dto.CreateUserResponse;
 import com.hoesikday.backend.user.dto.MyInfoResponse;
 import com.hoesikday.backend.user.dto.UpdateMyInfoRequest;
 import com.hoesikday.backend.user.entity.DeviceToken;
+import com.hoesikday.backend.user.entity.DietTag;
 import com.hoesikday.backend.user.entity.User;
 import com.hoesikday.backend.user.exception.UserErrorCode;
 import com.hoesikday.backend.user.exception.UserException;
@@ -35,14 +39,19 @@ public class UserService {
 	private final SubwayStationRepository subwayStationRepository;
 
 	/**
-	 * 새 사용자를 만들고 이 기기의 토큰을 발급한다.
+	 * 새 사용자를 내 정보와 함께 만들고 이 기기의 토큰을 발급한다.
+	 * 없는 역이면 404이고 사용자도 만들지 않는다 (한 트랜잭션).
 	 *
 	 * @param userAgent 브라우저 정보 (없으면 null, 길면 잘라서 저장)
 	 * @return 사용자 ID와 토큰 원문 (원문은 저장하지 않는다)
 	 */
 	@Transactional
-	public CreateUserResponse create(String name, String userAgent) {
-		User user = userRepository.save(User.builder().name(name.strip()).build());
+	public CreateUserResponse create(CreateUserRequest request, String userAgent) {
+		User user = User.builder().name(request.name().strip()).build();
+		applyProfile(user, request.name(), request.homeStationId(),
+			requireNonNullElse(request.dietTags(), List.of()), request.dietNote(),
+			requireNonNullElse(request.drinks(), true));
+		userRepository.save(user);
 
 		String token = DeviceTokens.generate();
 		deviceTokenRepository.save(DeviceToken.builder()
@@ -59,20 +68,28 @@ public class UserService {
 		return MyInfoResponse.of(user, homeStationOf(user.getHomeStation()));
 	}
 
-	/**
-	 * 내 정보를 한 번에 바꾼다.
-	 * 집 근처역은 같은 이름·같은 지역 묶음의 대표 역(가장 작은 ID)으로 저장해, 역 검색의 stationId와 항상 같게 한다.
-	 */
+	/** 내 정보를 한 번에 바꾼다 (회사 주소는 바꾸지 않는다) */
 	@Transactional
 	public MyInfoResponse updateMyInfo(Long userId, UpdateMyInfoRequest request) {
 		User user = findUser(userId);
-		SubwayStation homeStation = request.homeStationId() == null ? null : representativeOf(
-			subwayStationRepository.findById(request.homeStationId())
-				.orElseThrow(() -> new TransitException(TransitErrorCode.SUBWAY_STATION_NOT_FOUND)));
-
-		user.updateProfile(request.name().strip(), homeStation, Set.copyOf(request.dietTags()),
-			blankToNull(request.dietNote()), request.drinks());
+		SubwayStation homeStation = applyProfile(user, request.name(), request.homeStationId(), request.dietTags(),
+			request.dietNote(), request.drinks());
 		return MyInfoResponse.of(user, homeStationOf(homeStation));
+	}
+
+	/**
+	 * 내 정보 항목을 정리해 사용자에 넣는다 (생성·수정 공통).
+	 * 집 근처역은 같은 이름·같은 지역 묶음의 대표 역(가장 작은 ID)으로 저장해, 역 검색의 stationId와 항상 같게 한다.
+	 *
+	 * @return 저장한 집 근처역 (없으면 null)
+	 */
+	private SubwayStation applyProfile(User user, String name, Long homeStationId, List<DietTag> dietTags,
+		String dietNote, boolean drinks) {
+		SubwayStation homeStation = homeStationId == null ? null : representativeOf(
+			subwayStationRepository.findById(homeStationId)
+				.orElseThrow(() -> new TransitException(TransitErrorCode.SUBWAY_STATION_NOT_FOUND)));
+		user.updateProfile(name.strip(), homeStation, Set.copyOf(dietTags), blankToNull(dietNote), drinks);
+		return homeStation;
 	}
 
 	private User findUser(Long userId) {

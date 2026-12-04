@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.user.dto.CreateUserRequest;
 import com.hoesikday.backend.user.dto.CreateUserResponse;
 import com.hoesikday.backend.user.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +50,7 @@ class MyInfoControllerTest {
 		gangnam2 = station("강남", "2호선");
 		gangnamSinbundang = station("강남", "신분당선");
 		yeoksam = station("역삼", "2호선");
-		user = userService.create("박대리", "JUnit");
+		user = userService.create(new CreateUserRequest("박대리", null, null, null, null), "JUnit");
 	}
 
 	@Test
@@ -174,7 +175,7 @@ class MyInfoControllerTest {
 
 	@Test
 	void 다른_사용자의_정보는_바뀌지_않는다() throws Exception {
-		CreateUserResponse other = userService.create("이사원", "JUnit");
+		CreateUserResponse other = userService.create(new CreateUserRequest("이사원", null, null, null, null), "JUnit");
 
 		updateMyInfo(body(yeoksam)).andExpect(status().isOk());
 

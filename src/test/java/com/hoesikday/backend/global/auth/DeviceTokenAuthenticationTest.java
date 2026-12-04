@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.user.dto.CreateUserRequest;
 import com.hoesikday.backend.user.dto.CreateUserResponse;
 import com.hoesikday.backend.user.service.UserService;
 import java.sql.Timestamp;
@@ -50,7 +51,7 @@ class DeviceTokenAuthenticationTest {
 	@BeforeEach
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users CASCADE");
-		user = userService.create("박대리", "JUnit");
+		user = userService.create(new CreateUserRequest("박대리", null, null, null, null), "JUnit");
 	}
 
 	@Test
