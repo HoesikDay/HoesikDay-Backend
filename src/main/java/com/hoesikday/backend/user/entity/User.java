@@ -28,7 +28,10 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.type.SqlTypes;
+import org.locationtech.jts.geom.Point;
 
 /**
  * 사용자
@@ -70,19 +73,20 @@ public class User extends BaseTimeEntity {
 	@Column(name = "name", length = NAME_MAX_LENGTH, nullable = false)
 	private String name;
 
-	/** 집 주소 유형 (ADD/STA). 지금은 근처역(STA)만 지원한다 */
+	/** 집 유형: 근처역(STA) 또는 주소(ADD). 둘 중 하나만 저장한다. 집을 아직 정하지 않았으면 STA이고 근처역·주소 모두 null */
 	@Enumerated(EnumType.STRING)
 	@ColumnDefault("'STA'")
 	@Column(name = "home_type", length = 10, nullable = false)
 	private HomeType homeType;
 
-	/** 도로명 주소 (homeType = ADD일 때, 주소 검색 이슈에서 사용) */
+	/** 집 도로명 주소 (homeType = ADD일 때). 본인만 본다 */
 	@Column(name = "home_road_address", length = 200)
 	private String homeRoadAddress;
 
-	/** 집 좌표 (homeType = ADD일 때, 주소 검색 이슈에서 PostGIS 좌표로 바꾼다) */
-	@Column(name = "home_location", length = 100)
-	private String homeLocation;
+	/** 집 좌표 (homeType = ADD일 때, WGS84, x = 경도, y = 위도) */
+	@JdbcTypeCode(SqlTypes.GEOGRAPHY)
+	@Column(name = "home_location", columnDefinition = "geography(Point, 4326)")
+	private Point homeLocation;
 
 	/** 못 먹는 음식 (없으면 빈 목록, 컬럼에는 "SEAFOOD,PORK" 형식) */
 	@Convert(converter = DietTagsConverter.class)
@@ -106,9 +110,10 @@ public class User extends BaseTimeEntity {
 	@Column(name = "office_road_address", length = 200)
 	private String officeRoadAddress;
 
-	/** 회사 좌표 (주소 검색 이슈에서 PostGIS 좌표로 바꾼다) */
-	@Column(name = "office_location", length = 100)
-	private String officeLocation;
+	/** 회사 좌표 (WGS84, x = 경도, y = 위도, 아직 입력하지 않았으면 null) */
+	@JdbcTypeCode(SqlTypes.GEOGRAPHY)
+	@Column(name = "office_location", columnDefinition = "geography(Point, 4326)")
+	private Point officeLocation;
 
 	/** 소셜 로그인 종류 */
 	@Column(name = "social_provider", length = 20)
@@ -131,22 +136,48 @@ public class User extends BaseTimeEntity {
 	}
 
 	/**
-	 * 내 정보를 한 번에 바꾼다 (화면에서 한꺼번에 저장한다).
+	 * 이름·취향을 바꾼다. 집과 회사는 따로 바꾼다 ({@link #chooseHomeStation}, {@link #chooseHomeAddress}, {@link #changeOffice}).
 	 *
-	 * @param homeStation 집 근처역 (고르지 않았으면 null)
-	 * @param dietTags    못 먹는 음식 (없으면 빈 목록)
+	 * @param dietTags 못 먹는 음식 (없으면 빈 목록)
 	 */
-	public void updateProfile(String name, SubwayStation homeStation, Set<DietTag> dietTags, String dietNote,
-		boolean drinks) {
+	public void updateProfile(String name, Set<DietTag> dietTags, String dietNote, boolean drinks) {
 		this.name = requireNonNull(name, "name은 필수입니다.");
-		this.homeType = HomeType.STA;
-		this.homeStation = homeStation;
 		// 새 Set으로 바꿔 넣는다: 컨버터 필드는 Set 안을 고치면 Hibernate가 변경을 놓칠 수 있다
 		Set<DietTag> tags = requireNonNullElse(dietTags, Set.of());
 		this.dietTags = Collections.unmodifiableSet(
 			tags.isEmpty() ? EnumSet.noneOf(DietTag.class) : EnumSet.copyOf(tags));
 		this.dietNote = dietNote;
 		this.drinks = drinks;
+	}
+
+	/** 집을 근처역으로 정한다. 집 주소는 지운다 (근처역·주소 중 하나만 저장) */
+	public void chooseHomeStation(SubwayStation station) {
+		this.homeType = HomeType.STA;
+		this.homeStation = requireNonNull(station, "station은 필수입니다.");
+		this.homeRoadAddress = null;
+		this.homeLocation = null;
+	}
+
+	/** 집을 주소로 정한다. 근처역은 지운다 (근처역·주소 중 하나만 저장) */
+	public void chooseHomeAddress(String roadAddress, Point location) {
+		this.homeType = HomeType.ADD;
+		this.homeStation = null;
+		this.homeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
+		this.homeLocation = requireNonNull(location, "location은 필수입니다.");
+	}
+
+	/** 집을 지운다 (아직 정하지 않은 상태) */
+	public void clearHome() {
+		this.homeType = HomeType.STA;
+		this.homeStation = null;
+		this.homeRoadAddress = null;
+		this.homeLocation = null;
+	}
+
+	/** 내 정보의 회사 주소를 바꾼다 */
+	public void changeOffice(String roadAddress, Point location) {
+		this.officeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
+		this.officeLocation = requireNonNull(location, "location은 필수입니다.");
 	}
 
 	public void delete() {
