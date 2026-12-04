@@ -1,33 +1,55 @@
 package com.hoesikday.backend.global.config;
 
+import com.hoesikday.backend.global.auth.DeviceTokenAuthenticationFilter;
+import com.hoesikday.backend.global.auth.JsonAuthenticationEntryPoint;
+import com.hoesikday.backend.user.service.DeviceTokenService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+/**
+ * 기기 토큰 인증과 접근 규칙.
+ * <p>
+ * 인증 없이 열린 API를 여기 하나씩 적고, 나머지는 모두 인증이 필요하다.
+ * 새 API를 만들 때 열어 두는 것을 잊으면 401이 나서 바로 드러나고, 반대로 막는 것을 잊는 일은 없다.
+ */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
 	@Bean
-	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	public SecurityFilterChain securityFilterChain(HttpSecurity http, DeviceTokenService deviceTokenService,
+		JsonAuthenticationEntryPoint authenticationEntryPoint) throws Exception {
 		http
+			// 쿠키 세션을 쓰지 않고 헤더로 토큰을 보내므로 CSRF 공격 대상이 아니다
+			// CorsConfig의 CorsConfigurationSource를 쓴다. Security 7은 이 빈이 있으면 자동으로 켜지만,
+			// 빈 타입이 바뀌면 조용히 꺼지므로 명시한다
+			.cors(Customizer.withDefaults())
 			.csrf(csrf -> csrf.disable())
 			.formLogin(form -> form.disable())
 			.httpBasic(basic -> basic.disable())
+			.logout(logout -> logout.disable())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-			// TODO: 인증 방식(JWT 등)이 정해지면 접근 제어 규칙 추가
-			.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+			.addFilterBefore(new DeviceTokenAuthenticationFilter(deviceTokenService),
+				UsernamePasswordAuthenticationFilter.class)
+			.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint))
+			.authorizeHttpRequests(auth -> auth
+				// 사용자 생성(토큰 발급)
+				.requestMatchers(HttpMethod.POST, "/api/users").permitAll()
+				// 역 검색
+				.requestMatchers(HttpMethod.GET, "/api/stations").permitAll()
+				// Swagger
+				.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+				// 오류 응답 경로 (컨트롤러 밖 오류를 Spring Boot가 /error로 보낸다)
+				.requestMatchers("/error").permitAll()
+				.anyRequest().authenticated());
 
 		return http.build();
-	}
-
-	@Bean
-	public PasswordEncoder passwordEncoder() {
-		return new BCryptPasswordEncoder();
 	}
 }

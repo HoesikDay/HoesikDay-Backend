@@ -14,6 +14,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -82,9 +83,17 @@ public class DeviceToken {
 		this.userAgent = userAgent;
 	}
 
-	/** 토큰이 사용될 때마다 호출해 마지막 사용 일시를 갱신한다. */
-	public void markUsed() {
-		this.lastSeenAt = LocalDateTime.now();
+	/**
+	 * 마지막 사용 일시를 갱신한다. 요청마다 UPDATE하지 않도록 마지막 갱신 후 {@code interval}이 지났을 때만 바꾼다.
+	 *
+	 * @return 갱신했으면 true
+	 */
+	public boolean markUsed(LocalDateTime now, Duration interval) {
+		if (lastSeenAt != null && lastSeenAt.plus(interval).isAfter(now)) {
+			return false;
+		}
+		this.lastSeenAt = now;
+		return true;
 	}
 
 	/** 토큰을 무효화한다. 이미 무효화된 토큰은 최초 무효화 시점을 유지한다. */
