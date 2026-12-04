@@ -6,3 +6,17 @@
 CREATE UNIQUE INDEX IF NOT EXISTS uk_date_options_room_id_date
     ON date_options (room_id, date)
     WHERE deleted_at IS NULL;
+
+-- 아래 인덱스에 필요한 postgis, pg_trgm 확장은 docker/db/init/01-extensions.sql에서 설치한다.
+
+-- 주변 가게 조회(ST_DWithin 반경 검색, 거리순 정렬)용 공간 인덱스
+CREATE INDEX IF NOT EXISTS idx_restaurants_location
+    ON restaurants USING GIST (location);
+
+-- 가장 가까운 역 찾기(가게·집·회사 좌표 기준 KNN 정렬 <->)용 공간 인덱스
+CREATE INDEX IF NOT EXISTS idx_subway_stations_location
+    ON subway_stations USING GIST (location);
+
+-- 가게 이름 부분 검색(ILIKE '%키워드%')용 trigram 인덱스
+CREATE INDEX IF NOT EXISTS idx_restaurants_display_name_trgm
+    ON restaurants USING GIN (display_name gin_trgm_ops);
