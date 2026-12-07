@@ -19,9 +19,12 @@ import com.hoesikday.backend.vote.repository.DateOptionRepository;
 import com.hoesikday.backend.vote.repository.DateVoteRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -100,6 +103,55 @@ public class DateVoteService {
 		}
 		option.delete();
 		return buildResponse(me);
+	}
+
+	/**
+	 * 이 후보의 내 응답을 저장하거나 바꾼다. 불참 중이면 할 수 없다.
+	 *
+	 * @throws VoteException 이 회식의 후보가 아니면 404, 불참 중이면 409
+	 * @throws RoomException 참여 중이 아니면 404
+	 */
+	@Transactional
+	public DateOptionsResponse vote(Long userId, Long roomId, Long dateOptionId, VoteAnswer answer) {
+		RoomMember me = roomAccess.activeMember(roomId, userId);
+		DateOption option = findOption(me.getRoom(), dateOptionId);
+		requireAttending(me);
+		dateVoteRepository.upsert(option.getId(), me.getId(), answer.name(), LocalDateTime.now(clock));
+		return buildResponse(me);
+	}
+
+	/**
+	 * 이 후보의 내 응답을 취소한다 (미응답으로 되돌린다). 불참 중이면 할 수 없다. 응답이 없었어도 성공으로 본다.
+	 *
+	 * @throws VoteException 이 회식의 후보가 아니면 404, 불참 중이면 409
+	 * @throws RoomException 참여 중이 아니면 404
+	 */
+	@Transactional
+	public DateOptionsResponse cancelVote(Long userId, Long roomId, Long dateOptionId) {
+		RoomMember me = roomAccess.activeMember(roomId, userId);
+		DateOption option = findOption(me.getRoom(), dateOptionId);
+		requireAttending(me);
+		dateVoteRepository.deleteVote(option, me);
+		return buildResponse(me);
+	}
+
+	/**
+	 * 이 후보에 아직 응답하지 않은 멤버 (참석 중인 멤버만, 방장 먼저 → 참여한 순서).
+	 * 익명이어도 보여준다: 응답하지 않았다는 것만 알 수 있고 무엇을 골랐는지는 드러나지 않는다.
+	 *
+	 * @throws VoteException 이 회식의 후보가 아니면 404
+	 * @throws RoomException 참여 중이 아니면 404
+	 */
+	public List<VoterResponse> getNonVoters(Long userId, Long roomId, Long dateOptionId) {
+		RoomMember me = roomAccess.activeMember(roomId, userId);
+		DateOption option = findOption(me.getRoom(), dateOptionId);
+		Set<Long> voterIds = new HashSet<>(dateVoteRepository.findVoterIds(option));
+		return roomMemberRepository.findActiveMembersWithUser(me.getRoom()).stream()
+			.filter(RoomMember::isAttending)
+			.filter(member -> !voterIds.contains(member.getId()))
+			.sorted(MEMBER_ORDER)
+			.map(member -> VoterResponse.of(member, me.getId()))
+			.toList();
 	}
 
 	/**
@@ -185,6 +237,13 @@ public class DateVoteService {
 	/** 날짜 후보 추가·삭제 권한: 공식 회식은 방장만, 번개는 참여자 전원 */
 	private static boolean canManageOptions(RoomMember member) {
 		return member.getRoom().getType() == RoomType.FLASH || member.isHost();
+	}
+
+	/** 불참(attending=false) 중에는 투표·변경·취소를 할 수 없다. 이미 한 응답은 보관하고 집계에서만 뺀다 */
+	private static void requireAttending(RoomMember member) {
+		if (!member.isAttending()) {
+			throw new VoteException(VoteErrorCode.NOT_ATTENDING);
+		}
 	}
 
 	private static void requireCanManageOptions(RoomMember member) {

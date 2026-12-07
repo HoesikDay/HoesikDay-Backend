@@ -4,17 +4,21 @@ import com.hoesikday.backend.global.auth.CurrentUser;
 import com.hoesikday.backend.global.response.ApiResponse;
 import com.hoesikday.backend.vote.dto.AddDateOptionRequest;
 import com.hoesikday.backend.vote.dto.DateOptionsResponse;
+import com.hoesikday.backend.vote.dto.VoteRequest;
+import com.hoesikday.backend.vote.dto.VoterResponse;
 import com.hoesikday.backend.vote.service.DateVoteService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -79,5 +83,51 @@ public class DateOptionController {
 		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId,
 		@Parameter(description = "날짜 후보 ID", example = "7") @PathVariable Long dateOptionId) {
 		return ApiResponse.ok(dateVoteService.deleteDateOption(userId, roomId, dateOptionId));
+	}
+
+	@Operation(
+		summary = "날짜 투표 (내 응답 저장·변경)",
+		description = """
+			이 날짜에 돼요(`YES`) / 애매해요(`MAYBE`) / 안 돼요(`NO`)로 응답합니다. 처음 응답과 변경 모두 이 요청입니다.
+
+			- 불참(회식 상세 `me.attending: false`) 중에는 할 수 없습니다 → 409 `VOTE_409_3`. 참석으로 바꾼 뒤 투표합니다.
+			- 응답은 바뀐 날짜 후보 목록입니다 (`myAnswer`에 내 응답).
+			- 이 회식의 후보가 아니면 404 `VOTE_404_1`, 참여 중이 아니면 404 `ROOM_404`입니다.
+			""")
+	@PutMapping("/{dateOptionId}/votes/me")
+	public ApiResponse<DateOptionsResponse> vote(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId,
+		@Parameter(description = "날짜 후보 ID", example = "7") @PathVariable Long dateOptionId,
+		@Valid @RequestBody VoteRequest request) {
+		return ApiResponse.ok(dateVoteService.vote(userId, roomId, dateOptionId, request.answer()));
+	}
+
+	@Operation(
+		summary = "날짜 투표 취소",
+		description = """
+			이 날짜의 내 응답을 지워 미응답으로 되돌립니다. 응답하지 않은 상태에서 보내도 성공입니다.
+
+			- 불참 중에는 할 수 없습니다 → 409 `VOTE_409_3`
+			- 응답은 바뀐 날짜 후보 목록입니다.
+			""")
+	@DeleteMapping("/{dateOptionId}/votes/me")
+	public ApiResponse<DateOptionsResponse> cancelVote(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId,
+		@Parameter(description = "날짜 후보 ID", example = "7") @PathVariable Long dateOptionId) {
+		return ApiResponse.ok(dateVoteService.cancelVote(userId, roomId, dateOptionId));
+	}
+
+	@Operation(
+		summary = "날짜 후보의 미응답 멤버",
+		description = """
+			이 날짜에 아직 응답하지 않은 멤버입니다 (방장 먼저 → 참여한 순서). 불참 멤버는 투표할 수 없으므로 빠집니다.
+
+			- 익명 회식이어도 보여줍니다. 응답하지 않았다는 것만 알 수 있고, 무엇을 골랐는지는 드러나지 않습니다.
+			""")
+	@GetMapping("/{dateOptionId}/non-voters")
+	public ApiResponse<List<VoterResponse>> getNonVoters(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId,
+		@Parameter(description = "날짜 후보 ID", example = "7") @PathVariable Long dateOptionId) {
+		return ApiResponse.ok(dateVoteService.getNonVoters(userId, roomId, dateOptionId));
 	}
 }
