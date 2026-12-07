@@ -37,6 +37,7 @@ public class RoomService {
 	private final RoomRepository roomRepository;
 	private final RoomMemberRepository roomMemberRepository;
 	private final UserRepository userRepository;
+	private final RoomAccess roomAccess;
 
 	/**
 	 * 회식을 만들고 만든 사람을 방장으로 참여시킨다.
@@ -137,7 +138,7 @@ public class RoomService {
 	 */
 	@Transactional
 	public void leave(Long userId, Long roomId) {
-		RoomMember me = findActiveMember(roomId, userId);
+		RoomMember me = roomAccess.activeMember(roomId, userId);
 		if (me.isHost()) {
 			throw new RoomException(RoomErrorCode.HOST_CANNOT_LEAVE);
 		}
@@ -152,8 +153,8 @@ public class RoomService {
 	 */
 	@Transactional
 	public void delete(Long userId, Long roomId) {
-		RoomMember me = findActiveMember(roomId, userId);
-		requireHost(me);
+		RoomMember me = roomAccess.activeMember(roomId, userId);
+		RoomAccess.requireHost(me);
 		me.getRoom().delete();
 	}
 
@@ -165,7 +166,7 @@ public class RoomService {
 	 */
 	@Transactional
 	public void updateMyMembership(Long userId, Long roomId, UpdateMyMembershipRequest request) {
-		RoomMember me = findActiveMember(roomId, userId);
+		RoomMember me = roomAccess.activeMember(roomId, userId);
 		if (request.officeRoadAddress() != null) {
 			// 주소가 바뀌면 예전 좌표는 맞지 않으므로 비운다. 좌표 조회 연동 이슈에서 addressKey로 채운다
 			me.changeOffice(request.officeRoadAddress().strip(), null);
@@ -186,8 +187,8 @@ public class RoomService {
 	 */
 	@Transactional
 	public void update(Long userId, Long roomId, UpdateRoomRequest request) {
-		RoomMember me = findActiveMember(roomId, userId);
-		requireHost(me);
+		RoomMember me = roomAccess.activeMember(roomId, userId);
+		RoomAccess.requireHost(me);
 		Room room = me.getRoom();
 		if (request.getTitle() != null) {
 			room.changeTitle(request.getTitle().strip());
@@ -214,8 +215,8 @@ public class RoomService {
 	 */
 	@Transactional
 	public void changeRequired(Long userId, Long roomId, Long memberId, boolean required) {
-		RoomMember me = findActiveMember(roomId, userId);
-		requireHost(me);
+		RoomMember me = roomAccess.activeMember(roomId, userId);
+		RoomAccess.requireHost(me);
 		if (me.getRoom().getType() != RoomType.OFFICIAL) {
 			throw new RoomException(RoomErrorCode.REQUIRED_ONLY_OFFICIAL);
 		}
@@ -224,24 +225,6 @@ public class RoomService {
 			.filter(member -> member.getRoom().getId().equals(roomId) && !member.isLeft())
 			.orElseThrow(() -> new RoomException(RoomErrorCode.MEMBER_NOT_FOUND));
 		target.changeRequired(required);
-	}
-
-	/**
-	 * 지금 참여 중인 내 참여 기록. 회식이 없거나(삭제 포함) 참여 중이 아니면 404로 답해,
-	 * 참여하지 않은 사람은 회식 ID만으로 회식이 있는지 알 수 없게 한다.
-	 */
-	private RoomMember findActiveMember(Long roomId, Long userId) {
-		Room room = roomRepository.findById(roomId)
-			.orElseThrow(() -> new RoomException(RoomErrorCode.ROOM_NOT_FOUND));
-		return roomMemberRepository.findByRoomAndUserId(room, userId)
-			.filter(member -> !member.isLeft())
-			.orElseThrow(() -> new RoomException(RoomErrorCode.ROOM_NOT_FOUND));
-	}
-
-	private static void requireHost(RoomMember member) {
-		if (!member.isHost()) {
-			throw new RoomException(RoomErrorCode.HOST_ONLY);
-		}
 	}
 
 	/** 참여 버튼을 두 번 눌러 요청이 동시에 오면 둘 다 "아직 참여 안 함"으로 보고 저장하려 한다. 유니크 제약에 걸린 쪽은 409로 돌려준다 */
