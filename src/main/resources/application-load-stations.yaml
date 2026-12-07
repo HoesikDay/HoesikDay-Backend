@@ -8,3 +8,8 @@ station:
   load:
     # 정제 CSV 경로 (상대 경로는 실행 위치 기준). --station.load.csv-path=... 로 바꿀 수 있다
     csv-path: data/stations/stations_normalized.csv
+
+holiday:
+  sync:
+    # 적재 전용 실행에서는 공휴일 갱신을 하지 않는다
+    enabled: false

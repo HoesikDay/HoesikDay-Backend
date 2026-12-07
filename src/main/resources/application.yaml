@@ -35,6 +35,18 @@ juso:
   # 사용자가 입력할 때마다 부르므로 짧게 둔다
   read-timeout: 3s
 
+holiday:
+  api:
+    # 한국천문연구원 특일정보 API (공공데이터포털). 인증키는 .env에 둔다 (Encoding·Decoding 키 모두 된다)
+    base-url: https://apis.data.go.kr
+    service-key: ${DATA_GO_KR_SERVICE_KEY:}
+    connect-timeout: 3s
+    # 사용자 요청이 아니라 새벽 갱신에서 부르므로 넉넉히 둔다
+    read-timeout: 10s
+  sync:
+    # 서버 시작 직후 + 매일 새벽 4시에 올해·내년 공휴일을 갱신한다
+    enabled: true
+
 cors:
   # 프론트 주소. 여러 개면 쉼표로 구분한다 (예: http://localhost:3000,https://hoesikday.com)
   allowed-origins: ${FRONTEND_ORIGIN:http://localhost:3000}

@@ -9,6 +9,7 @@ docker compose up -d
 - 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다. Spring은 properties 형식으로 읽으므로 **주석은 줄 맨 앞 `#`으로 따로 한 줄**에 쓰고(값 뒤에 `# 설명`을 붙이면 값에 포함됩니다), 값을 따옴표로 감싸지 않습니다.
 - 프론트 주소는 `.env`의 `FRONTEND_ORIGIN`으로 정합니다(CORS, 기본값 `http://localhost:3000`, 여러 개면 쉼표로 구분).
 - 행안부 도로명주소 API 승인키(business.juso.go.kr): `JUSO_SEARCH_API_KEY`(도로명주소 검색 API), `JUSO_COORD_API_KEY`(좌표제공 검색 API). 테스트는 행안부를 가짜 서버로 대신하므로 키 없이도 통과합니다.
+- 공공데이터포털 일반 인증키(data.go.kr, "한국천문연구원_특일 정보" 활용신청): `DATA_GO_KR_SERVICE_KEY`. Encoding 키·Decoding 키 어느 쪽이든 됩니다. 서버가 뜬 직후와 매일 새벽 4시(한국 시간)에 올해·내년 공휴일을 받아 `holidays` 테이블을 갱신합니다(키가 없거나 API가 실패하면 기존 데이터를 그대로 둡니다). 테스트와 데이터 적재 전용 실행에서는 갱신하지 않습니다(`holiday.sync.enabled=false`).
 - PostGIS 이미지(`postgis/postgis:17-3.5`)를 쓰고, 처음 볼륨을 만들 때 `docker/db/init/01-extensions.sql`이 `postgis`, `pg_trgm` 확장을 설치합니다.
 - 초기화 스크립트는 **볼륨을 처음 만들 때만** 실행됩니다. 확장이 없다는 오류(`type "geography" does not exist`)가 나면 볼륨을 다시 만드세요. 로컬 DB 데이터는 모두 지워집니다.
   ```bash
@@ -42,6 +43,7 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 | 회식방 하단 "내 정보" | `PATCH /api/rooms/{roomId}/members/me`(이 회식의 회사·술·참석), 집·못 먹는 음식은 `PATCH /api/users/me` |
 | 나가기 · 삭제 | `DELETE /api/rooms/{roomId}/members/me`(나가기, 방장은 403, 내 날짜 투표도 지움), `DELETE /api/rooms/{roomId}`(삭제, 방장만) |
 | 방장 설정 | `PATCH /api/rooms/{roomId}`(이름·회사·시간·예산·"안 돼요" 익명), `PATCH /api/rooms/{roomId}/members/{memberId}/required`(필수, 공식만) |
+| 날짜 후보 달력 | `GET /api/holidays?from=2026-12-01&to=2027-01-31`(공휴일, 최대 366일) |
 | 일정 탭 (날짜 투표) | `GET /api/rooms/{roomId}/date-options`(후보 + 현황), `POST`·`DELETE .../date-options/{id}`(후보 추가·삭제), `PUT`·`DELETE .../date-options/{id}/votes/me`(내 응답 저장·취소), `GET .../date-options/{id}/non-voters`(미응답 멤버) |
 
 - **회사와 술 여부는 회식마다 따로 저장**합니다(`room_members`). 내 정보(`users`)의 회사·음주 여부는 다음 회식에 미리 채우는 기본값이고, 내 정보 회사는 비어 있을 때 처음 만들거나 참여한 회식의 회사로 채운 뒤에는 내 정보 수정에서만 바뀝니다.
