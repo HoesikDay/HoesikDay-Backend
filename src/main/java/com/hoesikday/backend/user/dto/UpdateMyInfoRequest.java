@@ -1,5 +1,6 @@
 package com.hoesikday.backend.user.dto;
 
+import com.hoesikday.backend.address.client.BuildingKey;
 import com.hoesikday.backend.user.entity.DietTag;
 import com.hoesikday.backend.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -40,6 +41,18 @@ public class UpdateMyInfoRequest {
 		example = "19", nullable = true)
 	private Optional<Long> homeStationId;
 
+	/** 집 주소는 지우기가 따로 없다 (homeStationId: null로 집을 지운다). 보내면 근처역을 지우고 주소로 바꾼다 */
+	@Schema(description = "집 도로명 주소 (주소 검색 결과의 roadAddress). homeAddressKey와 함께 보낸다. "
+		+ "보내면 근처역은 지운다. homeStationId와 함께 보낼 수 없다", example = "서울특별시 동작구 동작대로 12-5",
+		maxLength = User.OFFICE_ADDRESS_MAX_LENGTH)
+	@Size(max = User.OFFICE_ADDRESS_MAX_LENGTH, message = "집 주소는 " + User.OFFICE_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
+	private String homeRoadAddress;
+
+	@Schema(description = "집 주소 식별값 (주소 검색 결과의 addressKey). homeRoadAddress와 함께 보낸다",
+		example = "1159010700-115903005007-0-12-5")
+	@Pattern(regexp = BuildingKey.REGEX, message = "주소 식별값 형식이 올바르지 않습니다. 주소 검색 결과의 addressKey를 보내세요.")
+	private String homeAddressKey;
+
 	@Schema(description = "못 먹는 음식 코드 (전체를 보낸다). 빈 목록이면 지운다", example = "[\"SEAFOOD\", \"PORK\"]")
 	private List<@NotNull(message = "못 먹는 음식에 빈 값이 있습니다.") DietTag> dietTags;
 
@@ -55,10 +68,14 @@ public class UpdateMyInfoRequest {
 	/**
 	 * 회사는 지우기가 없어서(화면에 "변경"만 있다) Optional이 아닌 String으로 받는다: 없거나 null이면 그대로, 값이 있으면 바꾼다.
 	 */
-	@Schema(description = "회사 도로명 주소 (주소 검색 결과의 roadAddress). 다음 회식에서 미리 채우는 값이고, "
+	@Schema(description = "회사 도로명 주소 (주소 검색 결과의 roadAddress, officeAddressKey와 함께). 다음 회식에서 미리 채우는 값이고, "
 		+ "이미 참여한 회식의 회사는 그대로다. 지울 수 없다", example = "서울특별시 강남구 테헤란로 152", maxLength = User.OFFICE_ADDRESS_MAX_LENGTH)
 	@Pattern(regexp = ".*\\S.*", message = "회사 주소를 입력하세요.")
 	@Size(max = User.OFFICE_ADDRESS_MAX_LENGTH,
 		message = "회사 주소는 " + User.OFFICE_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
 	private String officeRoadAddress;
+
+	@Schema(description = "회사 주소 식별값 (주소 검색 결과의 addressKey). officeRoadAddress와 함께 보낸다", example = "1168010100-116803122010-0-152-0")
+	@Pattern(regexp = BuildingKey.REGEX, message = "주소 식별값 형식이 올바르지 않습니다. 주소 검색 결과의 addressKey를 보내세요.")
+	private String officeAddressKey;
 }

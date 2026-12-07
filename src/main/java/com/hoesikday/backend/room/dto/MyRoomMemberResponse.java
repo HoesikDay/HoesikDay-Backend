@@ -31,6 +31,10 @@ public record MyRoomMemberResponse(
 	@Schema(description = "이 회식에서 출발하는 회사 도로명 주소", example = "서울특별시 강남구 테헤란로 28")
 	String officeRoadAddress,
 
+	@Schema(description = "이 회식 회사의 주소 식별값 (예전 데이터는 null)", example = "1168010100-116803122010-0-28-0",
+		nullable = true)
+	String officeAddressKey,
+
 	@Schema(description = "이 회식 회사의 짧은 지역 이름", example = "서울 강남구")
 	String officeArea,
 
@@ -56,6 +60,7 @@ public record MyRoomMemberResponse(
 			homeStation,
 			user.getHomeRoadAddress(),
 			me.getOfficeRoadAddress(),
+			me.getOfficeAddressKey(),
 			AddressAreas.of(me.getOfficeRoadAddress()),
 			me.isAttending(),
 			me.isDrinks(),

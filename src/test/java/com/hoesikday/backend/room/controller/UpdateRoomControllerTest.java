@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.dto.JoinRoomRequest;
@@ -60,17 +61,17 @@ class UpdateRoomControllerTest {
 	@BeforeEach
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users, rooms CASCADE");
-		host = userService.create(new CreateUserRequest("박대리", null, null, null, null), "JUnit");
-		guest = userService.create(new CreateUserRequest("김팀장", null, null, null, null), "JUnit");
-		outsider = userService.create(new CreateUserRequest("이과장", null, null, null, null), "JUnit");
+		host = userService.create(new CreateUserRequest("박대리", null, null, null, null, null, null, null, null), "JUnit");
+		guest = userService.create(new CreateUserRequest("김팀장", null, null, null, null, null, null, null, null), "JUnit");
+		outsider = userService.create(new CreateUserRequest("이과장", null, null, null, null, null, null, null, null), "JUnit");
 		room = createRoom(RoomType.OFFICIAL);
-		roomService.join(guest.userId(), room.code(), new JoinRoomRequest(GANGNAM_OFFICE, null));
+		roomService.join(guest.userId(), room.code(), new JoinRoomRequest(GANGNAM_OFFICE, TestAddresses.GANGNAM_KEY, null));
 	}
 
 	@Test
 	void 보낸_항목을_모두_바꾸고_바뀐_회식_상세를_돌려준다() throws Exception {
 		update(host.token(), room.roomId(), """
-			{"title":" 송년회 2차 ","officeRoadAddress":"%s","startTime":"20:00","duration":"SECOND_ROUND",
+			{"title":" 송년회 2차 ","officeRoadAddress":"%s","officeAddressKey":"1168010100-116803122010-0-152-0","startTime":"20:00","duration":"SECOND_ROUND",
 			 "budgetPerPerson":30000}""".formatted(PANGYO_OFFICE))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.title").value("송년회 2차"))
@@ -111,7 +112,7 @@ class UpdateRoomControllerTest {
 	@Test
 	void 회식_회사를_바꿔도_이미_참여한_멤버의_회사는_그대로이고_미리보기만_바뀐다() throws Exception {
 		update(host.token(), room.roomId(), """
-			{"officeRoadAddress":"%s"}""".formatted(PANGYO_OFFICE)).andExpect(status().isOk());
+			{"officeRoadAddress":"%s","officeAddressKey":"1168010100-116803122010-0-152-0"}""".formatted(PANGYO_OFFICE)).andExpect(status().isOk());
 
 		assertThat(jdbcTemplate.queryForList("SELECT office_road_address FROM room_members ORDER BY id", String.class))
 			.containsExactly(GANGNAM_OFFICE, GANGNAM_OFFICE);
@@ -126,7 +127,7 @@ class UpdateRoomControllerTest {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("회식 이름을 입력하세요."));
 		update(host.token(), room.roomId(), """
-			{"officeRoadAddress":""}""")
+			{"officeRoadAddress":"","officeAddressKey":"1168010100-116803122010-0-152-0"}""")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("회사 주소를 입력하세요."));
 		update(host.token(), room.roomId(), """
@@ -193,7 +194,7 @@ class UpdateRoomControllerTest {
 
 		// 번개 회식
 		CreateRoomResponse flash = createRoom(RoomType.FLASH);
-		roomService.join(guest.userId(), flash.code(), new JoinRoomRequest(GANGNAM_OFFICE, null));
+		roomService.join(guest.userId(), flash.code(), new JoinRoomRequest(GANGNAM_OFFICE, TestAddresses.GANGNAM_KEY, null));
 		changeRequired(host.token(), flash.roomId(), memberIdOf(guest.userId(), flash.roomId()), true)
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("ROOM_400_1"));
@@ -214,7 +215,7 @@ class UpdateRoomControllerTest {
 	}
 
 	private CreateRoomResponse createRoom(RoomType type) {
-		return roomService.create(host.userId(), new CreateRoomRequest(type, "송년회", GANGNAM_OFFICE,
+		return roomService.create(host.userId(), new CreateRoomRequest(type, "송년회", GANGNAM_OFFICE, TestAddresses.GANGNAM_KEY,
 			LocalTime.of(19, 0), RoomDuration.TWO_HOURS, 50000, null));
 	}
 

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.global.config.TimeConfig;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
@@ -69,9 +70,9 @@ class DateVoteControllerTest {
 	@BeforeEach
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users, rooms CASCADE");
-		host = userService.create(new CreateUserRequest("박대리", null, null, null, null), "JUnit");
-		kim = userService.create(new CreateUserRequest("김팀장", null, null, null, null), "JUnit");
-		lee = userService.create(new CreateUserRequest("이과장", null, null, null, null), "JUnit");
+		host = userService.create(new CreateUserRequest("박대리", null, null, null, null, null, null, null, null), "JUnit");
+		kim = userService.create(new CreateUserRequest("김팀장", null, null, null, null, null, null, null, null), "JUnit");
+		lee = userService.create(new CreateUserRequest("이과장", null, null, null, null, null, null, null, null), "JUnit");
 		room = createRoom(RoomType.OFFICIAL);
 	}
 
@@ -198,7 +199,7 @@ class DateVoteControllerTest {
 		long option = addOption(room, TODAY.plusDays(1));
 		vote(kim.token(), room, option, "YES");
 		roomService.updateMyMembership(kim.userId(), room.roomId(),
-			new UpdateMyMembershipRequest(null, null, false));
+			new UpdateMyMembershipRequest(null, null, null, false));
 
 		vote(kim.token(), room, option, "NO")
 			.andExpect(status().isConflict())
@@ -216,7 +217,7 @@ class DateVoteControllerTest {
 
 		// 다시 참석하면 보관한 응답이 그대로 다시 집계된다
 		roomService.updateMyMembership(kim.userId(), room.roomId(),
-			new UpdateMyMembershipRequest(null, null, true));
+			new UpdateMyMembershipRequest(null, null, null, true));
 		list(kim.token(), room)
 			.andExpect(jsonPath("$.data.canVote").value(true))
 			.andExpect(jsonPath("$.data.options[0].yesCount").value(1))
@@ -228,7 +229,7 @@ class DateVoteControllerTest {
 		long option = addOption(room, TODAY.plusDays(1));
 		vote(host.token(), room, option, "YES");
 		roomService.updateMyMembership(lee.userId(), room.roomId(),
-			new UpdateMyMembershipRequest(null, null, false));
+			new UpdateMyMembershipRequest(null, null, null, false));
 
 		mockMvc.perform(get("/api/rooms/{roomId}/date-options/{optionId}/non-voters", room.roomId(), option)
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + host.token()))
@@ -257,10 +258,10 @@ class DateVoteControllerTest {
 	}
 
 	private CreateRoomResponse createRoom(RoomType type) {
-		CreateRoomResponse created = roomService.create(host.userId(), new CreateRoomRequest(type, "송년회", OFFICE,
+		CreateRoomResponse created = roomService.create(host.userId(), new CreateRoomRequest(type, "송년회", OFFICE, TestAddresses.GANGNAM_KEY,
 			LocalTime.of(19, 0), RoomDuration.TWO_HOURS, null, null));
-		roomService.join(kim.userId(), created.code(), new JoinRoomRequest(OFFICE, null));
-		roomService.join(lee.userId(), created.code(), new JoinRoomRequest(OFFICE, null));
+		roomService.join(kim.userId(), created.code(), new JoinRoomRequest(OFFICE, TestAddresses.GANGNAM_KEY, null));
+		roomService.join(lee.userId(), created.code(), new JoinRoomRequest(OFFICE, TestAddresses.GANGNAM_KEY, null));
 		return created;
 	}
 

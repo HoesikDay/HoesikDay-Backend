@@ -3,6 +3,8 @@ package com.hoesikday.backend.room.entity;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
+import com.hoesikday.backend.address.client.BuildingKey;
+import com.hoesikday.backend.address.service.LocatedAddress;
 import com.hoesikday.backend.global.entity.BaseTimeEntity;
 import com.hoesikday.backend.user.entity.User;
 import com.hoesikday.backend.vote.entity.DateOption;
@@ -100,7 +102,11 @@ public class Room extends BaseTimeEntity {
 	@Column(name = "office_road_address", length = 200, nullable = false)
 	private String officeRoadAddress;
 
-	/** 회사 좌표 (WGS84, x = 경도, y = 위도). 좌표 조회 연동 전까지 null일 수 있다 */
+	/** 회사 주소 식별값 (주소 검색 결과의 addressKey). 예전 데이터는 null */
+	@Column(name = "office_address_key", length = BuildingKey.MAX_LENGTH)
+	private String officeAddressKey;
+
+	/** 회사 좌표 (WGS84, x = 경도, y = 위도). 예전 데이터는 주소만 있고 null일 수 있다 */
 	@JdbcTypeCode(SqlTypes.GEOGRAPHY)
 	@Column(name = "office_location", columnDefinition = "geography(Point, 4326)")
 	private Point officeLocation;
@@ -136,12 +142,13 @@ public class Room extends BaseTimeEntity {
 
 	@Builder
 	private Room(User host, String code, RoomType type, String title, String officeRoadAddress,
-		Point officeLocation, LocalTime timeStart, RoomDuration duration, Integer budgetPerPerson, Boolean anonymous) {
+		String officeAddressKey, Point officeLocation, LocalTime timeStart, RoomDuration duration, Integer budgetPerPerson, Boolean anonymous) {
 		this.host = requireNonNull(host, "host는 필수입니다.");
 		this.code = requireNonNull(code, "code는 필수입니다.");
 		this.type = requireNonNull(type, "type은 필수입니다.");
 		this.title = requireNonNull(title, "title은 필수입니다.");
 		this.officeRoadAddress = requireNonNull(officeRoadAddress, "officeRoadAddress는 필수입니다.");
+		this.officeAddressKey = officeAddressKey;
 		this.officeLocation = officeLocation;
 		this.timeStart = timeStart;
 		this.duration = requireNonNull(duration, "duration은 필수입니다.");
@@ -156,12 +163,16 @@ public class Room extends BaseTimeEntity {
 
 	/**
 	 * 회식 회사를 바꾼다 (초대 미리보기의 방장 회사, 처음 쓰는 사람의 기본값). 이미 참여한 멤버의 회사는 그대로다.
-	 *
-	 * @param location 회사 좌표. 좌표 조회 연동 전까지 null일 수 있다
 	 */
-	public void changeOffice(String roadAddress, Point location) {
-		this.officeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
-		this.officeLocation = location;
+	public void changeOffice(LocatedAddress office) {
+		this.officeRoadAddress = office.roadAddress();
+		this.officeAddressKey = requireNonNull(office.addressKey(), "addressKey는 필수입니다.");
+		this.officeLocation = requireNonNull(office.location(), "location은 필수입니다.");
+	}
+
+	/** 회식 회사 주소 */
+	public LocatedAddress office() {
+		return LocatedAddress.stored(officeRoadAddress, officeAddressKey, officeLocation);
 	}
 
 	public void changeTimeStart(LocalTime timeStart) {

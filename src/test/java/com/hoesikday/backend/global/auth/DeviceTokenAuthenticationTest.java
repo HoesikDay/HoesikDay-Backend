@@ -51,7 +51,7 @@ class DeviceTokenAuthenticationTest {
 	@BeforeEach
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users CASCADE");
-		user = userService.create(new CreateUserRequest("박대리", null, null, null, null), "JUnit");
+		user = userService.create(new CreateUserRequest("박대리", null, null, null, null, null, null, null, null), "JUnit");
 	}
 
 	@Test

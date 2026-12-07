@@ -2,6 +2,8 @@ package com.hoesikday.backend.user.service;
 
 import static java.util.Objects.requireNonNullElse;
 
+import com.hoesikday.backend.address.service.AddressLocator;
+import com.hoesikday.backend.address.service.LocatedAddress;
 import com.hoesikday.backend.transit.dto.StationSearchResponse;
 import com.hoesikday.backend.transit.entity.SubwayStation;
 import com.hoesikday.backend.transit.exception.TransitErrorCode;
@@ -37,21 +39,34 @@ public class UserService {
 	private final DeviceTokenRepository deviceTokenRepository;
 	private final SubwayStationRepository subwayStationRepository;
 	private final StationService stationService;
+	private final AddressLocator addressLocator;
 
 	/**
 	 * 새 사용자를 내 정보와 함께 만들고 이 기기의 토큰을 발급한다.
-	 * 없는 역이면 404이고 사용자도 만들지 않는다 (한 트랜잭션).
+	 * 없는 역(404), 집 근처역과 주소를 함께 보냄(400), 주소 좌표 조회 실패(400·503)면 사용자도 만들지 않는다.
 	 *
 	 * @param userAgent 브라우저 정보 (없으면 null, 길면 잘라서 저장)
 	 * @return 사용자 ID와 토큰 원문 (원문은 저장하지 않는다)
 	 */
 	@Transactional
 	public CreateUserResponse create(CreateUserRequest request, String userAgent) {
+		// 외부 조회(역·좌표)를 먼저 끝내고 사용자를 만든다: 실패하면 아무것도 저장하지 않는다
 		SubwayStation homeStation = findHomeStation(request.homeStationId());
+		LocatedAddress homeAddress = locateIfSent(request.homeRoadAddress(), request.homeAddressKey());
+		if (homeStation != null && homeAddress != null) {
+			throw new UserException(UserErrorCode.HOME_CONFLICT);
+		}
+		LocatedAddress office = locateIfSent(request.officeRoadAddress(), request.officeAddressKey());
 
 		User user = User.builder().name(request.name().strip()).build();
 		if (homeStation != null) {
 			user.chooseHomeStation(homeStation);
+		}
+		if (homeAddress != null) {
+			user.chooseHomeAddress(homeAddress);
+		}
+		if (office != null) {
+			user.changeOffice(office);
 		}
 		user.updateProfile(
 			request.name().strip(),
@@ -71,17 +86,28 @@ public class UserService {
 	}
 
 	public MyInfoResponse getMyInfo(Long userId) {
-		User user = findUser(userId);
-		return MyInfoResponse.of(user, homeStationOf(user.getHomeStation()));
+		return myInfoOf(findUser(userId));
 	}
 
 	/**
 	 * 내 정보에서 보낸 항목만 바꾼다. 보내지 않은 항목은 지금 값을 그대로 쓴다.
 	 * 회사·술 여부는 다음 회식의 기본값만 바뀌고, 이미 참여한 회식(room_members)의 값은 그대로다.
+	 * 주소는 좌표까지 확인한 뒤에 바꾼다. 하나라도 실패하면 트랜잭션이 롤백되어 아무 항목도 바뀌지 않는다.
 	 */
 	@Transactional
 	public MyInfoResponse updateMyInfo(Long userId, UpdateMyInfoRequest request) {
 		User user = findUser(userId);
+		LocatedAddress homeAddress = locateIfSent(request.getHomeRoadAddress(), request.getHomeAddressKey(),
+			user.homeAddress(), user.office());
+		if (homeAddress != null && request.getHomeStationId() != null) {
+			throw new UserException(UserErrorCode.HOME_CONFLICT);
+		}
+		LocatedAddress office = locateIfSent(request.getOfficeRoadAddress(), request.getOfficeAddressKey(),
+			user.office(), user.homeAddress());
+
+		if (homeAddress != null) {
+			user.chooseHomeAddress(homeAddress);
+		}
 		if (request.getHomeStationId() != null) {
 			// null을 보냈으면 집을 지운다 (근처역·주소 어느 쪽이든)
 			SubwayStation homeStation = findHomeStation(request.getHomeStationId().orElse(null));
@@ -91,9 +117,8 @@ public class UserService {
 				user.chooseHomeStation(homeStation);
 			}
 		}
-		if (request.getOfficeRoadAddress() != null) {
-			// 주소가 바뀌면 예전 좌표는 맞지 않으므로 비운다. 좌표 조회 연동 이슈에서 addressKey로 채운다
-			user.changeOffice(request.getOfficeRoadAddress().strip(), null);
+		if (office != null) {
+			user.changeOffice(office);
 		}
 
 		user.updateProfile(
@@ -101,7 +126,22 @@ public class UserService {
 			request.getDietTags() == null ? user.getDietTags() : Set.copyOf(request.getDietTags()),
 			request.getDietNote() == null ? user.getDietNote() : blankToNull(request.getDietNote().orElse(null)),
 			request.getDrinks() == null ? user.isDrinks() : request.getDrinks());
-		return MyInfoResponse.of(user, homeStationOf(user.getHomeStation()));
+		return myInfoOf(user);
+	}
+
+	/** 도로명 주소나 식별값 중 하나라도 보냈으면 좌표를 찾는다 (하나만 보냈으면 400). 둘 다 없으면 null */
+	private LocatedAddress locateIfSent(String roadAddress, String addressKey, LocatedAddress... reusable) {
+		if (roadAddress == null && addressKey == null) {
+			return null;
+		}
+		return addressLocator.locate(roadAddress, addressKey, reusable);
+	}
+
+	/** 집 주소면 가장 가까운 역을 계산해 함께 준다 (저장하지 않는다: 역 데이터가 바뀌어도 늘 맞다) */
+	private MyInfoResponse myInfoOf(User user) {
+		StationSearchResponse nearest = user.getHomeLocation() == null ? null
+			: stationService.findNearest(user.getHomeLocation()).map(this::homeStationOf).orElse(null);
+		return MyInfoResponse.of(user, homeStationOf(user.getHomeStation()), nearest);
 	}
 
 	/**

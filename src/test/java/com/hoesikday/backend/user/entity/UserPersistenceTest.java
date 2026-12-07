@@ -3,7 +3,9 @@ package com.hoesikday.backend.user.entity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.address.service.LocatedAddress;
 import com.hoesikday.backend.global.geo.GeoPoints;
+import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.transit.entity.SubwayStation;
 import jakarta.persistence.EntityManager;
 import java.util.Map;
@@ -74,17 +76,20 @@ class UserPersistenceTest {
 		User user = em.find(User.class, id);
 
 		// 강남파이낸스센터 근처 (위도 37.5, 경도 127.0)
-		user.chooseHomeAddress("서울특별시 강남구 테헤란로 152", GeoPoints.of(37.5000, 127.0364));
-		user.changeOffice("경기도 성남시 분당구 판교역로 10", GeoPoints.of(37.3947, 127.1112));
+		user.chooseHomeAddress(
+			new LocatedAddress(TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, GeoPoints.of(37.5000, 127.0364)));
+		user.changeOffice(new LocatedAddress(TestAddresses.PANGYO, TestAddresses.PANGYO_KEY, GeoPoints.of(37.3947, 127.1112)));
 		em.flush();
 		em.clear();
 
 		Map<String, Object> row = jdbcTemplate.queryForMap("""
-			SELECT home_type, home_road_address, ST_Y(home_location::geometry) AS home_lat, ST_X(home_location::geometry) AS home_lng,
+			SELECT home_type, home_road_address, home_address_key, office_address_key, ST_Y(home_location::geometry) AS home_lat, ST_X(home_location::geometry) AS home_lng,
 			       ST_Y(office_location::geometry) AS office_lat, ST_SRID(office_location::geometry) AS srid
 			FROM users WHERE id = ?""", id);
 		assertThat(row).containsEntry("home_type", "ADD")
 			.containsEntry("home_road_address", "서울특별시 강남구 테헤란로 152")
+			.containsEntry("home_address_key", TestAddresses.GANGNAM_KEY)
+			.containsEntry("office_address_key", TestAddresses.PANGYO_KEY)
 			.containsEntry("home_lat", 37.5000)
 			.containsEntry("home_lng", 127.0364)
 			.containsEntry("office_lat", 37.3947)
@@ -103,7 +108,8 @@ class UserPersistenceTest {
 			RETURNING id""", Long.class);
 		Long id = save(User.builder().name("홍길동").build());
 
-		em.find(User.class, id).chooseHomeAddress("서울특별시 강남구 테헤란로 152", GeoPoints.of(37.5, 127.03));
+		em.find(User.class, id).chooseHomeAddress(
+			new LocatedAddress(TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, GeoPoints.of(37.5, 127.03)));
 		em.flush();
 		em.find(User.class, id).chooseHomeStation(em.find(SubwayStation.class, stationId));
 		em.flush();
@@ -115,7 +121,8 @@ class UserPersistenceTest {
 		assertThat(row.get("home_road_address")).isNull();
 		assertThat(row.get("home_location")).isNull();
 
-		em.find(User.class, id).chooseHomeAddress("서울특별시 강남구 테헤란로 152", GeoPoints.of(37.5, 127.03));
+		em.find(User.class, id).chooseHomeAddress(
+			new LocatedAddress(TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, GeoPoints.of(37.5, 127.03)));
 		em.flush();
 		assertThat(jdbcTemplate.queryForMap("SELECT home_type, home_station_id FROM users WHERE id = ?", id))
 			.containsEntry("home_type", "ADD").containsEntry("home_station_id", null);

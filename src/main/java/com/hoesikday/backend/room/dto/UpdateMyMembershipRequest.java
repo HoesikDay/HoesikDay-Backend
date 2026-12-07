@@ -1,5 +1,6 @@
 package com.hoesikday.backend.room.dto;
 
+import com.hoesikday.backend.address.client.BuildingKey;
 import com.hoesikday.backend.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Pattern;
@@ -7,7 +8,8 @@ import jakarta.validation.constraints.Size;
 
 /**
  * 이 회식의 내 정보 변경 (회식 상세 하단 "내 정보"): 보낸 항목만 바꾼다.
- * 셋 다 지우기가 없어서(null = 그대로) Optional 없이 record로 받는다.
+ * 회사는 officeRoadAddress와 officeAddressKey를 함께 보낸다 (하나만 보내면 400).
+ * 모두 지우기가 없어서(null = 그대로) Optional 없이 record로 받는다.
  * 모두 이 회식(room_members)에만 저장하고 내 정보(users)는 바꾸지 않는다.
  * 집·못 먹는 음식은 모든 회식이 같이 쓰는 내 정보라 PATCH /api/users/me로 바꾼다.
  */
@@ -19,6 +21,10 @@ public record UpdateMyMembershipRequest(
 	@Size(max = User.OFFICE_ADDRESS_MAX_LENGTH,
 		message = "회사 주소는 " + User.OFFICE_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
 	String officeRoadAddress,
+
+	@Schema(description = "회사 주소 식별값 (주소 검색 결과의 addressKey). officeRoadAddress와 함께 보낸다", example = "1168010100-116803122010-0-152-0")
+	@Pattern(regexp = BuildingKey.REGEX, message = "주소 식별값 형식이 올바르지 않습니다. 주소 검색 결과의 addressKey를 보내세요.")
+	String officeAddressKey,
 
 	@Schema(description = "이 회식에서 술을 마시는지", example = "false")
 	Boolean drinks,

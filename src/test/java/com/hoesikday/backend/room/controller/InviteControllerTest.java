@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.entity.RoomDuration;
@@ -38,7 +39,7 @@ class InviteControllerTest {
 
 	private static final String HOST_OFFICE = "서울특별시 강남구 테헤란로 28";
 	private static final String JOIN_SAME_OFFICE = """
-		{"officeRoadAddress":"서울특별시 강남구 테헤란로 28"}""";
+		{"officeRoadAddress":"서울특별시 강남구 테헤란로 28","officeAddressKey":"1168010100-116803122010-0-152-0"}""";
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -59,9 +60,9 @@ class InviteControllerTest {
 	@BeforeEach
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users, rooms CASCADE");
-		host = userService.create(new CreateUserRequest("박대리", null, null, null, null), "JUnit");
-		guest = userService.create(new CreateUserRequest("김팀장", null, null, null, null), "JUnit");
-		room = roomService.create(host.userId(), new CreateRoomRequest(RoomType.FLASH, "오늘 성수 번개", HOST_OFFICE,
+		host = userService.create(new CreateUserRequest("박대리", null, null, null, null, null, null, null, null), "JUnit");
+		guest = userService.create(new CreateUserRequest("김팀장", null, null, null, null, null, null, null, null), "JUnit");
+		room = roomService.create(host.userId(), new CreateRoomRequest(RoomType.FLASH, "오늘 성수 번개", HOST_OFFICE, TestAddresses.GANGNAM_KEY,
 			LocalTime.of(19, 30), RoomDuration.THREE_HOURS, null, null));
 	}
 
@@ -149,13 +150,12 @@ class InviteControllerTest {
 	@Test
 	void 내_정보_회사가_비어_있을_때만_참여한_회사로_채운다() throws Exception {
 		join(guest.token(), room.code(), """
-			{"officeRoadAddress":" 경기도 성남시 분당구 정자일로 74 "}""").andExpect(status().isCreated());
+			{"officeRoadAddress":" 경기도 성남시 분당구 정자일로 74 ","officeAddressKey":"1168010100-116803122010-0-152-0"}""").andExpect(status().isCreated());
 		assertThat(userOffice(guest.userId())).isEqualTo("경기도 성남시 분당구 정자일로 74");
 		assertThat(memberOf(guest.userId())).containsEntry("office_road_address", "경기도 성남시 분당구 정자일로 74");
 
 		// 다른 회식에 다른 회사로 참여해도 내 정보 회사는 그대로다
-		CreateRoomResponse other = roomService.create(host.userId(), new CreateRoomRequest(RoomType.OFFICIAL, "송년회",
-			HOST_OFFICE, LocalTime.of(19, 0), RoomDuration.TWO_HOURS, null, null));
+		CreateRoomResponse other = roomService.create(host.userId(), new CreateRoomRequest(RoomType.OFFICIAL, "송년회", HOST_OFFICE, TestAddresses.GANGNAM_KEY, LocalTime.of(19, 0), RoomDuration.TWO_HOURS, null, null));
 		join(guest.token(), other.code(), JOIN_SAME_OFFICE).andExpect(status().isCreated());
 		assertThat(userOffice(guest.userId())).isEqualTo("경기도 성남시 분당구 정자일로 74");
 	}
@@ -163,7 +163,7 @@ class InviteControllerTest {
 	@Test
 	void 술_여부는_이_회식에만_저장하고_내_정보는_바꾸지_않는다() throws Exception {
 		join(guest.token(), room.code(), """
-			{"officeRoadAddress":"서울특별시 강남구 테헤란로 28","drinks":false}""").andExpect(status().isCreated());
+			{"officeRoadAddress":"서울특별시 강남구 테헤란로 28","officeAddressKey":"1168010100-116803122010-0-152-0","drinks":false}""").andExpect(status().isCreated());
 
 		assertThat(memberOf(guest.userId())).containsEntry("drinks", false);
 		assertThat(jdbcTemplate.queryForObject("SELECT drinks FROM users WHERE id = ?", Boolean.class,
@@ -191,7 +191,7 @@ class InviteControllerTest {
 		preview(guest.token()).andExpect(jsonPath("$.data.alreadyJoined").value(false));
 
 		join(guest.token(), room.code(), """
-			{"officeRoadAddress":"경기도 성남시 분당구 정자일로 74","drinks":false}""").andExpect(status().isCreated());
+			{"officeRoadAddress":"경기도 성남시 분당구 정자일로 74","officeAddressKey":"1168010100-116803122010-0-152-0","drinks":false}""").andExpect(status().isCreated());
 
 		assertThat(memberOf(guest.userId()))
 			.containsEntry("left_at", null)
@@ -212,11 +212,11 @@ class InviteControllerTest {
 	@Test
 	void 회사가_비어_있거나_길면_400이고_참여하지_않는다() throws Exception {
 		join(guest.token(), room.code(), """
-			{"officeRoadAddress":"   "}""")
+			{"officeRoadAddress":"   ","officeAddressKey":"1168010100-116803122010-0-152-0"}""")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("회사 주소를 입력하세요."));
 		join(guest.token(), room.code(), """
-			{"officeRoadAddress":"%s"}""".formatted("가".repeat(201)))
+			{"officeRoadAddress":"%s","officeAddressKey":"1168010100-116803122010-0-152-0"}""".formatted("가".repeat(201)))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("회사 주소는 200자 이하여야 합니다."));
 

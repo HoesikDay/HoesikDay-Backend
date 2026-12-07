@@ -28,6 +28,10 @@ public record InvitePreviewResponse(
 		+ "내 정보 회사와 같은지(\"초대한 사람과 같은/다른 회사예요\") 비교할 때 쓴다", example = "서울특별시 강남구 테헤란로 28")
 	String hostOfficeRoadAddress,
 
+	@Schema(description = "방장 회사의 주소 식별값. 처음 쓰는 사람이 방장 회사를 그대로 고르면 참여 요청의 officeAddressKey로 보낸다. "
+		+ "예전 데이터는 null (그때는 주소를 다시 검색해야 한다)", example = "1168010100-116803122010-0-28-0", nullable = true)
+	String hostOfficeAddressKey,
+
 	@Schema(description = "방장 회사의 짧은 지역 이름 (\"서울 강남구 출발\")", example = "서울 강남구")
 	String hostOfficeArea,
 
@@ -73,6 +77,7 @@ public record InvitePreviewResponse(
 			room.getType(),
 			room.getHost().getName(),
 			room.getOfficeRoadAddress(),
+			room.getOfficeAddressKey(),
 			AddressAreas.of(room.getOfficeRoadAddress()),
 			room.getTimeStart(),
 			room.endTime(),

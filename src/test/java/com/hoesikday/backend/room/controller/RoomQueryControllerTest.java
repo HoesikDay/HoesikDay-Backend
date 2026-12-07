@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.global.config.TimeConfig;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
@@ -65,15 +66,15 @@ class RoomQueryControllerTest {
 			INSERT INTO subway_stations (name, line, region, location)
 			VALUES ('사당', '2호선', 'SEOUL', ST_SetSRID(ST_MakePoint(126.98, 37.47), 4326)::geography)
 			RETURNING id""", Long.class);
-		host = userService.create(new CreateUserRequest("박대리", sadang, null, null, true), "JUnit");
+		host = userService.create(new CreateUserRequest("박대리", sadang, null, null, null, null, null, null, true), "JUnit");
 		guest = userService.create(
-			new CreateUserRequest("김팀장", sadang, List.of(DietTag.SEAFOOD), "오이", true), "JUnit");
+			new CreateUserRequest("김팀장", sadang, null, null, null, null, List.of(DietTag.SEAFOOD), "오이", true), "JUnit");
 	}
 
 	@Test
 	void 회식_상세의_멤버_목록에는_집과_회사가_없고_내_정보에만_내_집이_있다() throws Exception {
 		CreateRoomResponse room = createRoom("12월 팀 송년회", RoomType.OFFICIAL);
-		roomService.join(guest.userId(), room.code(), new JoinRoomRequest(PANGYO_OFFICE, false));
+		roomService.join(guest.userId(), room.code(), new JoinRoomRequest(PANGYO_OFFICE, TestAddresses.GANGNAM_KEY, false));
 
 		getRoom(guest.token(), room.roomId())
 			.andExpect(status().isOk())
@@ -125,7 +126,7 @@ class RoomQueryControllerTest {
 			.andExpect(jsonPath("$.code").value("ROOM_404"));
 		getRoom(guest.token(), 999_999L).andExpect(status().isNotFound());
 
-		roomService.join(guest.userId(), room.code(), new JoinRoomRequest(GANGNAM_OFFICE, null));
+		roomService.join(guest.userId(), room.code(), new JoinRoomRequest(GANGNAM_OFFICE, TestAddresses.GANGNAM_KEY, null));
 		getRoom(guest.token(), room.roomId()).andExpect(status().isOk());
 		jdbcTemplate.update("UPDATE room_members SET left_at = now() WHERE user_id = ?", guest.userId());
 		getRoom(guest.token(), room.roomId()).andExpect(status().isNotFound());
@@ -177,9 +178,8 @@ class RoomQueryControllerTest {
 	@Test
 	void 내가_만든_초대받은으로_나눠_보고_지역은_내_회사_기준이다() throws Exception {
 		CreateRoomResponse hostedByMe = createRoom("박대리가 만든 회식", RoomType.OFFICIAL);
-		CreateRoomResponse hostedByGuest = roomService.create(guest.userId(), new CreateRoomRequest(RoomType.FLASH,
-			"김팀장이 만든 번개", PANGYO_OFFICE, LocalTime.of(20, 0), RoomDuration.TWO_HOURS, null, null));
-		roomService.join(host.userId(), hostedByGuest.code(), new JoinRoomRequest(GANGNAM_OFFICE, null));
+		CreateRoomResponse hostedByGuest = roomService.create(guest.userId(), new CreateRoomRequest(RoomType.FLASH, "김팀장이 만든 번개", PANGYO_OFFICE, TestAddresses.GANGNAM_KEY, LocalTime.of(20, 0), RoomDuration.TWO_HOURS, null, null));
+		roomService.join(host.userId(), hostedByGuest.code(), new JoinRoomRequest(GANGNAM_OFFICE, TestAddresses.GANGNAM_KEY, null));
 
 		getMyRooms(host.token(), "HOSTED")
 			.andExpect(jsonPath("$.data[*].roomId", contains(hostedByMe.roomId().intValue())));
@@ -196,9 +196,8 @@ class RoomQueryControllerTest {
 
 	@Test
 	void 나간_회식과_삭제한_회식은_목록에_없다() throws Exception {
-		CreateRoomResponse left = roomService.create(guest.userId(), new CreateRoomRequest(RoomType.FLASH, "나간 번개",
-			PANGYO_OFFICE, LocalTime.of(20, 0), RoomDuration.TWO_HOURS, null, null));
-		roomService.join(host.userId(), left.code(), new JoinRoomRequest(GANGNAM_OFFICE, null));
+		CreateRoomResponse left = roomService.create(guest.userId(), new CreateRoomRequest(RoomType.FLASH, "나간 번개", PANGYO_OFFICE, TestAddresses.GANGNAM_KEY, LocalTime.of(20, 0), RoomDuration.TWO_HOURS, null, null));
+		roomService.join(host.userId(), left.code(), new JoinRoomRequest(GANGNAM_OFFICE, TestAddresses.GANGNAM_KEY, null));
 		jdbcTemplate.update("UPDATE room_members SET left_at = now() WHERE room_id = ? AND user_id = ?",
 			left.roomId(), host.userId());
 		CreateRoomResponse deleted = createRoom("삭제한 회식", RoomType.OFFICIAL);
@@ -214,7 +213,7 @@ class RoomQueryControllerTest {
 	}
 
 	private CreateRoomResponse createRoom(String title, RoomType type) {
-		return roomService.create(host.userId(), new CreateRoomRequest(type, title, GANGNAM_OFFICE,
+		return roomService.create(host.userId(), new CreateRoomRequest(type, title, GANGNAM_OFFICE, TestAddresses.GANGNAM_KEY,
 			LocalTime.of(19, 0), RoomDuration.TWO_HALF_HOURS, 50000, null));
 	}
 

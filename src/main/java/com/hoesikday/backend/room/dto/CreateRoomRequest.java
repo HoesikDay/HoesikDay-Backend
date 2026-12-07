@@ -1,5 +1,7 @@
 package com.hoesikday.backend.room.dto;
 
+import com.hoesikday.backend.address.client.BuildingKey;
+import jakarta.validation.constraints.Pattern;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomDuration;
 import com.hoesikday.backend.room.entity.RoomType;
@@ -13,7 +15,7 @@ import java.time.LocalTime;
 
 /**
  * 회식 만들기 요청. 날짜·장소 후보는 날짜·장소 이슈에서 추가한다.
- * 회사 좌표는 좌표 조회 연동 이슈에서 주소 검색의 addressKey로 받는다 (지금은 도로명 주소만).
+ * 회사는 주소 검색 결과의 roadAddress와 addressKey를 함께 받고, 서버가 addressKey로 좌표를 조회한다.
  */
 @Schema(description = "회식 만들기 요청")
 public record CreateRoomRequest(
@@ -31,6 +33,11 @@ public record CreateRoomRequest(
 	@NotBlank(message = "회사 주소를 입력하세요.")
 	@Size(max = 200, message = "회사 주소는 200자 이하여야 합니다.")
 	String officeRoadAddress,
+
+	@Schema(description = "회사 주소 식별값 (주소 검색 결과의 addressKey). 서버가 이 값으로 좌표를 조회한다", example = "1168010100-116803122010-0-152-0")
+	@NotBlank(message = "주소를 검색해서 고르세요.")
+	@Pattern(regexp = BuildingKey.REGEX, message = "주소 식별값 형식이 올바르지 않습니다. 주소 검색 결과의 addressKey를 보내세요.")
+	String officeAddressKey,
 
 	@Schema(description = "시작 시간 (HH:mm)", example = "19:00", type = "string", pattern = "HH:mm")
 	@NotNull(message = "시작 시간을 고르세요.")

@@ -9,13 +9,13 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
  * 기기 토큰 인증과 접근 규칙.
- * <p>
  * 인증 없이 열린 API를 여기 하나씩 적고, 나머지는 모두 인증이 필요하다.
  * 새 API를 만들 때 열어 두는 것을 잊으면 401이 나서 바로 드러나고, 반대로 막는 것을 잊는 일은 없다.
  */
@@ -31,10 +31,10 @@ public class SecurityConfig {
 			// CorsConfig의 CorsConfigurationSource를 쓴다. Security 7은 이 빈이 있으면 자동으로 켜지만,
 			// 빈 타입이 바뀌면 조용히 꺼지므로 명시한다
 			.cors(Customizer.withDefaults())
-			.csrf(csrf -> csrf.disable())
-			.formLogin(form -> form.disable())
-			.httpBasic(basic -> basic.disable())
-			.logout(logout -> logout.disable())
+			.csrf(AbstractHttpConfigurer::disable)
+			.formLogin(AbstractHttpConfigurer::disable)
+			.httpBasic(AbstractHttpConfigurer::disable)
+			.logout(AbstractHttpConfigurer::disable)
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.addFilterBefore(new DeviceTokenAuthenticationFilter(deviceTokenService),
 				UsernamePasswordAuthenticationFilter.class)

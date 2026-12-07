@@ -15,8 +15,14 @@ import java.util.regex.Pattern;
  */
 public record BuildingKey(String admCd, String rnMgtSn, String udrtYn, String buldMnnm, String buldSlno) {
 
+	/** {@link #value()} 형식. 요청 DTO의 @Pattern에도 쓴다 */
+	public static final String REGEX = "\\d{10}-\\d{12}-[01]-\\d{1,5}-\\d{1,5}";
+
+	/** {@link #value()}의 최대 길이 (10 + 12 + 1 + 5 + 5 + 구분자 4). 주소 식별값 컬럼 길이 */
+	public static final int MAX_LENGTH = 37;
+
 	private static final String SEPARATOR = "-";
-	private static final Pattern FORMAT = Pattern.compile("\\d{10}-\\d{12}-[01]-\\d{1,5}-\\d{1,5}");
+	private static final Pattern FORMAT = Pattern.compile(REGEX);
 
 	/** 예) 1168010100-116803122010-0-152-0 */
 	public String value() {
