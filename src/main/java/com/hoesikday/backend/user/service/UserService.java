@@ -76,7 +76,8 @@ public class UserService {
 	}
 
 	/**
-	 * 내 정보에서 보낸 항목만 바꾼다. 보내지 않은 항목은 지금 값을 그대로 쓴다. 회사 주소는 바꾸지 않는다.
+	 * 내 정보에서 보낸 항목만 바꾼다. 보내지 않은 항목은 지금 값을 그대로 쓴다.
+	 * 회사·술 여부는 다음 회식의 기본값만 바뀌고, 이미 참여한 회식(room_members)의 값은 그대로다.
 	 */
 	@Transactional
 	public MyInfoResponse updateMyInfo(Long userId, UpdateMyInfoRequest request) {
@@ -89,6 +90,10 @@ public class UserService {
 			} else {
 				user.chooseHomeStation(homeStation);
 			}
+		}
+		if (request.getOfficeRoadAddress() != null) {
+			// 주소가 바뀌면 예전 좌표는 맞지 않으므로 비운다. 좌표 조회 연동 이슈에서 addressKey로 채운다
+			user.changeOffice(request.getOfficeRoadAddress().strip(), null);
 		}
 
 		user.updateProfile(

@@ -58,6 +58,9 @@ public class User extends BaseTimeEntity {
 	/** 못 먹는 음식 기타 메모 최대 길이 */
 	public static final int DIET_NOTE_MAX_LENGTH = 100;
 
+	/** 회사 도로명 주소 최대 길이 (rooms·room_members의 회사 주소도 같은 길이) */
+	public static final int OFFICE_ADDRESS_MAX_LENGTH = 200;
+
 	/** 사용자 ID */
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -98,16 +101,17 @@ public class User extends BaseTimeEntity {
 	@Column(name = "diet_note", length = DIET_NOTE_MAX_LENGTH)
 	private String dietNote;
 
-	/** 음주 여부 (기본값: 마셔요) */
+	/** 음주 여부 기본값 (기본값: 마셔요). 회식마다의 술 여부는 RoomMember.drinks이고, 이 값은 다음 회식에 미리 채운다 */
 	@ColumnDefault("true")
 	@Column(name = "drinks", nullable = false)
 	private boolean drinks;
 
 	/**
-	 * 회사 도로명 주소 (회사→회식 장소 이동 시간·경로 안내용, 아직 입력하지 않았으면 null).
-	 * 회식을 만들거나 참여할 때 입력한 값이 내 정보의 회사 주소가 된다
+	 * 내 정보 회사 도로명 주소 (아직 입력하지 않았으면 null). 다음 회식에서 미리 채우는 기본값이다.
+	 * 실제 이동 시간 계산은 회식마다의 회사(RoomMember.officeRoadAddress)로 한다.
+	 * 비어 있을 때 처음 만들거나 참여한 회식의 회사로 채우고, 이후에는 내 정보 수정에서만 바뀐다
 	 */
-	@Column(name = "office_road_address", length = 200)
+	@Column(name = "office_road_address", length = OFFICE_ADDRESS_MAX_LENGTH)
 	private String officeRoadAddress;
 
 	/** 회사 좌표 (WGS84, x = 경도, y = 위도, 아직 입력하지 않았으면 null) */
@@ -174,10 +178,14 @@ public class User extends BaseTimeEntity {
 		this.homeLocation = null;
 	}
 
-	/** 내 정보의 회사 주소를 바꾼다 */
+	/**
+	 * 내 정보의 회사 주소를 바꾼다.
+	 *
+	 * @param location 회사 좌표. 좌표 조회 연동 전까지 null일 수 있다
+	 */
 	public void changeOffice(String roadAddress, Point location) {
 		this.officeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
-		this.officeLocation = requireNonNull(location, "location은 필수입니다.");
+		this.officeLocation = location;
 	}
 
 	public void delete() {

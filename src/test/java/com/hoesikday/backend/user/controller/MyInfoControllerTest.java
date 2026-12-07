@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -46,7 +47,7 @@ class MyInfoControllerTest {
 
 	@BeforeEach
 	void setUp() {
-		jdbcTemplate.execute("TRUNCATE users, subway_stations CASCADE");
+		jdbcTemplate.execute("TRUNCATE users, rooms, subway_stations CASCADE");
 		gangnam2 = station("강남", "2호선");
 		gangnamSinbundang = station("강남", "신분당선");
 		yeoksam = station("역삼", "2호선");
@@ -201,14 +202,67 @@ class MyInfoControllerTest {
 	}
 
 	@Test
-	void 내_정보를_바꿔도_회사_주소는_그대로다() throws Exception {
+	void 회사_주소를_보내면_바꾸고_좌표는_비운다() throws Exception {
+		jdbcTemplate.update("""
+			UPDATE users SET office_road_address = '서울특별시 강남구 테헤란로 152',
+			  office_location = ST_SetSRID(ST_MakePoint(127.03, 37.50), 4326)::geography
+			WHERE id = ?""", user.userId());
+
+		updateMyInfo("""
+			{"officeRoadAddress":" 경기도 성남시 분당구 정자일로 74 "}""")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.officeRoadAddress").value("경기도 성남시 분당구 정자일로 74"));
+
+		getMyInfo().andExpect(jsonPath("$.data.officeRoadAddress").value("경기도 성남시 분당구 정자일로 74"));
+		// 예전 주소의 좌표가 남으면 이동 시간이 틀리므로 비운다 (좌표 조회 연동 이슈에서 채운다)
+		assertThat(jdbcTemplate.queryForObject("SELECT office_location IS NULL FROM users WHERE id = ?",
+			Boolean.class, user.userId())).isTrue();
+	}
+
+	@Test
+	void 회사_주소를_보내지_않으면_그대로다() throws Exception {
 		jdbcTemplate.update("UPDATE users SET office_road_address = '서울특별시 강남구 테헤란로 152' WHERE id = ?",
 			user.userId());
 
 		updateMyInfo("""
 			{"drinks":false}""").andExpect(status().isOk());
+		updateMyInfo("""
+			{"officeRoadAddress":null}""").andExpect(status().isOk());
 
 		getMyInfo().andExpect(jsonPath("$.data.officeRoadAddress").value("서울특별시 강남구 테헤란로 152"));
+	}
+
+	@Test
+	void 회사_주소는_지울_수_없다() throws Exception {
+		updateMyInfo("""
+			{"officeRoadAddress":"   "}""")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("회사 주소를 입력하세요."));
+		updateMyInfo("""
+			{"officeRoadAddress":"%s"}""".formatted("가".repeat(201)))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("회사 주소는 200자 이하여야 합니다."));
+
+		getMyInfo().andExpect(jsonPath("$.data.officeRoadAddress").doesNotExist());
+	}
+
+	@Test
+	void 내_정보의_회사와_술_여부를_바꿔도_이미_참여한_회식의_값은_그대로다() throws Exception {
+		mockMvc.perform(post("/api/rooms")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + user.token())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"type":"FLASH","title":"번개","officeRoadAddress":"서울특별시 강남구 테헤란로 152",
+					 "startTime":"19:00","duration":"TWO_HOURS"}"""))
+			.andExpect(status().isCreated());
+
+		updateMyInfo("""
+			{"officeRoadAddress":"경기도 성남시 분당구 정자일로 74","drinks":false}""").andExpect(status().isOk());
+
+		assertThat(jdbcTemplate.queryForMap("SELECT office_road_address, drinks FROM room_members WHERE user_id = ?",
+			user.userId()))
+			.containsEntry("office_road_address", "서울특별시 강남구 테헤란로 152")
+			.containsEntry("drinks", true);
 	}
 
 	@Test

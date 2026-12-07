@@ -24,6 +24,9 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.locationtech.jts.geom.Point;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -62,10 +65,6 @@ public class RoomMember {
 	@JoinColumn(name = "room_id", nullable = false)
 	private Room room;
 
-	/** 회식 내 표시 이름 */
-	@Column(name = "display_name", length = 20, nullable = false)
-	private String displayName;
-
 	/** 참여자 역할 */
 	@Enumerated(EnumType.STRING)
 	@Column(name = "role", length = 10, nullable = false)
@@ -76,13 +75,22 @@ public class RoomMember {
 	@Column(name = "required", nullable = false)
 	private boolean required;
 
-	/** 회사 주소 */
+	/** 이 회식에서 출발하는 회사 주소 (회식마다 다를 수 있다) */
 	@Column(name = "office_road_address", length = 200, nullable = false)
 	private String officeRoadAddress;
 
-	/** 회사 좌표 (위도, 경도) */
-	@Column(name = "office_location", length = 100, nullable = false)
-	private String officeLocation;
+	/** 회사 좌표 (WGS84, x = 경도, y = 위도). 좌표 조회 연동 전까지 null일 수 있다 */
+	@JdbcTypeCode(SqlTypes.GEOGRAPHY)
+	@Column(name = "office_location", columnDefinition = "geography(Point, 4326)")
+	private Point officeLocation;
+
+	/**
+	 * 이 회식에서 술을 마시는지 (회식마다 다를 수 있다). 참여할 때 고른 값이고, 내 정보의 음주 여부(User.drinks)는 미리 채우는 기본값일 뿐이다.
+	 * 기존 행은 ddl-auto가 컬럼을 추가할 때 기본값 true로 채운다
+	 */
+	@ColumnDefault("true")
+	@Column(name = "drinks", nullable = false)
+	private boolean drinks;
 
 	/** 회식 참여 여부 (아직 응답하지 않았으면 null) */
 	@Enumerated(EnumType.STRING)
@@ -99,15 +107,30 @@ public class RoomMember {
 	private LocalDateTime leftAt;
 
 	@Builder
-	private RoomMember(User user, Room room, String displayName, MemberRole role, Boolean required,
-		String officeRoadAddress, String officeLocation) {
+	private RoomMember(User user, Room room, MemberRole role, Boolean required, String officeRoadAddress,
+		Point officeLocation, Boolean drinks) {
 		this.user = requireNonNull(user, "user는 필수입니다.");
 		this.room = requireNonNull(room, "room은 필수입니다.");
-		this.displayName = requireNonNull(displayName, "displayName은 필수입니다.");
 		this.role = requireNonNull(role, "role은 필수입니다.");
 		this.required = requireNonNullElse(required, false);
 		this.officeRoadAddress = requireNonNull(officeRoadAddress, "officeRoadAddress는 필수입니다.");
-		this.officeLocation = requireNonNull(officeLocation, "officeLocation은 필수입니다.");
+		this.officeLocation = officeLocation;
+		this.drinks = requireNonNull(drinks, "drinks는 필수입니다.");
+	}
+
+	/**
+	 * 이 회식에서 출발하는 회사를 바꾼다. 내 정보의 회사는 그대로다.
+	 *
+	 * @param location 회사 좌표. 좌표 조회 연동 전까지 null일 수 있다
+	 */
+	public void changeOffice(String roadAddress, Point location) {
+		this.officeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
+		this.officeLocation = location;
+	}
+
+	/** 이 회식에서의 술 여부만 바꾼다. 내 정보의 음주 여부는 그대로다 */
+	public void changeDrinks(boolean drinks) {
+		this.drinks = drinks;
 	}
 
 	public void changeAttendance(AttendanceStatus status) {

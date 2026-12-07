@@ -48,6 +48,17 @@ public class UpdateMyInfoRequest {
 	private Optional<@Size(max = User.DIET_NOTE_MAX_LENGTH,
 		message = "못 먹는 음식 직접 입력은 " + User.DIET_NOTE_MAX_LENGTH + "자 이하로 입력하세요.") String> dietNote;
 
-	@Schema(description = "음주 여부 (true = 마셔요)", example = "false")
+	@Schema(description = "음주 여부 기본값 (true = 마셔요). 다음 회식에 참여할 때 미리 채우는 값이고, 이미 참여한 회식의 술 여부는 그대로다",
+		example = "false")
 	private Boolean drinks;
+
+	/**
+	 * 회사는 지우기가 없어서(화면에 "변경"만 있다) Optional이 아닌 String으로 받는다: 없거나 null이면 그대로, 값이 있으면 바꾼다.
+	 */
+	@Schema(description = "회사 도로명 주소 (주소 검색 결과의 roadAddress). 다음 회식에서 미리 채우는 값이고, "
+		+ "이미 참여한 회식의 회사는 그대로다. 지울 수 없다", example = "서울특별시 강남구 테헤란로 152", maxLength = User.OFFICE_ADDRESS_MAX_LENGTH)
+	@Pattern(regexp = ".*\\S.*", message = "회사 주소를 입력하세요.")
+	@Size(max = User.OFFICE_ADDRESS_MAX_LENGTH,
+		message = "회사 주소는 " + User.OFFICE_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
+	private String officeRoadAddress;
 }

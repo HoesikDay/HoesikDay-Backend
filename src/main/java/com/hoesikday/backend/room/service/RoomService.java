@@ -1,7 +1,26 @@
 package com.hoesikday.backend.room.service;
 
+import com.hoesikday.backend.room.code.InviteCodes;
+import com.hoesikday.backend.room.dto.CreateRoomRequest;
+import com.hoesikday.backend.room.dto.CreateRoomResponse;
+import com.hoesikday.backend.room.dto.InvitePreviewResponse;
+import com.hoesikday.backend.room.dto.JoinRoomRequest;
+import com.hoesikday.backend.room.dto.JoinRoomResponse;
+import com.hoesikday.backend.room.exception.RoomErrorCode;
+import com.hoesikday.backend.room.exception.RoomException;
+import com.hoesikday.backend.room.entity.MemberRole;
+import com.hoesikday.backend.room.entity.Room;
+import com.hoesikday.backend.room.entity.RoomMember;
+import com.hoesikday.backend.room.entity.RoomType;
+import com.hoesikday.backend.room.repository.RoomMemberRepository;
 import com.hoesikday.backend.room.repository.RoomRepository;
+import com.hoesikday.backend.user.entity.User;
+import com.hoesikday.backend.user.exception.UserErrorCode;
+import com.hoesikday.backend.user.exception.UserException;
+import com.hoesikday.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.locationtech.jts.geom.Point;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,5 +29,135 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class RoomService {
 
+	/** 초대 코드가 겹칠 때 다시 만드는 최대 횟수 (8.5 × 10^11 가지라 사실상 한 번에 끝난다) */
+	static final int CODE_MAX_ATTEMPTS = 5;
+
 	private final RoomRepository roomRepository;
+	private final RoomMemberRepository roomMemberRepository;
+	private final UserRepository userRepository;
+
+	/**
+	 * 회식을 만들고 만든 사람을 방장으로 참여시킨다.
+	 * 회사 주소는 방장의 이 회식 회사가 되고, 내 정보 회사가 비어 있으면 내 정보에도 저장한다.
+	 * 술 여부는 이 회식에만 저장한다 (내 정보의 음주 여부는 그대로).
+	 */
+	@Transactional
+	public CreateRoomResponse create(Long userId, CreateRoomRequest request) {
+		User host = findUser(userId);
+		String officeRoadAddress = request.officeRoadAddress().strip();
+		// 좌표 조회 연동 전까지 회사 좌표는 비워 둔다
+		Point officeLocation = null;
+
+		Room room = roomRepository.save(Room.builder()
+			.host(host)
+			.code(newInviteCode())
+			.type(request.type())
+			.title(request.title().strip())
+			.officeRoadAddress(officeRoadAddress)
+			.officeLocation(officeLocation)
+			.timeStart(request.startTime())
+			.duration(request.duration())
+			// 예산은 공식 회식만 정한다 (시안: 번개는 예산 칸이 없다)
+			.budgetPerPerson(request.type() == RoomType.OFFICIAL ? request.budgetPerPerson() : null)
+			.build());
+
+		roomMemberRepository.save(RoomMember.builder()
+			.user(host)
+			.room(room)
+			.role(MemberRole.HOST)
+			.officeRoadAddress(officeRoadAddress)
+			.officeLocation(officeLocation)
+			// 술 여부는 회식마다 따로 저장한다. 보내지 않으면 내 정보의 음주 여부를 이 회식의 값으로 쓴다
+			.drinks(request.drinks() == null ? host.isDrinks() : request.drinks())
+			.build());
+
+		fillOfficeIfEmpty(host, officeRoadAddress, officeLocation);
+		return new CreateRoomResponse(room.getId(), room.getCode());
+	}
+
+	/**
+	 * 초대 코드로 회식 미리보기를 만든다. 토큰 없이 볼 수 있다.
+	 *
+	 * @param userId 토큰을 보냈으면 사용자 ID, 아니면 null. 있으면 이미 참여했는지 알려준다
+	 * @throws RoomException 없거나 삭제한 회식이면 404
+	 */
+	public InvitePreviewResponse preview(String code, Long userId) {
+		Room room = findRoomByCode(code);
+		Boolean alreadyJoined = userId == null ? null
+			: roomMemberRepository.findByRoomAndUserId(room, userId).filter(member -> !member.isLeft()).isPresent();
+		return InvitePreviewResponse.of(room, roomMemberRepository.countByRoomAndLeftAtIsNull(room), alreadyJoined);
+	}
+
+	/**
+	 * 초대 코드로 회식에 참여한다. 회사·술 여부는 이 회식에만 저장하고, 내 정보 회사가 비어 있으면 내 정보에도 채운다.
+	 * 나갔던 회식이면 예전 참여 기록을 되살리고 이번에 고른 회사·술 여부로 바꾼다.
+	 *
+	 * @throws RoomException 없거나 삭제한 회식이면 404, 이미 참여 중이면 409
+	 */
+	@Transactional
+	public JoinRoomResponse join(Long userId, String code, JoinRoomRequest request) {
+		User user = findUser(userId);
+		Room room = findRoomByCode(code);
+		String officeRoadAddress = request.officeRoadAddress().strip();
+		// 좌표 조회 연동 전까지 회사 좌표는 비워 둔다
+		Point officeLocation = null;
+		boolean drinks = request.drinks() == null ? user.isDrinks() : request.drinks();
+
+		RoomMember existing = roomMemberRepository.findByRoomAndUserId(room, userId).orElse(null);
+		if (existing != null && !existing.isLeft()) {
+			throw new RoomException(RoomErrorCode.ALREADY_JOINED);
+		}
+		if (existing != null) {
+			// (room_id, user_id) 유니크라 새 행을 만들 수 없다. 예전 기록을 되살린다 (역할·필수 여부는 그대로)
+			existing.rejoin();
+			existing.changeOffice(officeRoadAddress, officeLocation);
+			existing.changeDrinks(drinks);
+		} else {
+			saveNewMember(RoomMember.builder()
+				.user(user)
+				.room(room)
+				.role(MemberRole.MEMBER)
+				.officeRoadAddress(officeRoadAddress)
+				.officeLocation(officeLocation)
+				.drinks(drinks)
+				.build());
+		}
+
+		fillOfficeIfEmpty(user, officeRoadAddress, officeLocation);
+		return new JoinRoomResponse(room.getId());
+	}
+
+	/** 참여 버튼을 두 번 눌러 요청이 동시에 오면 둘 다 "아직 참여 안 함"으로 보고 저장하려 한다. 유니크 제약에 걸린 쪽은 409로 돌려준다 */
+	private void saveNewMember(RoomMember member) {
+		try {
+			roomMemberRepository.saveAndFlush(member);
+		} catch (DataIntegrityViolationException e) {
+			throw new RoomException(RoomErrorCode.ALREADY_JOINED);
+		}
+	}
+
+	private Room findRoomByCode(String code) {
+		return roomRepository.findByCode(code).orElseThrow(() -> new RoomException(RoomErrorCode.ROOM_NOT_FOUND));
+	}
+
+	/** 내 정보 회사가 비어 있을 때만 이 회식의 회사로 채운다. 이미 있으면 바꾸지 않는다 (내 정보 화면에서만 바꾼다) */
+	private static void fillOfficeIfEmpty(User user, String roadAddress, Point location) {
+		if (user.getOfficeRoadAddress() == null) {
+			user.changeOffice(roadAddress, location);
+		}
+	}
+
+	private String newInviteCode() {
+		for (int attempt = 0; attempt < CODE_MAX_ATTEMPTS; attempt++) {
+			String code = InviteCodes.generate();
+			if (!roomRepository.existsByCodeIncludingDeleted(code)) {
+				return code;
+			}
+		}
+		throw new IllegalStateException("초대 코드를 만들지 못했습니다.");
+	}
+
+	private User findUser(Long userId) {
+		return userRepository.findById(userId).orElseThrow(() -> new UserException(UserErrorCode.USER_NOT_FOUND));
+	}
 }
