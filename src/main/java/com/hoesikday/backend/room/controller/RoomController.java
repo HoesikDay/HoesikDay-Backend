@@ -2,6 +2,7 @@ package com.hoesikday.backend.room.controller;
 
 import com.hoesikday.backend.global.auth.CurrentUser;
 import com.hoesikday.backend.global.response.ApiResponse;
+import com.hoesikday.backend.room.dto.ChangeRequiredRequest;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.dto.InvitePreviewResponse;
@@ -10,6 +11,8 @@ import com.hoesikday.backend.room.dto.JoinRoomResponse;
 import com.hoesikday.backend.room.dto.MyRoomResponse;
 import com.hoesikday.backend.room.dto.RoomDetailResponse;
 import com.hoesikday.backend.room.dto.RoomListFilter;
+import com.hoesikday.backend.room.dto.UpdateMyMembershipRequest;
+import com.hoesikday.backend.room.dto.UpdateRoomRequest;
 import com.hoesikday.backend.room.service.RoomQueryService;
 import com.hoesikday.backend.room.service.RoomService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,7 +22,9 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -28,7 +33,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "회식", description = "회식 만들기·초대·참여")
+@Tag(name = "회식", description = "회식 만들기·초대·참여, 회식 목록·상세, 회식방 안에서 바꾸기·나가기·삭제")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/rooms")
@@ -91,6 +96,100 @@ public class RoomController {
 	public ApiResponse<CreateRoomResponse> create(@CurrentUser Long userId,
 		@Valid @RequestBody CreateRoomRequest request) {
 		return ApiResponse.ok(roomService.create(userId, request));
+	}
+
+	@Operation(
+		summary = "회식 설정 변경 (방장)",
+		description = """
+			회식 설정(11-01)에서 이름·회사 주소·시작 시간·소요 시간·1인 예산을 바꿉니다. **방장만** 할 수 있습니다.
+
+			- 보낸 항목만 바꾸고 보내지 않은 항목은 그대로 둡니다. 예) 시작 시간만: `{"startTime":"19:30"}`
+			- 1인 예산은 `null`을 보내면 지웁니다. 번개 회식이면 보내도 저장하지 않습니다.
+			- 이름·회사 주소는 지울 수 없습니다. 빈 값은 400입니다.
+			- 회사 주소를 바꾸면 초대 미리보기의 방장 회사(처음 참여하는 사람의 기본값)가 바뀝니다.
+			  **이미 참여한 멤버(방장 포함)의 회사는 그대로**입니다. 각자의 회사는 이 회식의 내 정보에서 바꿉니다.
+			- 응답은 바뀐 회식 상세입니다 (`GET /api/rooms/{roomId}`와 같음).
+			- 방장이 아니면 403 `ROOM_403_2`, 참여 중이 아니면 404 `ROOM_404`입니다.
+			""")
+	@PatchMapping("/{roomId}")
+	public ApiResponse<RoomDetailResponse> update(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId,
+		@Valid @RequestBody UpdateRoomRequest request) {
+		roomService.update(userId, roomId, request);
+		return ApiResponse.ok(roomQueryService.getRoom(userId, roomId));
+	}
+
+	@Operation(
+		summary = "이 회식의 내 정보 변경 (회사·술·참석)",
+		description = """
+			회식 상세 하단 "내 정보"에서 이 회식의 회사·술 여부·참석을 바꿉니다. 방장도 여기서 바꿉니다.
+
+			- 보낸 항목만 바꿉니다. 예) 술 토글만: `{"drinks":false}`
+			- **이 회식에만** 저장하고 내 정보(`GET /api/users/me`)는 바꾸지 않습니다.
+			- 참석(`attending`)은 기본 `true`입니다. 갑작스러운 사정으로 회식에 못 가면 `false`로 바꾸고, 멤버 목록에 "불참"으로 보입니다.
+			  날짜 투표의 돼요/애매해요/안 돼요와는 다른 값입니다.
+			- 집과 못 먹는 음식은 모든 회식이 같이 쓰는 내 정보라 `PATCH /api/users/me`로 바꿉니다.
+			- 회사 주소는 지울 수 없습니다. 빈 값은 400입니다.
+			- 응답은 바뀐 회식 상세입니다. 참여 중이 아니면 404 `ROOM_404`입니다.
+			""")
+	@PatchMapping("/{roomId}/members/me")
+	public ApiResponse<RoomDetailResponse> updateMyMembership(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId,
+		@Valid @RequestBody UpdateMyMembershipRequest request) {
+		roomService.updateMyMembership(userId, roomId, request);
+		return ApiResponse.ok(roomQueryService.getRoom(userId, roomId));
+	}
+
+	@Operation(
+		summary = "필수 멤버 지정/해제 (방장)",
+		description = """
+			멤버 탭(06-01)의 "필수 지정"·"필수 해제"입니다. **방장만**, **공식 회식에서만** 할 수 있습니다.
+
+			- `memberId`는 회식 상세 `members[].memberId`입니다.
+			- 응답은 바뀐 회식 상세입니다.
+			- 방장이 아니면 403 `ROOM_403_2`, 번개 회식이면 400 `ROOM_400_1`,
+			  이 회식의 멤버가 아니면(나간 멤버 포함) 404 `ROOM_404_1`, 내가 참여 중이 아니면 404 `ROOM_404`입니다.
+			""")
+	@PatchMapping("/{roomId}/members/{memberId}/required")
+	public ApiResponse<RoomDetailResponse> changeRequired(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId,
+		@Parameter(description = "멤버(참여) ID", example = "3") @PathVariable Long memberId,
+		@Valid @RequestBody ChangeRequiredRequest request) {
+		roomService.changeRequired(userId, roomId, memberId, request.required());
+		return ApiResponse.ok(roomQueryService.getRoom(userId, roomId));
+	}
+
+	@Operation(
+		summary = "회식 삭제 (방장)",
+		description = """
+			회식을 삭제합니다. **방장만** 할 수 있습니다.
+
+			- 모든 멤버의 목록에서 사라지고, 회식 상세와 초대 링크는 404 `ROOM_404`가 됩니다 (12-01 "없는 회식").
+			- 정산 기능이 보류라 지금은 완료된 회식도 제한 없이 삭제할 수 있습니다 (홈에서 밀어서 삭제 포함).
+			- 방장이 아니면 403 `ROOM_403_2`, 참여 중이 아니거나 이미 삭제했으면 404 `ROOM_404`입니다.
+			""")
+	@DeleteMapping("/{roomId}")
+	public ApiResponse<Void> delete(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId) {
+		roomService.delete(userId, roomId);
+		return ApiResponse.ok();
+	}
+
+	@Operation(
+		summary = "회식방 나가기",
+		description = """
+			회식에서 나갑니다. 나가면 내 목록과 멤버 목록·인원에서 빠지고, 회식 상세는 404가 됩니다.
+
+			- **방장은 나갈 수 없습니다.** 403 `ROOM_403_1`입니다. 방장은 회식을 삭제합니다.
+			- 정산 기능이 보류라 지금은 완료된 회식도 제한 없이 나갈 수 있습니다 (홈에서 밀어서 나가기 포함).
+			- 같은 초대 링크로 다시 참여할 수 있습니다.
+			- 참여 중이 아니면 404 `ROOM_404`입니다.
+			""")
+	@DeleteMapping("/{roomId}/members/me")
+	public ApiResponse<Void> leave(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId) {
+		roomService.leave(userId, roomId);
+		return ApiResponse.ok();
 	}
 
 	@Operation(

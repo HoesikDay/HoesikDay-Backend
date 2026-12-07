@@ -92,7 +92,11 @@ public class RoomMember {
 	@Column(name = "drinks", nullable = false)
 	private boolean drinks;
 
-	/** 회식 참여 여부 (아직 응답하지 않았으면 null) */
+	/**
+	 * 참석 여부. 참여하면 참석(YES)이고, 갑작스러운 사정으로 회식에 못 가면 불참(NO)으로 바꾼다 (회식 상세 "참석" 토글).
+	 * 날짜 투표의 돼요/애매해요/안 돼요(date_votes)와는 다른 값이다. MAYBE는 쓰지 않는다.
+	 * 컬럼은 null을 허용하지만(예전 행), null도 참석으로 본다 ({@link #isAttending()})
+	 */
 	@Enumerated(EnumType.STRING)
 	@Column(name = "status", length = 10)
 	private AttendanceStatus status;
@@ -116,6 +120,7 @@ public class RoomMember {
 		this.officeRoadAddress = requireNonNull(officeRoadAddress, "officeRoadAddress는 필수입니다.");
 		this.officeLocation = officeLocation;
 		this.drinks = requireNonNull(drinks, "drinks는 필수입니다.");
+		this.status = AttendanceStatus.YES;
 	}
 
 	/**
@@ -128,22 +133,24 @@ public class RoomMember {
 		this.officeLocation = location;
 	}
 
+	/** 필수 멤버로 지정하거나 해제한다 (방장이 공식 회식에서) */
+	public void changeRequired(boolean required) {
+		this.required = required;
+	}
+
 	/** 이 회식에서의 술 여부만 바꾼다. 내 정보의 음주 여부는 그대로다 */
 	public void changeDrinks(boolean drinks) {
 		this.drinks = drinks;
 	}
 
-	public void changeAttendance(AttendanceStatus status) {
-		this.status = requireNonNull(status, "status는 필수입니다.");
+	/** 참석(YES) 또는 불참(NO)으로 바꾼다. 갑작스러운 사정으로 회식에 못 갈 때 불참으로 바꾼다 */
+	public void changeAttending(boolean attending) {
+		this.status = attending ? AttendanceStatus.YES : AttendanceStatus.NO;
 	}
 
-	/** 회식 참여 여부 선택을 취소해 "선택 안 함"(null) 상태로 되돌린다. */
-	public void clearAttendance() {
-		this.status = null;
-	}
-
-	public boolean hasRespondedAttendance() {
-		return status != null;
+	/** 참석하는지. 기본은 참석이고, 불참(NO)으로 바꾼 경우만 false다 (예전에 null로 저장된 행도 참석으로 본다) */
+	public boolean isAttending() {
+		return status != AttendanceStatus.NO;
 	}
 
 	/** 회식 방에서 나간다. 이미 나간 경우 최초 퇴장 시점을 유지한다. */
@@ -156,9 +163,11 @@ public class RoomMember {
 	/**
 	 * 나갔던 방에 다시 들어온다.
 	 * (room_id, user_id) 유니크 제약 때문에 새 행을 만들지 않고 기존 행을 되살린다.
+	 * 다시 들어왔다는 것은 갈 생각이 있다는 뜻이므로 참석으로 되돌린다.
 	 */
 	public void rejoin() {
 		this.leftAt = null;
+		this.status = AttendanceStatus.YES;
 	}
 
 	public boolean isLeft() {

@@ -6,6 +6,8 @@ import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.dto.InvitePreviewResponse;
 import com.hoesikday.backend.room.dto.JoinRoomRequest;
 import com.hoesikday.backend.room.dto.JoinRoomResponse;
+import com.hoesikday.backend.room.dto.UpdateMyMembershipRequest;
+import com.hoesikday.backend.room.dto.UpdateRoomRequest;
 import com.hoesikday.backend.room.exception.RoomErrorCode;
 import com.hoesikday.backend.room.exception.RoomException;
 import com.hoesikday.backend.room.entity.MemberRole;
@@ -125,6 +127,121 @@ public class RoomService {
 
 		fillOfficeIfEmpty(user, officeRoadAddress, officeLocation);
 		return new JoinRoomResponse(room.getId());
+	}
+
+	/**
+	 * 회식에서 나간다. 참여 기록은 지우지 않고 나간 시각만 남긴다 (초대 링크로 다시 참여하면 되살린다).
+	 * 나가면 목록·상세에서 빠지고 인원에서도 빠진다.
+	 *
+	 * @throws RoomException 참여 중이 아니면 404, 방장이면 403 (방장은 삭제만 할 수 있다)
+	 */
+	@Transactional
+	public void leave(Long userId, Long roomId) {
+		RoomMember me = findActiveMember(roomId, userId);
+		if (me.isHost()) {
+			throw new RoomException(RoomErrorCode.HOST_CANNOT_LEAVE);
+		}
+		me.leave();
+	}
+
+	/**
+	 * 회식을 삭제한다 (soft delete). 모든 멤버의 목록에서 사라지고 초대 링크·상세는 404가 된다.
+	 * 정산 기능이 보류라 지금은 정산 여부와 관계없이 삭제할 수 있다.
+	 *
+	 * @throws RoomException 참여 중이 아니면 404, 방장이 아니면 403
+	 */
+	@Transactional
+	public void delete(Long userId, Long roomId) {
+		RoomMember me = findActiveMember(roomId, userId);
+		requireHost(me);
+		me.getRoom().delete();
+	}
+
+	/**
+	 * 이 회식의 내 회사·술·참석을 바꾼다. 보낸 항목만 바꾸고, 내 정보(users)는 바꾸지 않는다.
+	 * 방장도 자기 회사·술·참석을 여기서 바꾼다.
+	 *
+	 * @throws RoomException 참여 중이 아니면 404
+	 */
+	@Transactional
+	public void updateMyMembership(Long userId, Long roomId, UpdateMyMembershipRequest request) {
+		RoomMember me = findActiveMember(roomId, userId);
+		if (request.officeRoadAddress() != null) {
+			// 주소가 바뀌면 예전 좌표는 맞지 않으므로 비운다. 좌표 조회 연동 이슈에서 addressKey로 채운다
+			me.changeOffice(request.officeRoadAddress().strip(), null);
+		}
+		if (request.drinks() != null) {
+			me.changeDrinks(request.drinks());
+		}
+		if (request.attending() != null) {
+			me.changeAttending(request.attending());
+		}
+	}
+
+	/**
+	 * 회식 설정을 바꾼다 (방장). 보낸 항목만 바꾼다.
+	 * 회사를 바꿔도 이미 참여한 멤버(방장 포함)의 회사는 그대로다. 각자의 회사는 이 회식의 내 정보에서 바꾼다.
+	 *
+	 * @throws RoomException 참여 중이 아니면 404, 방장이 아니면 403
+	 */
+	@Transactional
+	public void update(Long userId, Long roomId, UpdateRoomRequest request) {
+		RoomMember me = findActiveMember(roomId, userId);
+		requireHost(me);
+		Room room = me.getRoom();
+		if (request.getTitle() != null) {
+			room.changeTitle(request.getTitle().strip());
+		}
+		if (request.getOfficeRoadAddress() != null) {
+			// 주소가 바뀌면 예전 좌표는 맞지 않으므로 비운다. 좌표 조회 연동 이슈에서 addressKey로 채운다
+			room.changeOffice(request.getOfficeRoadAddress().strip(), null);
+		}
+		if (request.getStartTime() != null) {
+			room.changeTimeStart(request.getStartTime());
+		}
+		if (request.getDuration() != null) {
+			room.changeDuration(request.getDuration());
+		}
+		if (request.getBudgetPerPerson() != null) {
+			room.changeBudgetPerPerson(request.getBudgetPerPerson().orElse(null));
+		}
+	}
+
+	/**
+	 * 멤버를 필수로 지정하거나 해제한다 (방장, 공식 회식만).
+	 *
+	 * @throws RoomException 참여 중이 아니면 404, 방장이 아니면 403, 번개 회식이면 400, 대상이 이 회식 멤버가 아니면 404
+	 */
+	@Transactional
+	public void changeRequired(Long userId, Long roomId, Long memberId, boolean required) {
+		RoomMember me = findActiveMember(roomId, userId);
+		requireHost(me);
+		if (me.getRoom().getType() != RoomType.OFFICIAL) {
+			throw new RoomException(RoomErrorCode.REQUIRED_ONLY_OFFICIAL);
+		}
+		RoomMember target = roomMemberRepository.findById(memberId)
+			// 다른 회식의 멤버 ID나 나간 멤버는 이 회식의 멤버가 아니다
+			.filter(member -> member.getRoom().getId().equals(roomId) && !member.isLeft())
+			.orElseThrow(() -> new RoomException(RoomErrorCode.MEMBER_NOT_FOUND));
+		target.changeRequired(required);
+	}
+
+	/**
+	 * 지금 참여 중인 내 참여 기록. 회식이 없거나(삭제 포함) 참여 중이 아니면 404로 답해,
+	 * 참여하지 않은 사람은 회식 ID만으로 회식이 있는지 알 수 없게 한다.
+	 */
+	private RoomMember findActiveMember(Long roomId, Long userId) {
+		Room room = roomRepository.findById(roomId)
+			.orElseThrow(() -> new RoomException(RoomErrorCode.ROOM_NOT_FOUND));
+		return roomMemberRepository.findByRoomAndUserId(room, userId)
+			.filter(member -> !member.isLeft())
+			.orElseThrow(() -> new RoomException(RoomErrorCode.ROOM_NOT_FOUND));
+	}
+
+	private static void requireHost(RoomMember member) {
+		if (!member.isHost()) {
+			throw new RoomException(RoomErrorCode.HOST_ONLY);
+		}
 	}
 
 	/** 참여 버튼을 두 번 눌러 요청이 동시에 오면 둘 다 "아직 참여 안 함"으로 보고 저장하려 한다. 유니크 제약에 걸린 쪽은 409로 돌려준다 */

@@ -39,11 +39,17 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 | 내 정보가 있는 방장 | 회식 정보 입력 → "지난번 정보로" 확인(바꿨으면 `PATCH /api/users/me`) → `POST /api/rooms` |
 | 초대 링크로 들어온 사람 | `GET /api/rooms/invite/{code}`(토큰 없어도 됨) → 처음이면 `POST /api/users`, 내 정보가 있으면 "지난번 정보로" 확인 → `POST /api/rooms/invite/{code}/members` |
 | 홈 · 회식방 | `GET /api/rooms?filter=ALL\|HOSTED\|INVITED`, `GET /api/rooms/{roomId}`(참여자만) |
+| 회식방 하단 "내 정보" | `PATCH /api/rooms/{roomId}/members/me`(이 회식의 회사·술·참석), 집·못 먹는 음식은 `PATCH /api/users/me` |
+| 나가기 · 삭제 | `DELETE /api/rooms/{roomId}/members/me`(나가기, 방장은 403), `DELETE /api/rooms/{roomId}`(삭제, 방장만) |
+| 방장 설정 | `PATCH /api/rooms/{roomId}`(이름·회사·시간·예산), `PATCH /api/rooms/{roomId}/members/{memberId}/required`(필수, 공식만) |
 
 - **회사와 술 여부는 회식마다 따로 저장**합니다(`room_members`). 내 정보(`users`)의 회사·음주 여부는 다음 회식에 미리 채우는 기본값이고, 내 정보 회사는 비어 있을 때 처음 만들거나 참여한 회식의 회사로 채운 뒤에는 내 정보 수정에서만 바뀝니다.
 - 이름·집·못 먹는 음식은 내 정보 하나를 모든 회식이 같이 씁니다.
 - 다른 참여자의 집과 회사는 어떤 응답에도 나오지 않습니다. 회식 상세의 `me`에만 본인 집이 있습니다.
 - 초대 링크에는 회식 ID 대신 초대 코드(`code`)를 쓰고, 참여한 뒤의 회식 API는 회식 ID를 씁니다.
+- 참석(`attending`)은 기본 참석이고, 갑작스러운 사정으로 회식에 못 갈 때 불참으로 바꿉니다. 날짜 투표의 돼요/애매해요/안 돼요와는 다른 값입니다.
+- 권한: 참여자가 아니면(나감·삭제 포함) 404 `ROOM_404`, 방장 전용 API를 일반 참여자가 부르면 403 `ROOM_403_2`, 방장의 나가기는 403 `ROOM_403_1`입니다.
+- 방장이 회식 설정에서 회사를 바꿔도 이미 참여한 멤버의 회사는 그대로입니다(초대 미리보기의 방장 회사만 바뀜).
 
 ## 테스트
 
