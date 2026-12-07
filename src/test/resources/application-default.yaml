@@ -1,0 +1,6 @@
+# 테스트 전용 설정. 테스트는 프로필을 켜지 않으므로 "default" 프로필로 이 파일이 application.yaml 위에 덮어써진다.
+# (src/test/resources에만 있어서 서버 실행에는 쓰이지 않는다)
+holiday:
+  sync:
+    # 테스트 중에 실제 특일정보 API를 부르지 않는다 (.env에 키가 있어도)
+    enabled: false
