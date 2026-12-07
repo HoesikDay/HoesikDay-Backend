@@ -54,6 +54,9 @@ public record RoomDetailResponse(
 	@Schema(description = "1인당 예산 (공식 회식만, 없으면 null)", example = "50000", nullable = true)
 	Integer budgetPerPerson,
 
+	@Schema(description = "\"안 돼요\" 익명인지 (공식 회식만, 회식 설정 토글). 번개는 항상 false", example = "false")
+	boolean anonymous,
+
 	@Schema(description = "확정된 날짜. 확정 전이면 null", example = "2026-12-03", nullable = true)
 	LocalDate confirmedDate,
 
@@ -85,6 +88,7 @@ public record RoomDetailResponse(
 			room.getDuration(),
 			room.getDuration().getLabel(),
 			room.getBudgetPerPerson(),
+			room.isAnonymous(),
 			room.confirmedDate(),
 			room.confirmedPlaceName(),
 			members.size(),

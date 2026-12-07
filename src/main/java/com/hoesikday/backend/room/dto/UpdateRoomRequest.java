@@ -23,7 +23,7 @@ import lombok.Setter;
  *   <li>{@code "budgetPerPerson": null} → Optional.empty() → 지운다</li>
  *   <li>{@code "budgetPerPerson": 50000} → Optional.of(50000) → 바꾼다</li>
  * </ul>
- * 나머지는 지우기가 없어서 null이면 그대로 둔다.
+ * 나머지(익명 포함)는 지우기가 없어서 null이면 그대로 둔다.
  */
 @Getter
 @Setter
@@ -54,4 +54,8 @@ public class UpdateRoomRequest {
 		example = "50000", nullable = true)
 	private Optional<@Positive(message = "예산은 0보다 커야 합니다.")
 		@Max(value = 10_000_000, message = "예산은 1,000만 원 이하로 입력하세요.") Integer> budgetPerPerson;
+
+	@Schema(description = "\"안 돼요\" 익명 (공식 회식만). 켜면 날짜 투표에서 애매해요·안 돼요 이름을 숨긴다. 번개 회식이면 무시한다",
+		example = "true")
+	private Boolean anonymous;
 }
