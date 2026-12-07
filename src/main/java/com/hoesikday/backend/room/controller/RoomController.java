@@ -7,11 +7,16 @@ import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.dto.InvitePreviewResponse;
 import com.hoesikday.backend.room.dto.JoinRoomRequest;
 import com.hoesikday.backend.room.dto.JoinRoomResponse;
+import com.hoesikday.backend.room.dto.MyRoomResponse;
+import com.hoesikday.backend.room.dto.RoomDetailResponse;
+import com.hoesikday.backend.room.dto.RoomListFilter;
+import com.hoesikday.backend.room.service.RoomQueryService;
 import com.hoesikday.backend.room.service.RoomService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,6 +35,44 @@ import org.springframework.web.bind.annotation.RestController;
 public class RoomController {
 
 	private final RoomService roomService;
+	private final RoomQueryService roomQueryService;
+
+	@Operation(
+		summary = "내 회식 목록",
+		description = """
+			홈의 "내 회식" 목록입니다. 지금 참여 중인 회식만 돌려줍니다 (나간 회식·삭제한 회식 제외).
+
+			- `filter`: `ALL`(전체, 기본) / `HOSTED`(내가 만든) / `INVITED`(초대받은)
+			- `progress`: `PLANNING`(진행 중, 미확정) / `CONFIRMED`(확정, 회식 날짜가 안 지남, 당일 포함) / `DONE`(완료, 확정 날짜가 지남).
+			  날짜는 한국 시간 기준입니다.
+			- 순서: 진행 중 → 확정 → 완료. 진행 중은 최근에 참여한 회식부터, 확정은 가까운 날짜부터, 완료는 최근 날짜부터입니다.
+			  화면의 "진행 중 1 / 확정 1 / 완료 1" 묶음과 개수는 `progress`로 나눠 셉니다.
+			- 두 번째 줄: 확정 전이면 "일정 조율 중 · {officeArea} 출발", 확정 후면 "{confirmedDate} {startTime} · {confirmedPlaceName}".
+			  `officeArea`는 **내가** 이 회식에 설정한 회사 기준이라 같은 회식이라도 사람마다 다를 수 있습니다.
+			""")
+	@GetMapping
+	public ApiResponse<List<MyRoomResponse>> getMyRooms(@CurrentUser Long userId,
+		@Parameter(description = "목록 탭", example = "ALL") @RequestParam(defaultValue = "ALL") RoomListFilter filter) {
+		return ApiResponse.ok(roomQueryService.getMyRooms(userId, filter));
+	}
+
+	@Operation(
+		summary = "회식 상세",
+		description = """
+			회식방 화면의 회식 정보와 멤버 목록입니다. **지금 참여 중인 사람만** 볼 수 있습니다.
+
+			- 참여자가 아니면(나간 사람 포함) 회식이 있어도 404 `ROOM_404`입니다. 회식 ID만으로 회식이 있는지 알 수 없게 합니다.
+			- `members`: 모든 참여자가 같은 목록을 받습니다. 이름·방장·필수·참석·술·못 먹는 음식만 있고 **집과 회사는 없습니다.**
+			  방장이 먼저, 그다음 참여한 순서입니다. `me: true`가 나입니다.
+			- `me`: 하단 "내 정보" 영역입니다. **요청한 사람 본인의 집(근처역 또는 주소)**·이 회식의 회사·참석·술·못 먹는 음식입니다.
+			  집은 여기에만 있으므로 "나만 보여요"로 표시합니다.
+			- 술 여부와 회사는 이 회식의 값이고, 못 먹는 음식과 집은 내 정보 값입니다.
+			""")
+	@GetMapping("/{roomId}")
+	public ApiResponse<RoomDetailResponse> getRoom(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId) {
+		return ApiResponse.ok(roomQueryService.getRoom(userId, roomId));
+	}
 
 	@Operation(
 		summary = "회식 만들기",

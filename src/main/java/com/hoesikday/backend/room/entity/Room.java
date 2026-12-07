@@ -20,6 +20,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import lombok.AccessLevel;
@@ -86,7 +87,10 @@ public class Room extends BaseTimeEntity {
 	@Column(name = "title", length = 40, nullable = false)
 	private String title;
 
-	/** 상태 (투표중/진행중/완료) */
+	/**
+	 * 상태 (투표중/진행중/완료). 아직 이 값을 바꾸는 API가 없다.
+	 * 홈 목록의 진행 중·확정·완료는 이 컬럼이 아니라 확정 날짜로 계산한다 ({@link RoomProgress})
+	 */
 	@Enumerated(EnumType.STRING)
 	@ColumnDefault("'VOTING'")
 	@Column(name = "status", length = 10, nullable = false)
@@ -141,6 +145,24 @@ public class Room extends BaseTimeEntity {
 		this.budgetPerPerson = budgetPerPerson;
 		this.anonymous = requireNonNullElse(anonymous, false);
 		this.status = RoomStatus.VOTING;
+	}
+
+	/** 끝나는 시간 = 시작 + 소요 시간 (2차까지는 4시간). 시작 시간이 없으면 null */
+	public LocalTime endTime() {
+		return timeStart == null ? null : timeStart.plusMinutes(duration.getMinutes());
+	}
+
+	/** 확정된 날짜. 확정 전이면 null */
+	public LocalDate confirmedDate() {
+		return confirmedDateOption == null ? null : confirmedDateOption.getDate();
+	}
+
+	/** 확정된 장소 이름. 확정 전이거나 우리 DB 음식점이 아니면 null (DB에 없는 장소의 이름은 장소 이슈에서 정한다) */
+	public String confirmedPlaceName() {
+		if (confirmedVenue == null || confirmedVenue.getRestaurant() == null) {
+			return null;
+		}
+		return confirmedVenue.getRestaurant().getDisplayName();
 	}
 
 	public void delete() {

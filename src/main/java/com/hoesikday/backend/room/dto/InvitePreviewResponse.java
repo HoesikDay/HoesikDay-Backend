@@ -5,8 +5,6 @@ import com.hoesikday.backend.address.AddressAreas;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomDuration;
 import com.hoesikday.backend.room.entity.RoomType;
-import com.hoesikday.backend.vote.entity.DateOption;
-import com.hoesikday.backend.vote.entity.VenueCandidate;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -70,24 +68,19 @@ public record InvitePreviewResponse(
 	 * @param alreadyJoined 토큰이 없으면 null
 	 */
 	public static InvitePreviewResponse of(Room room, long memberCount, Boolean alreadyJoined) {
-		LocalTime start = room.getTimeStart();
-		RoomDuration duration = room.getDuration();
-		DateOption confirmedDate = room.getConfirmedDateOption();
-		VenueCandidate confirmedVenue = room.getConfirmedVenue();
 		return new InvitePreviewResponse(
 			room.getTitle(),
 			room.getType(),
 			room.getHost().getName(),
 			room.getOfficeRoadAddress(),
 			AddressAreas.of(room.getOfficeRoadAddress()),
-			start,
-			start == null ? null : start.plusMinutes(duration.getMinutes()),
-			duration,
-			duration.getLabel(),
+			room.getTimeStart(),
+			room.endTime(),
+			room.getDuration(),
+			room.getDuration().getLabel(),
 			memberCount,
-			confirmedDate == null ? null : confirmedDate.getDate(),
-			confirmedVenue == null || confirmedVenue.getRestaurant() == null
-				? null : confirmedVenue.getRestaurant().getDisplayName(),
+			room.confirmedDate(),
+			room.confirmedPlaceName(),
 			alreadyJoined,
 			Boolean.TRUE.equals(alreadyJoined) ? room.getId() : null);
 	}
