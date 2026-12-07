@@ -203,12 +203,9 @@ public class Room extends BaseTimeEntity {
 		return confirmedDateOption == null ? null : confirmedDateOption.getDate();
 	}
 
-	/** 확정된 장소 이름. 확정 전이거나 우리 DB 음식점이 아니면 null (DB에 없는 장소의 이름은 장소 이슈에서 정한다) */
+	/** 확정된 장소 이름 (검색한 가게·직접 입력 모두 후보에 저장한 이름). 확정 전이면 null */
 	public String confirmedPlaceName() {
-		if (confirmedVenue == null || confirmedVenue.getRestaurant() == null) {
-			return null;
-		}
-		return confirmedVenue.getRestaurant().getDisplayName();
+		return confirmedVenue == null ? null : confirmedVenue.getName();
 	}
 
 	public void delete() {

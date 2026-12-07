@@ -3,7 +3,7 @@ package com.hoesikday.backend.vote.dto;
 import com.hoesikday.backend.room.entity.RoomMember;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "날짜 투표 현황에 보이는 멤버")
+@Schema(description = "투표 현황에 보이는 멤버 (날짜·장소 투표 공통)")
 public record VoterResponse(
 	@Schema(description = "참여 ID", example = "3")
 	Long memberId,

@@ -9,7 +9,7 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum RestaurantErrorCode implements ErrorCode {
 
-	RESTAURANT_NOT_FOUND(HttpStatus.NOT_FOUND, "RESTAURANT_404", "Restaurant을(를) 찾을 수 없습니다.");
+	RESTAURANT_NOT_FOUND(HttpStatus.NOT_FOUND, "RESTAURANT_404", "음식점을 찾을 수 없습니다. 폐업했거나 없는 가게입니다.");
 
 	private final HttpStatus status;
 	private final String code;

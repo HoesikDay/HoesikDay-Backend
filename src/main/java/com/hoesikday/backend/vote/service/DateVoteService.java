@@ -3,7 +3,6 @@ package com.hoesikday.backend.vote.service;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.entity.RoomType;
-import com.hoesikday.backend.room.exception.RoomErrorCode;
 import com.hoesikday.backend.room.exception.RoomException;
 import com.hoesikday.backend.room.repository.RoomMemberRepository;
 import com.hoesikday.backend.room.service.RoomAccess;
@@ -44,12 +43,6 @@ public class DateVoteService {
 		.thenComparingInt(DateOptionResponse::maybeCount)
 		.thenComparing(DateOptionResponse::date);
 
-	/** 멤버 목록 순서: 방장 먼저, 그다음 참여한 순서 (회식 상세와 같다) */
-	private static final Comparator<RoomMember> MEMBER_ORDER = Comparator
-		.comparing((RoomMember member) -> !member.isHost())
-		.thenComparing(RoomMember::getJoinedAt)
-		.thenComparing(RoomMember::getId);
-
 	private final RoomAccess roomAccess;
 	private final RoomMemberRepository roomMemberRepository;
 	private final DateOptionRepository dateOptionRepository;
@@ -70,7 +63,7 @@ public class DateVoteService {
 	@Transactional
 	public DateOptionsResponse addDateOption(Long userId, Long roomId, LocalDate date) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
-		requireCanManageOptions(me);
+		VoteRules.requireCanAddCandidates(me);
 		Room room = me.getRoom();
 		if (date.isBefore(LocalDate.now(clock))) {
 			throw new VoteException(VoteErrorCode.PAST_DATE);
@@ -96,7 +89,7 @@ public class DateVoteService {
 	@Transactional
 	public DateOptionsResponse deleteDateOption(Long userId, Long roomId, Long dateOptionId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
-		requireCanManageOptions(me);
+		VoteRules.requireCanAddCandidates(me);
 		DateOption option = findOption(me.getRoom(), dateOptionId);
 		if (isConfirmed(me.getRoom(), option)) {
 			throw new VoteException(VoteErrorCode.CONFIRMED_DATE);
@@ -115,7 +108,7 @@ public class DateVoteService {
 	public DateOptionsResponse vote(Long userId, Long roomId, Long dateOptionId, VoteAnswer answer) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		DateOption option = findOption(me.getRoom(), dateOptionId);
-		requireAttending(me);
+		VoteRules.requireAttending(me);
 		dateVoteRepository.upsert(option.getId(), me.getId(), answer.name(), LocalDateTime.now(clock));
 		return buildResponse(me);
 	}
@@ -130,7 +123,7 @@ public class DateVoteService {
 	public DateOptionsResponse cancelVote(Long userId, Long roomId, Long dateOptionId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		DateOption option = findOption(me.getRoom(), dateOptionId);
-		requireAttending(me);
+		VoteRules.requireAttending(me);
 		dateVoteRepository.deleteVote(option, me);
 		return buildResponse(me);
 	}
@@ -149,7 +142,7 @@ public class DateVoteService {
 		return roomMemberRepository.findActiveMembersWithUser(me.getRoom()).stream()
 			.filter(RoomMember::isAttending)
 			.filter(member -> !voterIds.contains(member.getId()))
-			.sorted(MEMBER_ORDER)
+			.sorted(VoteRules.MEMBER_ORDER)
 			.map(member -> VoterResponse.of(member, me.getId()))
 			.toList();
 	}
@@ -166,7 +159,7 @@ public class DateVoteService {
 		boolean anonymous = isAnonymous(room);
 		List<RoomMember> voters = roomMemberRepository.findActiveMembersWithUser(room).stream()
 			.filter(RoomMember::isAttending)
-			.sorted(MEMBER_ORDER)
+			.sorted(VoteRules.MEMBER_ORDER)
 			.toList();
 		Map<Long, RoomMember> votersById = voters.stream()
 			.collect(Collectors.toMap(RoomMember::getId, Function.identity()));
@@ -181,7 +174,8 @@ public class DateVoteService {
 				answersByOption.getOrDefault(option.getId(), Map.of()), me.getId(), anonymous))
 			.sorted(OPTION_ORDER)
 			.toList();
-		return new DateOptionsResponse(anonymous, canManageOptions(me), me.isAttending(), voters.size(), options);
+		return new DateOptionsResponse(anonymous, VoteRules.canAddCandidates(me), me.isAttending(), voters.size(),
+			options);
 	}
 
 	private static DateOptionResponse toResponse(DateOption option, boolean confirmed, List<RoomMember> voters,
@@ -234,21 +228,4 @@ public class DateVoteService {
 		return room.getType() == RoomType.OFFICIAL && room.isAnonymous();
 	}
 
-	/** 날짜 후보 추가·삭제 권한: 공식 회식은 방장만, 번개는 참여자 전원 */
-	private static boolean canManageOptions(RoomMember member) {
-		return member.getRoom().getType() == RoomType.FLASH || member.isHost();
-	}
-
-	/** 불참(attending=false) 중에는 투표·변경·취소를 할 수 없다. 이미 한 응답은 보관하고 집계에서만 뺀다 */
-	private static void requireAttending(RoomMember member) {
-		if (!member.isAttending()) {
-			throw new VoteException(VoteErrorCode.NOT_ATTENDING);
-		}
-	}
-
-	private static void requireCanManageOptions(RoomMember member) {
-		if (!canManageOptions(member)) {
-			throw new RoomException(RoomErrorCode.HOST_ONLY);
-		}
-	}
 }
