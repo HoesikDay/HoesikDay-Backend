@@ -27,7 +27,23 @@ docker compose up -d
 2. 오른쪽 위 **Authorize**에 토큰만 붙여 넣습니다(`Bearer `는 붙이지 않습니다).
 3. 이후 요청에 `Authorization: Bearer <토큰>` 헤더가 함께 갑니다.
 
-API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 적습니다. 컨트롤러 파라미터에 `@CurrentUser`가 있는 API에는 자물쇠 표시가 자동으로 붙습니다.
+API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 적습니다. 컨트롤러 파라미터에 `@CurrentUser`가 있는 API에는 자물쇠 표시가 자동으로 붙습니다. `@CurrentUser(required = false)`(토큰이 있으면 쓰고 없어도 되는 API, 예: 초대 미리보기)는 "토큰 선택"으로 표시됩니다.
+
+## 회식 만들기·초대·참여 흐름
+
+자세한 요청·응답은 Swagger를 봅니다. 화면 순서에 따른 API 호출 순서만 적습니다.
+
+| 상황 | 호출 순서 |
+|---|---|
+| 처음 쓰는 방장 | 회식 정보 입력 → 이름·집·취향 입력 → `POST /api/users`(토큰 받기) → `POST /api/rooms` |
+| 내 정보가 있는 방장 | 회식 정보 입력 → "지난번 정보로" 확인(바꿨으면 `PATCH /api/users/me`) → `POST /api/rooms` |
+| 초대 링크로 들어온 사람 | `GET /api/rooms/invite/{code}`(토큰 없어도 됨) → 처음이면 `POST /api/users`, 내 정보가 있으면 "지난번 정보로" 확인 → `POST /api/rooms/invite/{code}/members` |
+| 홈 · 회식방 | `GET /api/rooms?filter=ALL\|HOSTED\|INVITED`, `GET /api/rooms/{roomId}`(참여자만) |
+
+- **회사와 술 여부는 회식마다 따로 저장**합니다(`room_members`). 내 정보(`users`)의 회사·음주 여부는 다음 회식에 미리 채우는 기본값이고, 내 정보 회사는 비어 있을 때 처음 만들거나 참여한 회식의 회사로 채운 뒤에는 내 정보 수정에서만 바뀝니다.
+- 이름·집·못 먹는 음식은 내 정보 하나를 모든 회식이 같이 씁니다.
+- 다른 참여자의 집과 회사는 어떤 응답에도 나오지 않습니다. 회식 상세의 `me`에만 본인 집이 있습니다.
+- 초대 링크에는 회식 ID 대신 초대 코드(`code`)를 쓰고, 참여한 뒤의 회식 API는 회식 ID를 씁니다.
 
 ## 테스트
 

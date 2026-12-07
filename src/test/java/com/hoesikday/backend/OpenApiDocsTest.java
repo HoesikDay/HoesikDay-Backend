@@ -41,6 +41,11 @@ class OpenApiDocsTest {
 			.andExpect(jsonPath("$.paths['/api/users/me'].patch.security[0].deviceToken").exists())
 			.andExpect(jsonPath("$.paths['/api/stations'].get.security").doesNotExist())
 			.andExpect(jsonPath("$.paths['/api/users'].post.security").doesNotExist())
+			// 토큰이 선택인 API(초대 미리보기)는 기기 토큰 + 빈 요구 사항({})으로 "토큰 없어도 됨"을 나타낸다
+			.andExpect(jsonPath("$.paths['/api/rooms/invite/{code}'].get.security.length()").value(2))
+			.andExpect(jsonPath("$.paths['/api/rooms/invite/{code}'].get.security[0].deviceToken").exists())
+			.andExpect(jsonPath("$.paths['/api/rooms/invite/{code}'].get.security[1]").isEmpty())
+			.andExpect(jsonPath("$.paths['/api/rooms/invite/{code}/members'].post.security.length()").value(1))
 			// 수정 요청의 Optional 필드가 안쪽 타입으로 문서에 나온다
 			.andExpect(jsonPath("$.components.schemas.UpdateMyInfoRequest.properties.homeStationId.type", hasItem("integer")))
 			.andExpect(jsonPath("$.components.schemas.UpdateMyInfoRequest.properties.dietNote.type", hasItem("string")));
