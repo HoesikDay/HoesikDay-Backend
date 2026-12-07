@@ -33,6 +33,7 @@ public class RoomService {
 	/**
 	 * 회식을 만들고 만든 사람을 방장으로 참여시킨다.
 	 * 회사 주소는 방장의 이 회식 회사가 되고, 내 정보 회사가 비어 있으면 내 정보에도 저장한다.
+	 * 술 여부는 이 회식에만 저장한다 (내 정보의 음주 여부는 그대로).
 	 */
 	@Transactional
 	public CreateRoomResponse create(Long userId, CreateRoomRequest request) {
@@ -60,6 +61,8 @@ public class RoomService {
 			.role(MemberRole.HOST)
 			.officeRoadAddress(officeRoadAddress)
 			.officeLocation(officeLocation)
+			// 술 여부는 회식마다 따로 저장한다. 보내지 않으면 내 정보의 음주 여부를 이 회식의 값으로 쓴다
+			.drinks(request.drinks() == null ? host.isDrinks() : request.drinks())
 			.build());
 
 		fillOfficeIfEmpty(host, officeRoadAddress, officeLocation);

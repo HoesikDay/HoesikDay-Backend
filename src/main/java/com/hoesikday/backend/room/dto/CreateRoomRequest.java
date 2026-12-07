@@ -44,6 +44,10 @@ public record CreateRoomRequest(
 		nullable = true)
 	@Positive(message = "예산은 0보다 커야 합니다.")
 	@Max(value = 10_000_000, message = "예산은 1,000만 원 이하로 입력하세요.")
-	Integer budgetPerPerson
+	Integer budgetPerPerson,
+
+	@Schema(description = "방장이 이 회식에서 술을 마시는지. 없으면 내 정보의 음주 여부를 쓴다. 내 정보의 음주 여부는 바꾸지 않는다",
+		example = "true", nullable = true)
+	Boolean drinks
 ) {
 }

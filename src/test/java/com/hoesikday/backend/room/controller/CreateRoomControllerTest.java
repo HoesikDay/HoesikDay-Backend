@@ -84,7 +84,8 @@ class CreateRoomControllerTest {
 			.containsEntry("user_id", host.userId())
 			.containsEntry("role", "HOST")
 			.containsEntry("required", false)
-			.containsEntry("office_road_address", "서울특별시 강남구 테헤란로 152");
+			.containsEntry("office_road_address", "서울특별시 강남구 테헤란로 152")
+			.containsEntry("drinks", true);
 	}
 
 	@Test
@@ -97,6 +98,25 @@ class CreateRoomControllerTest {
 		assertThat(officeOf(host.userId())).isEqualTo("서울특별시 강남구 테헤란로 152");
 		assertThat(jdbcTemplate.queryForList("SELECT office_road_address FROM rooms ORDER BY id", String.class))
 			.containsExactly("서울특별시 강남구 테헤란로 152", "서울특별시 강남구 판교역로 10");
+	}
+
+	@Test
+	void 술_여부를_보내지_않으면_내_정보의_음주_여부를_이_회식의_값으로_쓴다() throws Exception {
+		jdbcTemplate.update("UPDATE users SET drinks = false WHERE id = ?", host.userId());
+
+		createRoom(host.token(), OFFICIAL_ROOM).andExpect(status().isCreated());
+
+		assertThat(jdbcTemplate.queryForObject("SELECT drinks FROM room_members", Boolean.class)).isFalse();
+	}
+
+	@Test
+	void 술_여부는_이_회식에만_저장하고_내_정보는_바꾸지_않는다() throws Exception {
+		createRoom(host.token(), OFFICIAL_ROOM.replace("\"budgetPerPerson\":40000",
+			"\"budgetPerPerson\":40000,\"drinks\":false")).andExpect(status().isCreated());
+
+		assertThat(jdbcTemplate.queryForObject("SELECT drinks FROM room_members", Boolean.class)).isFalse();
+		assertThat(jdbcTemplate.queryForObject("SELECT drinks FROM users WHERE id = ?", Boolean.class,
+			host.userId())).isTrue();
 	}
 
 	@Test

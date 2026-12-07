@@ -267,7 +267,7 @@ class RestaurantCsvLoaderIntegrationTest {
 			.type(RoomType.FLASH).title("회식").officeRoadAddress("주소").duration(RoomDuration.TWO_HOURS).build();
 		em.persist(room);
 		RoomMember member = RoomMember.builder().user(user).room(room).role(MemberRole.HOST)
-			.officeRoadAddress("주소").build();
+			.officeRoadAddress("주소").drinks(true).build();
 		em.persist(member);
 		VenueCandidate candidate = VenueCandidate.builder().room(room).restaurant(restaurant).addedBy(member).build();
 		em.persist(candidate);
