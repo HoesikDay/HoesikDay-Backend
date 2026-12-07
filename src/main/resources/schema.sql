@@ -7,6 +7,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_date_options_room_id_date
     ON date_options (room_id, date)
     WHERE deleted_at IS NULL;
 
+-- 같은 회식에 같은 음식점 후보는 하나만 (검색으로 고른 가게). 직접 입력(restaurant_id 없음)과 삭제한 후보는 제외한다.
+CREATE UNIQUE INDEX IF NOT EXISTS uk_venue_candidates_room_id_restaurant_id
+    ON venue_candidates (room_id, restaurant_id)
+    WHERE deleted_at IS NULL AND restaurant_id IS NOT NULL;
+
 -- 아래 인덱스에 필요한 postgis, pg_trgm 확장은 docker/db/init/01-extensions.sql에서 설치한다.
 
 -- 주변 가게 조회(ST_DWithin 반경 검색, 거리순 정렬)용 공간 인덱스

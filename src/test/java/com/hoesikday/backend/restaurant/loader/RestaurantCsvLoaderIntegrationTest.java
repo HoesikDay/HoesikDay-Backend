@@ -269,7 +269,8 @@ class RestaurantCsvLoaderIntegrationTest {
 		RoomMember member = RoomMember.builder().user(user).room(room).role(MemberRole.HOST)
 			.officeRoadAddress("주소").drinks(true).build();
 		em.persist(member);
-		VenueCandidate candidate = VenueCandidate.builder().room(room).restaurant(restaurant).addedBy(member).build();
+		VenueCandidate candidate = VenueCandidate.builder().room(room).restaurant(restaurant).addedBy(member)
+			.name(restaurant.getDisplayName()).category(restaurant.getCategory()).build();
 		em.persist(candidate);
 		return candidate.getId();
 	}
