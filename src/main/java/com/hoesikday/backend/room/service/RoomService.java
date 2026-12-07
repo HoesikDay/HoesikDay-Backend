@@ -8,6 +8,7 @@ import com.hoesikday.backend.room.dto.JoinRoomRequest;
 import com.hoesikday.backend.room.dto.JoinRoomResponse;
 import com.hoesikday.backend.room.dto.UpdateMyMembershipRequest;
 import com.hoesikday.backend.room.dto.UpdateRoomRequest;
+import com.hoesikday.backend.room.event.RoomMemberLeftEvent;
 import com.hoesikday.backend.room.exception.RoomErrorCode;
 import com.hoesikday.backend.room.exception.RoomException;
 import com.hoesikday.backend.room.entity.MemberRole;
@@ -22,6 +23,7 @@ import com.hoesikday.backend.user.exception.UserException;
 import com.hoesikday.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.locationtech.jts.geom.Point;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +40,7 @@ public class RoomService {
 	private final RoomMemberRepository roomMemberRepository;
 	private final UserRepository userRepository;
 	private final RoomAccess roomAccess;
+	private final ApplicationEventPublisher eventPublisher;
 
 	/**
 	 * 회식을 만들고 만든 사람을 방장으로 참여시킨다.
@@ -132,6 +135,7 @@ public class RoomService {
 
 	/**
 	 * 회식에서 나간다. 참여 기록은 지우지 않고 나간 시각만 남긴다 (초대 링크로 다시 참여하면 되살린다).
+	 * 이 회식의 내 투표는 지운다 (다시 참여하면 처음부터 투표한다).
 	 * 나가면 목록·상세에서 빠지고 인원에서도 빠진다.
 	 *
 	 * @throws RoomException 참여 중이 아니면 404, 방장이면 403 (방장은 삭제만 할 수 있다)
@@ -143,6 +147,8 @@ public class RoomService {
 			throw new RoomException(RoomErrorCode.HOST_CANNOT_LEAVE);
 		}
 		me.leave();
+		// 이 회식의 내 투표를 지운다 (투표를 가진 쪽이 받아서 처리한다)
+		eventPublisher.publishEvent(new RoomMemberLeftEvent(me.getId()));
 	}
 
 	/**
@@ -205,6 +211,9 @@ public class RoomService {
 		}
 		if (request.getBudgetPerPerson() != null) {
 			room.changeBudgetPerPerson(request.getBudgetPerPerson().orElse(null));
+		}
+		if (request.getAnonymous() != null) {
+			room.changeAnonymous(request.getAnonymous());
 		}
 	}
 

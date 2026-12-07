@@ -39,6 +39,11 @@ public interface DateVoteRepository extends JpaRepository<DateVote, DateVoteId> 
 	void upsert(@Param("optionId") Long optionId, @Param("memberId") Long memberId, @Param("answer") String answer,
 		@Param("now") LocalDateTime now);
 
+	/** 이 멤버의 모든 날짜 응답을 지운다 (회식방에서 나갈 때). 한 문장의 DELETE라 응답 수와 상관없이 쿼리 한 번이다 */
+	@Modifying
+	@Query("DELETE FROM DateVote v WHERE v.roomMember.id = :memberId")
+	void deleteByRoomMemberId(@Param("memberId") Long memberId);
+
 	/** 이 후보의 내 응답을 지운다. 응답이 없어도 오류 없이 넘어간다 (같은 취소를 두 번 보내도 결과가 같다) */
 	@Modifying
 	@Query("DELETE FROM DateVote v WHERE v.dateOption = :option AND v.roomMember = :member")

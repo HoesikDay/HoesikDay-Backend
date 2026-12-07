@@ -118,7 +118,10 @@ public class Room extends BaseTimeEntity {
 	@Column(name = "budget_per_person")
 	private Integer budgetPerPerson;
 
-	/** 익명 여부 (공식 회식 날짜 투표에서 "안 돼요"를 누른 사람 이름을 숨긴다). 보류: 아직 API에서 쓰지 않는다 */
+	/**
+	 * "안 돼요" 익명 (공식 회식만). 켜면 날짜 투표에서 애매해요·안 돼요를 누른 사람 이름을 숨긴다 (필수 멤버의 안 돼요는 보인다).
+	 * 방장이 회식 설정에서 켜고 끈다. 기본 꺼짐
+	 */
 	@ColumnDefault("false")
 	@Column(name = "anonymous", nullable = false)
 	private boolean anonymous;
@@ -172,6 +175,11 @@ public class Room extends BaseTimeEntity {
 	/** 1인 예산을 바꾸거나(null이면) 지운다. 번개 회식은 예산이 없으므로 항상 null로 둔다 */
 	public void changeBudgetPerPerson(Integer budgetPerPerson) {
 		this.budgetPerPerson = type == RoomType.OFFICIAL ? budgetPerPerson : null;
+	}
+
+	/** "안 돼요" 익명을 켜거나 끈다. 번개 회식은 익명이 없으므로 항상 false로 둔다 */
+	public void changeAnonymous(boolean anonymous) {
+		this.anonymous = type == RoomType.OFFICIAL && anonymous;
 	}
 
 	/** 끝나는 시간 = 시작 + 소요 시간 (2차까지는 4시간). 시작 시간이 없으면 null */
