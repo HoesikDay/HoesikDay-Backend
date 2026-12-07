@@ -147,6 +147,33 @@ public class Room extends BaseTimeEntity {
 		this.status = RoomStatus.VOTING;
 	}
 
+	public void changeTitle(String title) {
+		this.title = requireNonNull(title, "title은 필수입니다.");
+	}
+
+	/**
+	 * 회식 회사를 바꾼다 (초대 미리보기의 방장 회사, 처음 쓰는 사람의 기본값). 이미 참여한 멤버의 회사는 그대로다.
+	 *
+	 * @param location 회사 좌표. 좌표 조회 연동 전까지 null일 수 있다
+	 */
+	public void changeOffice(String roadAddress, Point location) {
+		this.officeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
+		this.officeLocation = location;
+	}
+
+	public void changeTimeStart(LocalTime timeStart) {
+		this.timeStart = requireNonNull(timeStart, "timeStart는 필수입니다.");
+	}
+
+	public void changeDuration(RoomDuration duration) {
+		this.duration = requireNonNull(duration, "duration은 필수입니다.");
+	}
+
+	/** 1인 예산을 바꾸거나(null이면) 지운다. 번개 회식은 예산이 없으므로 항상 null로 둔다 */
+	public void changeBudgetPerPerson(Integer budgetPerPerson) {
+		this.budgetPerPerson = type == RoomType.OFFICIAL ? budgetPerPerson : null;
+	}
+
 	/** 끝나는 시간 = 시작 + 소요 시간 (2차까지는 4시간). 시작 시간이 없으면 null */
 	public LocalTime endTime() {
 		return timeStart == null ? null : timeStart.plusMinutes(duration.getMinutes());

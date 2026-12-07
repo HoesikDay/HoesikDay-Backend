@@ -6,6 +6,7 @@ import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.dto.InvitePreviewResponse;
 import com.hoesikday.backend.room.dto.JoinRoomRequest;
 import com.hoesikday.backend.room.dto.JoinRoomResponse;
+import com.hoesikday.backend.room.dto.UpdateRoomRequest;
 import com.hoesikday.backend.room.exception.RoomErrorCode;
 import com.hoesikday.backend.room.exception.RoomException;
 import com.hoesikday.backend.room.entity.MemberRole;
@@ -153,6 +154,54 @@ public class RoomService {
 		RoomMember me = findActiveMember(roomId, userId);
 		requireHost(me);
 		me.getRoom().delete();
+	}
+
+	/**
+	 * 회식 설정을 바꾼다 (방장). 보낸 항목만 바꾼다.
+	 * 회사를 바꿔도 이미 참여한 멤버(방장 포함)의 회사는 그대로다. 각자의 회사는 이 회식의 내 정보에서 바꾼다.
+	 *
+	 * @throws RoomException 참여 중이 아니면 404, 방장이 아니면 403
+	 */
+	@Transactional
+	public void update(Long userId, Long roomId, UpdateRoomRequest request) {
+		RoomMember me = findActiveMember(roomId, userId);
+		requireHost(me);
+		Room room = me.getRoom();
+		if (request.getTitle() != null) {
+			room.changeTitle(request.getTitle().strip());
+		}
+		if (request.getOfficeRoadAddress() != null) {
+			// 주소가 바뀌면 예전 좌표는 맞지 않으므로 비운다. 좌표 조회 연동 이슈에서 addressKey로 채운다
+			room.changeOffice(request.getOfficeRoadAddress().strip(), null);
+		}
+		if (request.getStartTime() != null) {
+			room.changeTimeStart(request.getStartTime());
+		}
+		if (request.getDuration() != null) {
+			room.changeDuration(request.getDuration());
+		}
+		if (request.getBudgetPerPerson() != null) {
+			room.changeBudgetPerPerson(request.getBudgetPerPerson().orElse(null));
+		}
+	}
+
+	/**
+	 * 멤버를 필수로 지정하거나 해제한다 (방장, 공식 회식만).
+	 *
+	 * @throws RoomException 참여 중이 아니면 404, 방장이 아니면 403, 번개 회식이면 400, 대상이 이 회식 멤버가 아니면 404
+	 */
+	@Transactional
+	public void changeRequired(Long userId, Long roomId, Long memberId, boolean required) {
+		RoomMember me = findActiveMember(roomId, userId);
+		requireHost(me);
+		if (me.getRoom().getType() != RoomType.OFFICIAL) {
+			throw new RoomException(RoomErrorCode.REQUIRED_ONLY_OFFICIAL);
+		}
+		RoomMember target = roomMemberRepository.findById(memberId)
+			// 다른 회식의 멤버 ID나 나간 멤버는 이 회식의 멤버가 아니다
+			.filter(member -> member.getRoom().getId().equals(roomId) && !member.isLeft())
+			.orElseThrow(() -> new RoomException(RoomErrorCode.MEMBER_NOT_FOUND));
+		target.changeRequired(required);
 	}
 
 	/**

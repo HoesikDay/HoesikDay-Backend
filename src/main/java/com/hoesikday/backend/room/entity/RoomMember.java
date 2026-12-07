@@ -128,6 +128,11 @@ public class RoomMember {
 		this.officeLocation = location;
 	}
 
+	/** 필수 멤버로 지정하거나 해제한다 (방장이 공식 회식에서) */
+	public void changeRequired(boolean required) {
+		this.required = required;
+	}
+
 	/** 이 회식에서의 술 여부만 바꾼다. 내 정보의 음주 여부는 그대로다 */
 	public void changeDrinks(boolean drinks) {
 		this.drinks = drinks;
