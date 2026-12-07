@@ -26,6 +26,10 @@ public class CurrentUserArgumentResolver implements HandlerMethodArgumentResolve
 		if (authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser user) {
 			return user.userId();
 		}
+		CurrentUser annotation = parameter.getParameterAnnotation(CurrentUser.class);
+		if (annotation != null && !annotation.required()) {
+			return null;
+		}
 		// 접근 규칙에서 인증 없이 열어 둔 API에 @CurrentUser를 쓴 경우: 조용히 null을 넣지 않고 401로 드러낸다
 		throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
 	}

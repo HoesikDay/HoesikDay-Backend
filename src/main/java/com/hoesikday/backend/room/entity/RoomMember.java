@@ -118,6 +118,16 @@ public class RoomMember {
 		this.drinks = requireNonNull(drinks, "drinks는 필수입니다.");
 	}
 
+	/**
+	 * 이 회식에서 출발하는 회사를 바꾼다. 내 정보의 회사는 그대로다.
+	 *
+	 * @param location 회사 좌표. 좌표 조회 연동 전까지 null일 수 있다
+	 */
+	public void changeOffice(String roadAddress, Point location) {
+		this.officeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
+		this.officeLocation = location;
+	}
+
 	/** 이 회식에서의 술 여부만 바꾼다. 내 정보의 음주 여부는 그대로다 */
 	public void changeDrinks(boolean drinks) {
 		this.drinks = drinks;

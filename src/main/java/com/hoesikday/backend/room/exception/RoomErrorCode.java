@@ -9,7 +9,8 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum RoomErrorCode implements ErrorCode {
 
-	ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "ROOM_404", "회식을 찾을 수 없습니다.");
+	ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "ROOM_404", "회식을 찾을 수 없습니다."),
+	ALREADY_JOINED(HttpStatus.CONFLICT, "ROOM_409", "이미 참여한 회식입니다.");
 
 	private final HttpStatus status;
 	private final String code;
