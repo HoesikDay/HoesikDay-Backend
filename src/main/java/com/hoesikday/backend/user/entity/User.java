@@ -3,6 +3,8 @@ package com.hoesikday.backend.user.entity;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
+import com.hoesikday.backend.address.client.BuildingKey;
+import com.hoesikday.backend.address.service.LocatedAddress;
 import com.hoesikday.backend.global.entity.BaseTimeEntity;
 import com.hoesikday.backend.transit.entity.SubwayStation;
 import jakarta.persistence.Column;
@@ -86,6 +88,10 @@ public class User extends BaseTimeEntity {
 	@Column(name = "home_road_address", length = 200)
 	private String homeRoadAddress;
 
+	/** 집 주소 식별값 (homeType = ADD일 때, 주소 검색 결과의 addressKey). 내 정보 화면이 같은 주소를 다시 보낼 때 쓴다 */
+	@Column(name = "home_address_key", length = BuildingKey.MAX_LENGTH)
+	private String homeAddressKey;
+
 	/** 집 좌표 (homeType = ADD일 때, WGS84, x = 경도, y = 위도) */
 	@JdbcTypeCode(SqlTypes.GEOGRAPHY)
 	@Column(name = "home_location", columnDefinition = "geography(Point, 4326)")
@@ -114,7 +120,11 @@ public class User extends BaseTimeEntity {
 	@Column(name = "office_road_address", length = OFFICE_ADDRESS_MAX_LENGTH)
 	private String officeRoadAddress;
 
-	/** 회사 좌표 (WGS84, x = 경도, y = 위도, 아직 입력하지 않았으면 null) */
+	/** 회사 주소 식별값 (주소 검색 결과의 addressKey). 회식 참여 화면이 회사를 미리 채울 때 함께 준다. 예전 데이터는 null */
+	@Column(name = "office_address_key", length = BuildingKey.MAX_LENGTH)
+	private String officeAddressKey;
+
+	/** 회사 좌표 (WGS84, x = 경도, y = 위도, 아직 입력하지 않았으면 null. 예전 데이터는 주소만 있고 null일 수 있다) */
 	@JdbcTypeCode(SqlTypes.GEOGRAPHY)
 	@Column(name = "office_location", columnDefinition = "geography(Point, 4326)")
 	private Point officeLocation;
@@ -159,15 +169,17 @@ public class User extends BaseTimeEntity {
 		this.homeType = HomeType.STA;
 		this.homeStation = requireNonNull(station, "station은 필수입니다.");
 		this.homeRoadAddress = null;
+		this.homeAddressKey = null;
 		this.homeLocation = null;
 	}
 
 	/** 집을 주소로 정한다. 근처역은 지운다 (근처역·주소 중 하나만 저장) */
-	public void chooseHomeAddress(String roadAddress, Point location) {
+	public void chooseHomeAddress(LocatedAddress address) {
 		this.homeType = HomeType.ADD;
 		this.homeStation = null;
-		this.homeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
-		this.homeLocation = requireNonNull(location, "location은 필수입니다.");
+		this.homeRoadAddress = address.roadAddress();
+		this.homeAddressKey = requireNonNull(address.addressKey(), "addressKey는 필수입니다.");
+		this.homeLocation = requireNonNull(address.location(), "location은 필수입니다.");
 	}
 
 	/** 집을 지운다 (아직 정하지 않은 상태) */
@@ -175,17 +187,25 @@ public class User extends BaseTimeEntity {
 		this.homeType = HomeType.STA;
 		this.homeStation = null;
 		this.homeRoadAddress = null;
+		this.homeAddressKey = null;
 		this.homeLocation = null;
 	}
 
-	/**
-	 * 내 정보의 회사 주소를 바꾼다.
-	 *
-	 * @param location 회사 좌표. 좌표 조회 연동 전까지 null일 수 있다
-	 */
-	public void changeOffice(String roadAddress, Point location) {
-		this.officeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
-		this.officeLocation = location;
+	/** 내 정보의 회사 주소를 바꾼다 */
+	public void changeOffice(LocatedAddress office) {
+		this.officeRoadAddress = office.roadAddress();
+		this.officeAddressKey = requireNonNull(office.addressKey(), "addressKey는 필수입니다.");
+		this.officeLocation = requireNonNull(office.location(), "location은 필수입니다.");
+	}
+
+	/** 집 주소 (homeType = ADD가 아니면 null) */
+	public LocatedAddress homeAddress() {
+		return LocatedAddress.stored(homeRoadAddress, homeAddressKey, homeLocation);
+	}
+
+	/** 내 정보 회사 (아직 없으면 null) */
+	public LocatedAddress office() {
+		return LocatedAddress.stored(officeRoadAddress, officeAddressKey, officeLocation);
 	}
 
 	public void delete() {

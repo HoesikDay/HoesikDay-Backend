@@ -1,5 +1,6 @@
 package com.hoesikday.backend.room.dto;
 
+import com.hoesikday.backend.address.client.BuildingKey;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomDuration;
 import com.hoesikday.backend.user.entity.User;
@@ -23,7 +24,7 @@ import lombok.Setter;
  *   <li>{@code "budgetPerPerson": null} → Optional.empty() → 지운다</li>
  *   <li>{@code "budgetPerPerson": 50000} → Optional.of(50000) → 바꾼다</li>
  * </ul>
- * 나머지(익명 포함)는 지우기가 없어서 null이면 그대로 둔다.
+ * 나머지(익명 포함)는 지우기가 없어서 null이면 그대로 둔다. 회사는 officeRoadAddress와 officeAddressKey를 함께 보낸다.
  */
 @Getter
 @Setter
@@ -43,6 +44,10 @@ public class UpdateRoomRequest {
 	@Size(max = User.OFFICE_ADDRESS_MAX_LENGTH,
 		message = "회사 주소는 " + User.OFFICE_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
 	private String officeRoadAddress;
+
+	@Schema(description = "회식 회사 주소 식별값 (주소 검색 결과의 addressKey). officeRoadAddress와 함께 보낸다", example = "1168010100-116803122010-0-152-0")
+	@Pattern(regexp = BuildingKey.REGEX, message = "주소 식별값 형식이 올바르지 않습니다. 주소 검색 결과의 addressKey를 보내세요.")
+	private String officeAddressKey;
 
 	@Schema(description = "시작 시간 (HH:mm)", example = "19:30", type = "string", pattern = "HH:mm")
 	private LocalTime startTime;

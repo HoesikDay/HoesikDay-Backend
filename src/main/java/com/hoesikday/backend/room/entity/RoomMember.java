@@ -3,6 +3,8 @@ package com.hoesikday.backend.room.entity;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
+import com.hoesikday.backend.address.client.BuildingKey;
+import com.hoesikday.backend.address.service.LocatedAddress;
 import com.hoesikday.backend.user.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -79,7 +81,11 @@ public class RoomMember {
 	@Column(name = "office_road_address", length = 200, nullable = false)
 	private String officeRoadAddress;
 
-	/** 회사 좌표 (WGS84, x = 경도, y = 위도). 좌표 조회 연동 전까지 null일 수 있다 */
+	/** 회사 주소 식별값 (주소 검색 결과의 addressKey). 예전 데이터는 null */
+	@Column(name = "office_address_key", length = BuildingKey.MAX_LENGTH)
+	private String officeAddressKey;
+
+	/** 회사 좌표 (WGS84, x = 경도, y = 위도). 예전 데이터는 주소만 있고 null일 수 있다 */
 	@JdbcTypeCode(SqlTypes.GEOGRAPHY)
 	@Column(name = "office_location", columnDefinition = "geography(Point, 4326)")
 	private Point officeLocation;
@@ -112,12 +118,13 @@ public class RoomMember {
 
 	@Builder
 	private RoomMember(User user, Room room, MemberRole role, Boolean required, String officeRoadAddress,
-		Point officeLocation, Boolean drinks) {
+		String officeAddressKey, Point officeLocation, Boolean drinks) {
 		this.user = requireNonNull(user, "user는 필수입니다.");
 		this.room = requireNonNull(room, "room은 필수입니다.");
 		this.role = requireNonNull(role, "role은 필수입니다.");
 		this.required = requireNonNullElse(required, false);
 		this.officeRoadAddress = requireNonNull(officeRoadAddress, "officeRoadAddress는 필수입니다.");
+		this.officeAddressKey = officeAddressKey;
 		this.officeLocation = officeLocation;
 		this.drinks = requireNonNull(drinks, "drinks는 필수입니다.");
 		this.status = AttendanceStatus.YES;
@@ -125,12 +132,16 @@ public class RoomMember {
 
 	/**
 	 * 이 회식에서 출발하는 회사를 바꾼다. 내 정보의 회사는 그대로다.
-	 *
-	 * @param location 회사 좌표. 좌표 조회 연동 전까지 null일 수 있다
 	 */
-	public void changeOffice(String roadAddress, Point location) {
-		this.officeRoadAddress = requireNonNull(roadAddress, "roadAddress는 필수입니다.");
-		this.officeLocation = location;
+	public void changeOffice(LocatedAddress office) {
+		this.officeRoadAddress = office.roadAddress();
+		this.officeAddressKey = requireNonNull(office.addressKey(), "addressKey는 필수입니다.");
+		this.officeLocation = requireNonNull(office.location(), "location은 필수입니다.");
+	}
+
+	/** 이 회식 회사 주소 */
+	public LocatedAddress office() {
+		return LocatedAddress.stored(officeRoadAddress, officeAddressKey, officeLocation);
 	}
 
 	/** 필수 멤버로 지정하거나 해제한다 (방장이 공식 회식에서) */

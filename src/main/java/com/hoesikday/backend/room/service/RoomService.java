@@ -1,5 +1,7 @@
 package com.hoesikday.backend.room.service;
 
+import com.hoesikday.backend.address.service.AddressLocator;
+import com.hoesikday.backend.address.service.LocatedAddress;
 import com.hoesikday.backend.room.code.InviteCodes;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
@@ -22,7 +24,6 @@ import com.hoesikday.backend.user.exception.UserErrorCode;
 import com.hoesikday.backend.user.exception.UserException;
 import com.hoesikday.backend.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.locationtech.jts.geom.Point;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ public class RoomService {
 	private final UserRepository userRepository;
 	private final RoomAccess roomAccess;
 	private final ApplicationEventPublisher eventPublisher;
+	private final AddressLocator addressLocator;
 
 	/**
 	 * 회식을 만들고 만든 사람을 방장으로 참여시킨다.
@@ -50,17 +52,17 @@ public class RoomService {
 	@Transactional
 	public CreateRoomResponse create(Long userId, CreateRoomRequest request) {
 		User host = findUser(userId);
-		String officeRoadAddress = request.officeRoadAddress().strip();
-		// 좌표 조회 연동 전까지 회사 좌표는 비워 둔다
-		Point officeLocation = null;
+		// 내 정보 회사를 그대로 골랐으면 저장된 좌표를 다시 쓴다
+		LocatedAddress office = addressLocator.locate(request.officeRoadAddress(), request.officeAddressKey(), host.office());
 
 		Room room = roomRepository.save(Room.builder()
 			.host(host)
 			.code(newInviteCode())
 			.type(request.type())
 			.title(request.title().strip())
-			.officeRoadAddress(officeRoadAddress)
-			.officeLocation(officeLocation)
+			.officeRoadAddress(office.roadAddress())
+			.officeAddressKey(office.addressKey())
+			.officeLocation(office.location())
 			.timeStart(request.startTime())
 			.duration(request.duration())
 			// 예산은 공식 회식만 정한다 (시안: 번개는 예산 칸이 없다)
@@ -71,13 +73,14 @@ public class RoomService {
 			.user(host)
 			.room(room)
 			.role(MemberRole.HOST)
-			.officeRoadAddress(officeRoadAddress)
-			.officeLocation(officeLocation)
+			.officeRoadAddress(office.roadAddress())
+			.officeAddressKey(office.addressKey())
+			.officeLocation(office.location())
 			// 술 여부는 회식마다 따로 저장한다. 보내지 않으면 내 정보의 음주 여부를 이 회식의 값으로 쓴다
 			.drinks(request.drinks() == null ? host.isDrinks() : request.drinks())
 			.build());
 
-		fillOfficeIfEmpty(host, officeRoadAddress, officeLocation);
+		fillOfficeIfEmpty(host, office);
 		return new CreateRoomResponse(room.getId(), room.getCode());
 	}
 
@@ -104,32 +107,33 @@ public class RoomService {
 	public JoinRoomResponse join(Long userId, String code, JoinRoomRequest request) {
 		User user = findUser(userId);
 		Room room = findRoomByCode(code);
-		String officeRoadAddress = request.officeRoadAddress().strip();
-		// 좌표 조회 연동 전까지 회사 좌표는 비워 둔다
-		Point officeLocation = null;
 		boolean drinks = request.drinks() == null ? user.isDrinks() : request.drinks();
 
 		RoomMember existing = roomMemberRepository.findByRoomAndUserId(room, userId).orElse(null);
 		if (existing != null && !existing.isLeft()) {
 			throw new RoomException(RoomErrorCode.ALREADY_JOINED);
 		}
+		// 화면이 미리 채운 회사(방장 회사·내 정보 회사)를 그대로 보냈으면 저장된 좌표를 다시 쓴다
+		LocatedAddress office = addressLocator.locate(request.officeRoadAddress(), request.officeAddressKey(),
+			room.office(), user.office(), existing == null ? null : existing.office());
 		if (existing != null) {
 			// (room_id, user_id) 유니크라 새 행을 만들 수 없다. 예전 기록을 되살린다 (역할·필수 여부는 그대로)
 			existing.rejoin();
-			existing.changeOffice(officeRoadAddress, officeLocation);
+			existing.changeOffice(office);
 			existing.changeDrinks(drinks);
 		} else {
 			saveNewMember(RoomMember.builder()
 				.user(user)
 				.room(room)
 				.role(MemberRole.MEMBER)
-				.officeRoadAddress(officeRoadAddress)
-				.officeLocation(officeLocation)
+				.officeRoadAddress(office.roadAddress())
+				.officeAddressKey(office.addressKey())
+				.officeLocation(office.location())
 				.drinks(drinks)
 				.build());
 		}
 
-		fillOfficeIfEmpty(user, officeRoadAddress, officeLocation);
+		fillOfficeIfEmpty(user, office);
 		return new JoinRoomResponse(room.getId());
 	}
 
@@ -173,9 +177,9 @@ public class RoomService {
 	@Transactional
 	public void updateMyMembership(Long userId, Long roomId, UpdateMyMembershipRequest request) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
-		if (request.officeRoadAddress() != null) {
-			// 주소가 바뀌면 예전 좌표는 맞지 않으므로 비운다. 좌표 조회 연동 이슈에서 addressKey로 채운다
-			me.changeOffice(request.officeRoadAddress().strip(), null);
+		if (request.officeRoadAddress() != null || request.officeAddressKey() != null) {
+			me.changeOffice(addressLocator.locate(request.officeRoadAddress(), request.officeAddressKey(),
+				me.office(), me.getRoom().office(), me.getUser().office()));
 		}
 		if (request.drinks() != null) {
 			me.changeDrinks(request.drinks());
@@ -199,9 +203,9 @@ public class RoomService {
 		if (request.getTitle() != null) {
 			room.changeTitle(request.getTitle().strip());
 		}
-		if (request.getOfficeRoadAddress() != null) {
-			// 주소가 바뀌면 예전 좌표는 맞지 않으므로 비운다. 좌표 조회 연동 이슈에서 addressKey로 채운다
-			room.changeOffice(request.getOfficeRoadAddress().strip(), null);
+		if (request.getOfficeRoadAddress() != null || request.getOfficeAddressKey() != null) {
+			room.changeOffice(addressLocator.locate(request.getOfficeRoadAddress(), request.getOfficeAddressKey(),
+				room.office(), me.office()));
 		}
 		if (request.getStartTime() != null) {
 			room.changeTimeStart(request.getStartTime());
@@ -250,9 +254,9 @@ public class RoomService {
 	}
 
 	/** 내 정보 회사가 비어 있을 때만 이 회식의 회사로 채운다. 이미 있으면 바꾸지 않는다 (내 정보 화면에서만 바꾼다) */
-	private static void fillOfficeIfEmpty(User user, String roadAddress, Point location) {
+	private static void fillOfficeIfEmpty(User user, LocatedAddress office) {
 		if (user.getOfficeRoadAddress() == null) {
-			user.changeOffice(roadAddress, location);
+			user.changeOffice(office);
 		}
 	}
 

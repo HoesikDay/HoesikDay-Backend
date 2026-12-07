@@ -1,8 +1,10 @@
 package com.hoesikday.backend;
 
+import com.hoesikday.backend.support.FakeJusoCoordConfiguration;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
@@ -13,8 +15,11 @@ import org.testcontainers.utility.MountableFile;
  * 로컬 docker-compose와 같은 이미지와 초기화 스크립트(postgis, pg_trgm 확장 설치)를 쓴다.
  * {@link ServiceConnection}이 컨테이너 접속 정보를 spring.datasource에 넣어 주므로, 테스트는 로컬 DB에 접속하지 않는다.
  * 테스트 실행에 Docker가 필요하다.
+ * <p>
+ * 행안부 좌표제공 API도 가짜({@link FakeJusoCoordConfiguration})로 함께 바꾼다: 이 설정을 쓰는 모든 통합 테스트가 실제 API 없이 돈다.
  */
 @TestConfiguration(proxyBeanMethods = false)
+@Import(FakeJusoCoordConfiguration.class)
 public class TestcontainersConfiguration {
 
 	private static final DockerImageName POSTGIS = DockerImageName.parse("postgis/postgis:17-3.5")
