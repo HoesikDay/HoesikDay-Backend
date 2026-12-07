@@ -2,7 +2,7 @@ package com.hoesikday.backend.support;
 
 /**
  * 테스트에서 쓰는 주소 (도로명 주소 + 주소 식별값). 좌표는 {@link FakeJusoCoordConfiguration}이 돌려준다.
- * 식별값은 실제 행안부 검색 결과에서 가져왔다.
+ * 강남(테헤란로 152)의 식별값은 실제 행안부 검색 결과이고, 나머지는 형식만 맞춘 값이다.
  */
 public final class TestAddresses {
 

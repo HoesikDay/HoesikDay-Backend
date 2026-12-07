@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.global.config.TimeConfig;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
@@ -61,9 +62,9 @@ class DateOptionControllerTest {
 	@BeforeEach
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users, rooms CASCADE");
-		host = userService.create(new CreateUserRequest("박대리", null, null, null, null), "JUnit");
-		guest = userService.create(new CreateUserRequest("김팀장", null, null, null, null), "JUnit");
-		outsider = userService.create(new CreateUserRequest("이과장", null, null, null, null), "JUnit");
+		host = userService.create(new CreateUserRequest("박대리", null, null, null, null, null, null, null, null), "JUnit");
+		guest = userService.create(new CreateUserRequest("김팀장", null, null, null, null, null, null, null, null), "JUnit");
+		outsider = userService.create(new CreateUserRequest("이과장", null, null, null, null, null, null, null, null), "JUnit");
 	}
 
 	@Test
@@ -195,9 +196,9 @@ class DateOptionControllerTest {
 	}
 
 	private CreateRoomResponse createRoom(RoomType type) {
-		CreateRoomResponse room = roomService.create(host.userId(), new CreateRoomRequest(type, "송년회", OFFICE,
+		CreateRoomResponse room = roomService.create(host.userId(), new CreateRoomRequest(type, "송년회", OFFICE, TestAddresses.GANGNAM_KEY,
 			LocalTime.of(19, 0), RoomDuration.TWO_HOURS, null, null));
-		roomService.join(guest.userId(), room.code(), new JoinRoomRequest(OFFICE, null));
+		roomService.join(guest.userId(), room.code(), new JoinRoomRequest(OFFICE, TestAddresses.GANGNAM_KEY, null));
 		return room;
 	}
 

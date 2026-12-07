@@ -40,7 +40,7 @@ class HolidayControllerTest {
 	@BeforeEach
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users, holidays CASCADE");
-		token = userService.create(new CreateUserRequest("박대리", null, null, null, null), "JUnit").token();
+		token = userService.create(new CreateUserRequest("박대리", null, null, null, null, null, null, null, null), "JUnit").token();
 		for (String[] row : new String[][] {
 			{"2026-11-30", "가짜 공휴일"}, {"2026-12-25", "기독탄신일"}, {"2027-01-01", "1월1일"},
 			{"2027-02-01", "가짜 공휴일"}}) {

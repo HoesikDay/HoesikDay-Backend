@@ -10,9 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.user.dto.CreateUserRequest;
 import com.hoesikday.backend.user.dto.CreateUserResponse;
 import com.hoesikday.backend.user.service.UserService;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,7 +53,7 @@ class MyInfoControllerTest {
 		gangnam2 = station("강남", "2호선");
 		gangnamSinbundang = station("강남", "신분당선");
 		yeoksam = station("역삼", "2호선");
-		user = userService.create(new CreateUserRequest("박대리", null, null, null, null), "JUnit");
+		user = userService.create(new CreateUserRequest("박대리", null, null, null, null, null, null, null, null), "JUnit");
 	}
 
 	@Test
@@ -202,21 +204,26 @@ class MyInfoControllerTest {
 	}
 
 	@Test
-	void 회사_주소를_보내면_바꾸고_좌표는_비운다() throws Exception {
+	void 회사_주소를_보내면_바꾸고_새_주소의_좌표를_저장한다() throws Exception {
 		jdbcTemplate.update("""
 			UPDATE users SET office_road_address = '서울특별시 강남구 테헤란로 152',
 			  office_location = ST_SetSRID(ST_MakePoint(127.03, 37.50), 4326)::geography
 			WHERE id = ?""", user.userId());
 
 		updateMyInfo("""
-			{"officeRoadAddress":" 경기도 성남시 분당구 정자일로 74 "}""")
+			{"officeRoadAddress":" 경기도 성남시 분당구 정자일로 74 ","officeAddressKey":"%s"}""".formatted(
+			TestAddresses.JEONGJA_KEY))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.data.officeRoadAddress").value("경기도 성남시 분당구 정자일로 74"));
+			.andExpect(jsonPath("$.data.officeRoadAddress").value("경기도 성남시 분당구 정자일로 74"))
+			.andExpect(jsonPath("$.data.officeAddressKey").value(TestAddresses.JEONGJA_KEY));
 
 		getMyInfo().andExpect(jsonPath("$.data.officeRoadAddress").value("경기도 성남시 분당구 정자일로 74"));
-		// 예전 주소의 좌표가 남으면 이동 시간이 틀리므로 비운다 (좌표 조회 연동 이슈에서 채운다)
-		assertThat(jdbcTemplate.queryForObject("SELECT office_location IS NULL FROM users WHERE id = ?",
-			Boolean.class, user.userId())).isTrue();
+		// 예전 주소(강남, 위도 37.50)의 좌표가 남지 않고 정자동(위도 37.3대) 좌표로 바뀐다
+		Map<String, Object> row = jdbcTemplate.queryForMap("""
+			SELECT office_address_key, ST_Y(office_location::geometry) AS lat FROM users WHERE id = ?""",
+			user.userId());
+		assertThat(row).containsEntry("office_address_key", TestAddresses.JEONGJA_KEY);
+		assertThat((Double) row.get("lat")).isBetween(37.3, 37.45);
 	}
 
 	@Test
@@ -235,11 +242,11 @@ class MyInfoControllerTest {
 	@Test
 	void 회사_주소는_지울_수_없다() throws Exception {
 		updateMyInfo("""
-			{"officeRoadAddress":"   "}""")
+			{"officeRoadAddress":"   ","officeAddressKey":"1168010100-116803122010-0-152-0"}""")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("회사 주소를 입력하세요."));
 		updateMyInfo("""
-			{"officeRoadAddress":"%s"}""".formatted("가".repeat(201)))
+			{"officeRoadAddress":"%s","officeAddressKey":"1168010100-116803122010-0-152-0"}""".formatted("가".repeat(201)))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("회사 주소는 200자 이하여야 합니다."));
 
@@ -252,12 +259,12 @@ class MyInfoControllerTest {
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + user.token())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
-					{"type":"FLASH","title":"번개","officeRoadAddress":"서울특별시 강남구 테헤란로 152",
+					{"type":"FLASH","title":"번개","officeRoadAddress":"서울특별시 강남구 테헤란로 152","officeAddressKey":"1168010100-116803122010-0-152-0",
 					 "startTime":"19:00","duration":"TWO_HOURS"}"""))
 			.andExpect(status().isCreated());
 
 		updateMyInfo("""
-			{"officeRoadAddress":"경기도 성남시 분당구 정자일로 74","drinks":false}""").andExpect(status().isOk());
+			{"officeRoadAddress":"경기도 성남시 분당구 정자일로 74","officeAddressKey":"1168010100-116803122010-0-152-0","drinks":false}""").andExpect(status().isOk());
 
 		assertThat(jdbcTemplate.queryForMap("SELECT office_road_address, drinks FROM room_members WHERE user_id = ?",
 			user.userId()))
@@ -267,7 +274,7 @@ class MyInfoControllerTest {
 
 	@Test
 	void 다른_사용자의_정보는_바뀌지_않는다() throws Exception {
-		CreateUserResponse other = userService.create(new CreateUserRequest("이사원", null, null, null, null), "JUnit");
+		CreateUserResponse other = userService.create(new CreateUserRequest("이사원", null, null, null, null, null, null, null, null), "JUnit");
 
 		updateMyInfo("""
 			{"homeStationId":%d}""".formatted(yeoksam)).andExpect(status().isOk());

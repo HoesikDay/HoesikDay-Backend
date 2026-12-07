@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.room.repository.RoomRepository;
 import com.hoesikday.backend.user.dto.CreateUserRequest;
 import com.hoesikday.backend.user.dto.CreateUserResponse;
@@ -33,7 +34,7 @@ import org.springframework.test.web.servlet.ResultActions;
 class CreateRoomControllerTest {
 
 	private static final String OFFICIAL_ROOM = """
-		{"type":"OFFICIAL","title":" 12월 팀 회식 ","officeRoadAddress":" 서울특별시 강남구 테헤란로 152 ",
+		{"type":"OFFICIAL","title":" 12월 팀 회식 ","officeRoadAddress":" 서울특별시 강남구 테헤란로 152 ","officeAddressKey":"1168010100-116803122010-0-152-0",
 		 "startTime":"19:00","duration":"SECOND_ROUND","budgetPerPerson":40000}""";
 
 	@Autowired
@@ -53,7 +54,7 @@ class CreateRoomControllerTest {
 	@BeforeEach
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users, rooms CASCADE");
-		host = userService.create(new CreateUserRequest("박대리", null, null, null, null), "JUnit");
+		host = userService.create(new CreateUserRequest("박대리", null, null, null, null, null, null, null, null), "JUnit");
 	}
 
 	@Test
@@ -76,7 +77,8 @@ class CreateRoomControllerTest {
 			.containsEntry("office_road_address", "서울특별시 강남구 테헤란로 152")
 			.containsEntry("duration", "SECOND_ROUND")
 			.containsEntry("budget_per_person", 40000)
-			.containsEntry("office_location", null);
+			.containsEntry("office_address_key", TestAddresses.GANGNAM_KEY);
+		assertThat(room.get("office_location")).isNotNull();
 		assertThat(room.get("time_start")).hasToString("19:00:00");
 
 		Map<String, Object> member = jdbcTemplate.queryForMap("SELECT * FROM room_members WHERE room_id = ?", roomId);
@@ -85,6 +87,7 @@ class CreateRoomControllerTest {
 			.containsEntry("role", "HOST")
 			.containsEntry("required", false)
 			.containsEntry("office_road_address", "서울특별시 강남구 테헤란로 152")
+			.containsEntry("office_address_key", TestAddresses.GANGNAM_KEY)
 			.containsEntry("drinks", true);
 	}
 
