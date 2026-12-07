@@ -6,6 +6,7 @@ import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.dto.InvitePreviewResponse;
 import com.hoesikday.backend.room.dto.JoinRoomRequest;
 import com.hoesikday.backend.room.dto.JoinRoomResponse;
+import com.hoesikday.backend.room.dto.UpdateMyMembershipRequest;
 import com.hoesikday.backend.room.dto.UpdateRoomRequest;
 import com.hoesikday.backend.room.exception.RoomErrorCode;
 import com.hoesikday.backend.room.exception.RoomException;
@@ -154,6 +155,27 @@ public class RoomService {
 		RoomMember me = findActiveMember(roomId, userId);
 		requireHost(me);
 		me.getRoom().delete();
+	}
+
+	/**
+	 * 이 회식의 내 회사·술·참석을 바꾼다. 보낸 항목만 바꾸고, 내 정보(users)는 바꾸지 않는다.
+	 * 방장도 자기 회사·술·참석을 여기서 바꾼다.
+	 *
+	 * @throws RoomException 참여 중이 아니면 404
+	 */
+	@Transactional
+	public void updateMyMembership(Long userId, Long roomId, UpdateMyMembershipRequest request) {
+		RoomMember me = findActiveMember(roomId, userId);
+		if (request.officeRoadAddress() != null) {
+			// 주소가 바뀌면 예전 좌표는 맞지 않으므로 비운다. 좌표 조회 연동 이슈에서 addressKey로 채운다
+			me.changeOffice(request.officeRoadAddress().strip(), null);
+		}
+		if (request.drinks() != null) {
+			me.changeDrinks(request.drinks());
+		}
+		if (request.attending() != null) {
+			me.changeAttending(request.attending());
+		}
 	}
 
 	/**

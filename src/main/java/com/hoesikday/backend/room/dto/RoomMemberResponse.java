@@ -1,6 +1,5 @@
 package com.hoesikday.backend.room.dto;
 
-import com.hoesikday.backend.room.entity.AttendanceStatus;
 import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.user.dto.DietTagResponse;
 import com.hoesikday.backend.user.entity.User;
@@ -25,8 +24,8 @@ public record RoomMemberResponse(
 	@Schema(description = "필수 멤버인지", example = "false")
 	boolean required,
 
-	@Schema(description = "참석 여부. 아직 응답하지 않았으면 null", example = "YES", nullable = true)
-	AttendanceStatus attendance,
+	@Schema(description = "참석하는지. 기본은 true(참석), 갑작스러운 사정으로 못 가면 false(\"불참\" 표시)", example = "true")
+	boolean attending,
 
 	@Schema(description = "이 회식에서 술을 마시는지", example = "false")
 	boolean drinks,
@@ -48,7 +47,7 @@ public record RoomMemberResponse(
 			user.getName(),
 			member.isHost(),
 			member.isRequired(),
-			member.getStatus(),
+			member.isAttending(),
 			member.isDrinks(),
 			user.getDietTags().stream().map(DietTagResponse::of).toList(),
 			user.getDietNote(),

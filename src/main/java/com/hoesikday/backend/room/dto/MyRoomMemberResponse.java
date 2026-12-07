@@ -1,7 +1,6 @@
 package com.hoesikday.backend.room.dto;
 
 import com.hoesikday.backend.address.AddressAreas;
-import com.hoesikday.backend.room.entity.AttendanceStatus;
 import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.transit.dto.StationSearchResponse;
 import com.hoesikday.backend.user.dto.DietTagResponse;
@@ -35,8 +34,8 @@ public record MyRoomMemberResponse(
 	@Schema(description = "이 회식 회사의 짧은 지역 이름", example = "서울 강남구")
 	String officeArea,
 
-	@Schema(description = "참석 여부. 아직 응답하지 않았으면 null", example = "YES", nullable = true)
-	AttendanceStatus attendance,
+	@Schema(description = "참석하는지. 기본은 true(참석), 갑작스러운 사정으로 못 가면 false(\"불참\" 표시)", example = "true")
+	boolean attending,
 
 	@Schema(description = "이 회식에서 술을 마시는지", example = "true")
 	boolean drinks,
@@ -58,7 +57,7 @@ public record MyRoomMemberResponse(
 			user.getHomeRoadAddress(),
 			me.getOfficeRoadAddress(),
 			AddressAreas.of(me.getOfficeRoadAddress()),
-			me.getStatus(),
+			me.isAttending(),
 			me.isDrinks(),
 			user.getDietTags().stream().map(DietTagResponse::of).toList(),
 			user.getDietNote());

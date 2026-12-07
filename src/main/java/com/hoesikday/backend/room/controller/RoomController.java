@@ -11,6 +11,7 @@ import com.hoesikday.backend.room.dto.JoinRoomResponse;
 import com.hoesikday.backend.room.dto.MyRoomResponse;
 import com.hoesikday.backend.room.dto.RoomDetailResponse;
 import com.hoesikday.backend.room.dto.RoomListFilter;
+import com.hoesikday.backend.room.dto.UpdateMyMembershipRequest;
 import com.hoesikday.backend.room.dto.UpdateRoomRequest;
 import com.hoesikday.backend.room.service.RoomQueryService;
 import com.hoesikday.backend.room.service.RoomService;
@@ -115,6 +116,27 @@ public class RoomController {
 		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId,
 		@Valid @RequestBody UpdateRoomRequest request) {
 		roomService.update(userId, roomId, request);
+		return ApiResponse.ok(roomQueryService.getRoom(userId, roomId));
+	}
+
+	@Operation(
+		summary = "이 회식의 내 정보 변경 (회사·술·참석)",
+		description = """
+			회식 상세 하단 "내 정보"에서 이 회식의 회사·술 여부·참석을 바꿉니다. 방장도 여기서 바꿉니다.
+
+			- 보낸 항목만 바꿉니다. 예) 술 토글만: `{"drinks":false}`
+			- **이 회식에만** 저장하고 내 정보(`GET /api/users/me`)는 바꾸지 않습니다.
+			- 참석(`attending`)은 기본 `true`입니다. 갑작스러운 사정으로 회식에 못 가면 `false`로 바꾸고, 멤버 목록에 "불참"으로 보입니다.
+			  날짜 투표의 돼요/애매해요/안 돼요와는 다른 값입니다.
+			- 집과 못 먹는 음식은 모든 회식이 같이 쓰는 내 정보라 `PATCH /api/users/me`로 바꿉니다.
+			- 회사 주소는 지울 수 없습니다. 빈 값은 400입니다.
+			- 응답은 바뀐 회식 상세입니다. 참여 중이 아니면 404 `ROOM_404`입니다.
+			""")
+	@PatchMapping("/{roomId}/members/me")
+	public ApiResponse<RoomDetailResponse> updateMyMembership(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId,
+		@Valid @RequestBody UpdateMyMembershipRequest request) {
+		roomService.updateMyMembership(userId, roomId, request);
 		return ApiResponse.ok(roomQueryService.getRoom(userId, roomId));
 	}
 
