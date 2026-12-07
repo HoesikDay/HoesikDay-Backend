@@ -127,6 +127,52 @@ public class RoomService {
 		return new JoinRoomResponse(room.getId());
 	}
 
+	/**
+	 * 회식에서 나간다. 참여 기록은 지우지 않고 나간 시각만 남긴다 (초대 링크로 다시 참여하면 되살린다).
+	 * 나가면 목록·상세에서 빠지고 인원에서도 빠진다.
+	 *
+	 * @throws RoomException 참여 중이 아니면 404, 방장이면 403 (방장은 삭제만 할 수 있다)
+	 */
+	@Transactional
+	public void leave(Long userId, Long roomId) {
+		RoomMember me = findActiveMember(roomId, userId);
+		if (me.isHost()) {
+			throw new RoomException(RoomErrorCode.HOST_CANNOT_LEAVE);
+		}
+		me.leave();
+	}
+
+	/**
+	 * 회식을 삭제한다 (soft delete). 모든 멤버의 목록에서 사라지고 초대 링크·상세는 404가 된다.
+	 * 정산 기능이 보류라 지금은 정산 여부와 관계없이 삭제할 수 있다.
+	 *
+	 * @throws RoomException 참여 중이 아니면 404, 방장이 아니면 403
+	 */
+	@Transactional
+	public void delete(Long userId, Long roomId) {
+		RoomMember me = findActiveMember(roomId, userId);
+		requireHost(me);
+		me.getRoom().delete();
+	}
+
+	/**
+	 * 지금 참여 중인 내 참여 기록. 회식이 없거나(삭제 포함) 참여 중이 아니면 404로 답해,
+	 * 참여하지 않은 사람은 회식 ID만으로 회식이 있는지 알 수 없게 한다.
+	 */
+	private RoomMember findActiveMember(Long roomId, Long userId) {
+		Room room = roomRepository.findById(roomId)
+			.orElseThrow(() -> new RoomException(RoomErrorCode.ROOM_NOT_FOUND));
+		return roomMemberRepository.findByRoomAndUserId(room, userId)
+			.filter(member -> !member.isLeft())
+			.orElseThrow(() -> new RoomException(RoomErrorCode.ROOM_NOT_FOUND));
+	}
+
+	private static void requireHost(RoomMember member) {
+		if (!member.isHost()) {
+			throw new RoomException(RoomErrorCode.HOST_ONLY);
+		}
+	}
+
 	/** 참여 버튼을 두 번 눌러 요청이 동시에 오면 둘 다 "아직 참여 안 함"으로 보고 저장하려 한다. 유니크 제약에 걸린 쪽은 409로 돌려준다 */
 	private void saveNewMember(RoomMember member) {
 		try {

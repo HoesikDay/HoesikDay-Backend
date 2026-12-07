@@ -19,6 +19,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -91,6 +92,39 @@ public class RoomController {
 	public ApiResponse<CreateRoomResponse> create(@CurrentUser Long userId,
 		@Valid @RequestBody CreateRoomRequest request) {
 		return ApiResponse.ok(roomService.create(userId, request));
+	}
+
+	@Operation(
+		summary = "회식 삭제 (방장)",
+		description = """
+			회식을 삭제합니다. **방장만** 할 수 있습니다.
+
+			- 모든 멤버의 목록에서 사라지고, 회식 상세와 초대 링크는 404 `ROOM_404`가 됩니다 (12-01 "없는 회식").
+			- 정산 기능이 보류라 지금은 완료된 회식도 제한 없이 삭제할 수 있습니다 (홈에서 밀어서 삭제 포함).
+			- 방장이 아니면 403 `ROOM_403_2`, 참여 중이 아니거나 이미 삭제했으면 404 `ROOM_404`입니다.
+			""")
+	@DeleteMapping("/{roomId}")
+	public ApiResponse<Void> delete(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId) {
+		roomService.delete(userId, roomId);
+		return ApiResponse.ok();
+	}
+
+	@Operation(
+		summary = "회식방 나가기",
+		description = """
+			회식에서 나갑니다. 나가면 내 목록과 멤버 목록·인원에서 빠지고, 회식 상세는 404가 됩니다.
+
+			- **방장은 나갈 수 없습니다.** 403 `ROOM_403_1`입니다. 방장은 회식을 삭제합니다.
+			- 정산 기능이 보류라 지금은 완료된 회식도 제한 없이 나갈 수 있습니다 (홈에서 밀어서 나가기 포함).
+			- 같은 초대 링크로 다시 참여할 수 있습니다.
+			- 참여 중이 아니면 404 `ROOM_404`입니다.
+			""")
+	@DeleteMapping("/{roomId}/members/me")
+	public ApiResponse<Void> leave(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId) {
+		roomService.leave(userId, roomId);
+		return ApiResponse.ok();
 	}
 
 	@Operation(
