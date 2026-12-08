@@ -1,5 +1,6 @@
 package com.hoesikday.backend.transit.loader;
 
+import com.hoesikday.backend.transit.entity.DayType;
 import com.hoesikday.backend.transit.entity.EdgeKind;
 import com.hoesikday.backend.transit.kric.KricClient;
 import com.hoesikday.backend.transit.kric.KricRouteStation;
@@ -10,6 +11,8 @@ import com.hoesikday.backend.transit.loader.KricTimetableStore.LineTimetable;
 import com.hoesikday.backend.transit.loader.KricTimetableStore.StationTimetable;
 import com.hoesikday.backend.transit.loader.RideEdgeBuilder.RideEdge;
 import com.hoesikday.backend.transit.loader.RideEdgeBuilder.TrainStop;
+import com.hoesikday.backend.transit.loader.TrainConnectionBuilder.Connection;
+import com.hoesikday.backend.transit.loader.TrainConnectionBuilder.StationPair;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.sql.PreparedStatement;
@@ -20,7 +23,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.EnumMap;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -36,14 +41,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * KRIC 노선정보·평일 시각표로 subway_edges(열차 이동 구간 + 환승)를 다시 만든다.
+ * KRIC 노선정보·시각표로 subway_edges(열차 이동 구간 + 환승)와 train_connections(평일·휴일 열차 연결)를 다시 만든다.
  * <ol>
- *   <li>노선마다 저장된 시각표 파일을 읽는다. 없으면 KRIC에서 받아 저장한다 ({@link KricTimetableStore})</li>
+ *   <li>노선마다 저장된 평일·휴일 시각표 파일을 읽는다. 없으면 KRIC에서 받아 저장한다 ({@link KricTimetableStore}).
+ *       휴일 시각표가 없는 노선(2호선)은 휴일에도 평일 시각표를 쓴다</li>
  *   <li>KRIC 역을 우리 역에 연결한다. 모르는 역이 있으면 DB를 건드리기 전에 멈춘다 ({@link KricStationMatcher})</li>
  *   <li>열차 순서로 이동 구간을 만든다 ({@link RideEdgeBuilder}). 시각표가 없는 2호선 지선은 좌표 거리로 추정한다
  *       ({@link EstimatedRideEdges})</li>
  *   <li>이름·지역이 같은 역(호선만 다른 같은 역)끼리 환승 구간을 만든다. 시간은 설정값 하나를 쓴다</li>
- *   <li>한 트랜잭션에서 기존 구간을 지우고 새로 넣는다. 구간을 가리키는 데이터가 없어 ID가 바뀌어도 되고,
+ *   <li>막차 계산용 열차 연결을 요일 구분마다 만든다 ({@link TrainConnectionBuilder}). 구간과 같은 시각표·같은 역 연결을 쓴다</li>
+ *   <li>한 트랜잭션에서 기존 구간·연결을 지우고 새로 넣는다. 둘을 가리키는 데이터가 없어 ID가 바뀌어도 되고,
  *       같은 파일로 다시 적재하면 같은 결과가 된다</li>
  * </ol>
  * load-subway-edges profile로 실행할 때만 빈으로 등록되므로 평소 서버 실행에는 영향이 없다.
@@ -69,6 +76,12 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 		""";
 	private static final String INSERT_SQL =
 		"INSERT INTO subway_edges (from_station_id, to_station_id, kind, minutes) VALUES (?, ?, ?, ?)";
+	private static final String INSERT_CONNECTION_SQL = """
+		INSERT INTO train_connections (day_type, trip, from_station_id, departure_seconds, to_station_id, arrival_seconds)
+		VALUES (?, ?, ?, ?, ?, ?)
+		""";
+	/** 열차 연결은 수십만 줄이라 나눠서 보낸다 */
+	private static final int CONNECTION_BATCH_SIZE = 5_000;
 
 	private final JdbcTemplate jdbcTemplate;
 	private final TransactionTemplate transactionTemplate;
@@ -99,13 +112,19 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 
 		log.info("지하철 구간 적재 시작: 시각표 폴더 {}", Path.of(properties.dataDir()).toAbsolutePath());
 		Map<String, LineTimetable> timetables = new TreeMap<>();
+		Map<String, LineTimetable> holidayTimetables = new TreeMap<>();
 		for (String lineCode : new TreeMap<>(KricStationMatcher.LINES).keySet()) {
-			timetables.put(lineCode, store.load(lineCode, properties.refresh()));
+			LineTimetable weekday = store.load(lineCode, DayType.WEEKDAY, properties.refresh());
+			LineTimetable holiday = store.load(lineCode, DayType.HOLIDAY, properties.refresh());
+			timetables.put(lineCode, weekday);
+			// 휴일 시각표가 없는 노선(2호선)은 휴일에도 평일처럼 다닌다고 본다
+			holidayTimetables.put(lineCode, holiday.hasNoStops() ? weekday : holiday);
 		}
 
 		// 모든 노선의 역을 먼저 연결해 본다: 모르는 역이 있으면 한 번에 다 알리고 DB는 그대로 둔다
 		KricStationMatcher matcher = new KricStationMatcher(stations);
-		Map<KricRouteStation, Long> stationIds = matcher.matchAll(timetables.values().stream()
+		Map<KricRouteStation, Long> stationIds = matcher.matchAll(Stream.concat(timetables.values().stream(),
+				holidayTimetables.values().stream())
 			.flatMap(timetable -> timetable.stations().stream())
 			.map(StationTimetable::station)
 			.toList());
@@ -126,9 +145,36 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 		List<Edge> transfers = transfers(stations, properties.transferMinutes());
 		edges.addAll(transfers);
 
-		transactionTemplate.executeWithoutResult(status -> replace(edges));
+		Map<DayType, List<Connection>> connections = new EnumMap<>(DayType.class);
+		Map<String, List<Connection>> dropped = new LinkedHashMap<>();
+		Map<DayType, Map<String, LineTimetable>> byDayType =
+			Map.of(DayType.WEEKDAY, timetables, DayType.HOLIDAY, holidayTimetables);
+		for (DayType dayType : DayType.values()) {
+			List<Connection> dayConnections = new ArrayList<>();
+			int trip = 0;
+			for (Map.Entry<String, LineTimetable> entry : byDayType.get(dayType).entrySet()) {
+				String line = KricStationMatcher.lineName(entry.getKey());
+				TrainConnectionBuilder.Result result = TrainConnectionBuilder.build(
+					trainStops(entry.getValue(), stationIds), pairs(ridesByLine.get(line)), trip);
+				dayConnections.addAll(result.connections());
+				if (!result.dropped().isEmpty()) {
+					dropped.computeIfAbsent(line + " " + dayType, key -> new ArrayList<>()).addAll(result.dropped());
+				}
+				trip = result.nextTrip();
+			}
+			connections.put(dayType, dayConnections);
+		}
+
+		transactionTemplate.executeWithoutResult(status -> replace(edges, connections));
 		logResult(ridesByLine, estimatedByLine, transfers.size(), stations,
 			Duration.ofNanos(System.nanoTime() - startedAt));
+		logConnections(connections, dropped, stations);
+	}
+
+	private static Set<StationPair> pairs(RideEdgeBuilder.Result rides) {
+		return rides.edges().stream()
+			.map(edge -> new StationPair(edge.fromStationId(), edge.toStationId()))
+			.collect(Collectors.toSet());
 	}
 
 	private static Map<String, Long> idsByName(List<StationRow> stations, String line) {
@@ -170,12 +216,22 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 		return edges;
 	}
 
-	private void replace(List<Edge> edges) {
+	private void replace(List<Edge> edges, Map<DayType, List<Connection>> connections) {
 		// 다른 적재가 실행 중이면 기다리지 않고 실패한다
 		if (!Boolean.TRUE.equals(jdbcTemplate.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean.class,
 			LOAD_LOCK_KEY))) {
 			throw new IllegalStateException("다른 지하철 구간 적재가 실행 중입니다. 끝난 뒤 다시 실행하세요.");
 		}
+		jdbcTemplate.update("DELETE FROM train_connections");
+		connections.forEach((dayType, dayConnections) -> jdbcTemplate.batchUpdate(INSERT_CONNECTION_SQL, dayConnections,
+			CONNECTION_BATCH_SIZE, (ps, connection) -> {
+				ps.setString(1, dayType.name());
+				ps.setInt(2, connection.trip());
+				ps.setLong(3, connection.fromStationId());
+				ps.setInt(4, connection.departureSeconds());
+				ps.setLong(5, connection.toStationId());
+				ps.setInt(6, connection.arrivalSeconds());
+			}));
 		jdbcTemplate.update("DELETE FROM subway_edges");
 		jdbcTemplate.batchUpdate(INSERT_SQL, new BatchPreparedStatementSetter() {
 			@Override
@@ -224,6 +280,19 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 				edge.trains(), Objects.requireNonNull(byId.get(edge.fromStationId())).name(),
 				Objects.requireNonNull(byId.get(edge.toStationId())).name(), edge.minutes()));
 		});
+	}
+
+	private static void logConnections(Map<DayType, List<Connection>> connections,
+		Map<String, List<Connection>> dropped, List<StationRow> stations) {
+		Map<Long, StationRow> byId = stations.stream()
+			.collect(Collectors.toMap(StationRow::id, station -> station));
+		connections.forEach((dayType, dayConnections) -> log.info("  열차 연결 {}: {}개 (운행 {}개)", dayType,
+			dayConnections.size(), dayConnections.stream().mapToInt(Connection::trip).distinct().count()));
+		dropped.forEach((line, lineDropped) -> log.warn("    {}: 열차가 적어 뺀 연결 {}개 (시각표 오류일 수 있음), 예: {}", line,
+			lineDropped.size(), lineDropped.stream().limit(3)
+				.map(connection -> Objects.requireNonNull(byId.get(connection.fromStationId())).name() + "→"
+					+ Objects.requireNonNull(byId.get(connection.toStationId())).name())
+				.toList()));
 	}
 
 	/** subway_edges 한 줄 */

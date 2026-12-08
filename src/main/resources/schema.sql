@@ -29,3 +29,7 @@ CREATE INDEX IF NOT EXISTS idx_subway_stations_location
 -- 가게 이름 부분 검색(ILIKE '%키워드%')용 trigram 인덱스
 CREATE INDEX IF NOT EXISTS idx_restaurants_display_name_trgm
     ON restaurants USING GIN (display_name gin_trgm_ops);
+
+-- 쓰지 않던 막차 테이블(방향·행선지별 막차 시각)을 지운다 (#40). 막차는 열차 연결(train_connections)로 계산한다.
+-- ddl-auto: update는 엔티티에서 뺀 테이블을 지우지 않는다.
+DROP TABLE IF EXISTS last_trains;

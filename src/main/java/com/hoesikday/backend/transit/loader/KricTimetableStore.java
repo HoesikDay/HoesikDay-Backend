@@ -1,5 +1,6 @@
 package com.hoesikday.backend.transit.loader;
 
+import com.hoesikday.backend.transit.entity.DayType;
 import com.hoesikday.backend.transit.kric.KricClient;
 import com.hoesikday.backend.transit.kric.KricDayType;
 import com.hoesikday.backend.transit.kric.KricRouteStation;
@@ -12,40 +13,42 @@ import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 노선별 역 목록 + 평일 시각표를 KRIC에서 받아 파일({dataDir}/weekday/{노선 코드}.json)로 저장하고 읽는다.
+ * 노선별 역 목록 + 시각표를 KRIC에서 받아 파일({dataDir}/weekday|holiday/{노선 코드}.json)로 저장하고 읽는다.
  * <p>
  * 받기(API 호출 약 800번, 수 분)와 넣기(DB)를 나눈다: 구간 규칙을 고쳐 다시 적재할 때 API를 다시 부르지 않고,
- * 받는 중에 실패해도 다 받은 노선은 남는다. 막차를 계산할 때도 이 파일을 다시 쓴다.
+ * 받는 중에 실패해도 다 받은 노선은 남는다. 평일 시각표는 구간과 막차에, 휴일 시각표는 휴일 막차에 쓴다.
+ * 휴일 시각표가 없는 노선(2호선)은 역마다 빈 시각표로 저장된다.
  */
 @Slf4j
 class KricTimetableStore {
 
 	private final KricClient kricClient;
 	private final JsonMapper jsonMapper;
-	private final Path weekdayDir;
+	private final Path dataDir;
 
 	KricTimetableStore(KricClient kricClient, JsonMapper jsonMapper, Path dataDir) {
 		this.kricClient = kricClient;
 		this.jsonMapper = jsonMapper;
-		this.weekdayDir = dataDir.resolve("weekday");
+		this.dataDir = dataDir;
 	}
 
 	/** 저장된 파일이 있으면 읽고, 없거나 refresh면 KRIC에서 받아 저장한 뒤 돌려준다 */
-	LineTimetable load(String lineCode, boolean refresh) {
-		Path file = weekdayDir.resolve(lineCode + ".json");
+	LineTimetable load(String lineCode, DayType dayType, boolean refresh) {
+		Path file = dataDir.resolve(dayType.name().toLowerCase(Locale.ROOT)).resolve(lineCode + ".json");
 		if (!refresh && Files.isRegularFile(file)) {
 			return jsonMapper.readValue(file.toFile(), LineTimetable.class);
 		}
-		LineTimetable fetched = fetch(lineCode);
+		LineTimetable fetched = fetch(lineCode, dayType);
 		save(file, fetched);
 		return fetched;
 	}
 
-	private LineTimetable fetch(String lineCode) {
+	private LineTimetable fetch(String lineCode, DayType dayType) {
 		if (!kricClient.hasServiceKey()) {
 			throw new IllegalStateException("KRIC 서비스 키가 없습니다. .env의 KRIC_API_KEY를 확인하세요.");
 		}
@@ -53,10 +56,11 @@ class KricTimetableStore {
 		if (route.isEmpty()) {
 			throw new IllegalStateException("KRIC 노선정보에 역이 없습니다: 노선 코드 " + lineCode);
 		}
-		log.info("  {} 시각표 받는 중: 역 {}개", KricStationMatcher.lineName(lineCode), route.size());
+		log.info("  {} {} 시각표 받는 중: 역 {}개", KricStationMatcher.lineName(lineCode), dayType, route.size());
+		KricDayType kricDayType = dayType == DayType.HOLIDAY ? KricDayType.HOLIDAY : KricDayType.WEEKDAY;
 		List<StationTimetable> stations = new ArrayList<>();
 		for (KricRouteStation station : route) {
-			stations.add(new StationTimetable(station, kricClient.timetable(station, KricDayType.WEEKDAY)));
+			stations.add(new StationTimetable(station, kricClient.timetable(station, kricDayType)));
 		}
 		return new LineTimetable(lineCode, LocalDateTime.now(), stations);
 	}
@@ -74,11 +78,16 @@ class KricTimetableStore {
 	}
 
 	/**
-	 * 노선 하나의 평일 시각표
+	 * 노선 하나의 시각표 (평일 또는 휴일)
 	 *
 	 * @param fetchedAt 받은 시각 (언제 데이터인지 확인용)
 	 */
 	record LineTimetable(String lineCode, LocalDateTime fetchedAt, List<StationTimetable> stations) {
+
+		/** 정차가 하나도 없다 (그 요일 시각표가 없는 노선) */
+		boolean hasNoStops() {
+			return stations.stream().allMatch(station -> station.stops().isEmpty());
+		}
 	}
 
 	/** 역 하나와 그 역의 시각표 */
