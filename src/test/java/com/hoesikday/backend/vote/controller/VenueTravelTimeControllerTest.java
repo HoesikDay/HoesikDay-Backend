@@ -1,0 +1,224 @@
+package com.hoesikday.backend.vote.controller;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.restaurant.entity.RestaurantCategory;
+import com.hoesikday.backend.room.dto.CreateRoomRequest;
+import com.hoesikday.backend.room.dto.CreateRoomResponse;
+import com.hoesikday.backend.room.dto.JoinRoomRequest;
+import com.hoesikday.backend.room.dto.UpdateMyMembershipRequest;
+import com.hoesikday.backend.room.entity.RoomDuration;
+import com.hoesikday.backend.room.entity.RoomType;
+import com.hoesikday.backend.room.service.RoomService;
+import com.hoesikday.backend.support.PlaceFixtures;
+import com.hoesikday.backend.support.TestAddresses;
+import com.hoesikday.backend.transit.service.SubwayGraph;
+import com.hoesikday.backend.user.dto.CreateUserRequest;
+import com.hoesikday.backend.user.dto.CreateUserResponse;
+import com.hoesikday.backend.user.service.UserService;
+import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
+import com.hoesikday.backend.vote.service.VenueVoteService;
+import java.time.LocalTime;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/**
+ * 장소 후보별 이동 시간 API를 실제 PostgreSQL 컨테이너와 함께 확인한다.
+ * <p>
+ * 지하철: 역삼 ↔ 강남(2호선) 1.5분, 강남 ↔ 교대 2분, 강남(신분당) ↔ 양재 3분, 양재 ↔ 판교 10분, 강남 환승 4분.
+ * 회식 회사(테헤란로 152)의 가까운 역은 역삼이다.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class VenueTravelTimeControllerTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private UserService userService;
+
+	@Autowired
+	private RoomService roomService;
+
+	@Autowired
+	private VenueVoteService venueVoteService;
+
+	@Autowired
+	private SubwayGraph subwayGraph;
+
+	private long gyodae;
+	private long yangjae;
+
+	/** 방장: 집 = 교대(근처역) */
+	private CreateUserResponse host;
+	/** 집 = 판교 주소 (가까운 역 판교) */
+	private CreateUserResponse pangyoHome;
+	/** 집 정보 없음 */
+	private CreateUserResponse noHome;
+	/** 집 = 양재(근처역)인데 불참 */
+	private CreateUserResponse declined;
+
+	private CreateRoomResponse room;
+	private long yeoksamCandidate;
+	private long yangjaeCandidate;
+	private long noStationCandidate;
+
+	@BeforeEach
+	void setUp() {
+		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
+		long yeoksam = PlaceFixtures.station(jdbcTemplate, "역삼", "2호선", 37.5006, 127.0364);
+		long gangnam2 = PlaceFixtures.station(jdbcTemplate, "강남", "2호선", 37.4979, 127.0276);
+		long gangnamSinbundang = PlaceFixtures.station(jdbcTemplate, "강남", "신분당선", 37.4966, 127.0283);
+		gyodae = PlaceFixtures.station(jdbcTemplate, "교대", "2호선", 37.4934, 127.0140);
+		yangjae = PlaceFixtures.station(jdbcTemplate, "양재", "신분당선", 37.4846, 127.0342);
+		long pangyo = PlaceFixtures.station(jdbcTemplate, "판교", "신분당선", 37.3948, 127.1112);
+		both(yeoksam, gangnam2, "1.50", "RIDE");
+		both(gangnam2, gyodae, "2.00", "RIDE");
+		both(gangnamSinbundang, yangjae, "3.00", "RIDE");
+		both(yangjae, pangyo, "10.00", "RIDE");
+		both(gangnam2, gangnamSinbundang, "4.00", "TRANSFER");
+		subwayGraph.reload();
+
+		host = createUser("박대리", gyodae, null, null);
+		pangyoHome = createUser("김팀장", null, TestAddresses.PANGYO, TestAddresses.PANGYO_KEY);
+		noHome = createUser("이과장", null, null, null);
+		declined = createUser("최사원", yangjae, null, null);
+
+		room = roomService.create(host.userId(), new CreateRoomRequest(RoomType.OFFICIAL, "송년회",
+			TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, LocalTime.of(19, 0), RoomDuration.TWO_HOURS, null, null));
+		JoinRoomRequest join = new JoinRoomRequest(TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, null);
+		roomService.join(pangyoHome.userId(), room.code(), join);
+		roomService.join(noHome.userId(), room.code(), join);
+		roomService.join(declined.userId(), room.code(), join);
+		roomService.updateMyMembership(declined.userId(), room.roomId(),
+			new UpdateMyMembershipRequest(null, null, null, false));
+
+		long yeoksamGrill = PlaceFixtures.restaurant(jdbcTemplate, "역삼 숯불갈비", "MEAT", null, 37.5003, 127.0368);
+		// 2km 안에 역이 없는 가게 (제주)
+		long jejuRestaurant = PlaceFixtures.restaurant(jdbcTemplate, "제주 흑돼지", "MEAT", null, 33.4996, 126.5312);
+		yeoksamCandidate = addCandidate(new AddVenueCandidateRequest(yeoksamGrill, null, null, null, null, null));
+		yangjaeCandidate = addCandidate(new AddVenueCandidateRequest(null, "양재 곱창", yangjae,
+			RestaurantCategory.MEAT, null, null));
+		noStationCandidate = addCandidate(new AddVenueCandidateRequest(jejuRestaurant, null, null, null, null, null));
+	}
+
+	@AfterEach
+	void tearDown() {
+		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
+		subwayGraph.reload();
+	}
+
+	@Test
+	void 후보마다_회사에서_내_귀가_귀가_평균_최장을_준다() throws Exception {
+		travelTimes(host.token())
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.candidates.length()").value(3))
+			// 역삼: 회사(역삼)에서 0분. 귀가는 방장(교대) 3.5분, 판교 주소 1.5 + 환승 4 + 3 + 10 = 18.5분
+			.andExpect(jsonPath("$.data.candidates[0].candidateId").value(yeoksamCandidate))
+			.andExpect(jsonPath("$.data.candidates[0].fromOfficeMinutes").value(0))
+			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").value(4))
+			.andExpect(jsonPath("$.data.candidates[0].averageCommuteMinutes").value(11))
+			.andExpect(jsonPath("$.data.candidates[0].longestCommuteMinutes").value(19))
+			// 집 정보가 없는 이과장, 불참한 최사원은 평균·최장에서 빠진다
+			.andExpect(jsonPath("$.data.candidates[0].commuteMemberCount").value(2))
+			// 양재: 회사에서 1.5 + 환승 4 + 3 = 8.5분. 귀가는 방장 3 + 4 + 2 = 9분, 판교 10분
+			.andExpect(jsonPath("$.data.candidates[1].candidateId").value(yangjaeCandidate))
+			.andExpect(jsonPath("$.data.candidates[1].fromOfficeMinutes").value(9))
+			.andExpect(jsonPath("$.data.candidates[1].myCommuteMinutes").value(9))
+			.andExpect(jsonPath("$.data.candidates[1].averageCommuteMinutes").value(10))
+			.andExpect(jsonPath("$.data.candidates[1].longestCommuteMinutes").value(10))
+			.andExpect(jsonPath("$.data.candidates[1].commuteMemberCount").value(2))
+			// 가까운 역이 없는 가게는 모두 null
+			.andExpect(jsonPath("$.data.candidates[2].candidateId").value(noStationCandidate))
+			.andExpect(jsonPath("$.data.candidates[2].fromOfficeMinutes").isEmpty())
+			.andExpect(jsonPath("$.data.candidates[2].myCommuteMinutes").isEmpty())
+			.andExpect(jsonPath("$.data.candidates[2].averageCommuteMinutes").isEmpty())
+			.andExpect(jsonPath("$.data.candidates[2].longestCommuteMinutes").isEmpty())
+			.andExpect(jsonPath("$.data.candidates[2].commuteMemberCount").value(0));
+	}
+
+	@Test
+	void 내_귀가는_보는_사람마다_다르고_다른_멤버의_개별_시간은_주지_않는다() throws Exception {
+		travelTimes(pangyoHome.token())
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").value(19))
+			.andExpect(jsonPath("$.data.candidates[1].myCommuteMinutes").value(10))
+			// 평균·최장은 누가 봐도 같다
+			.andExpect(jsonPath("$.data.candidates[0].averageCommuteMinutes").value(11))
+			.andExpect(jsonPath("$.data.candidates[0].members").doesNotExist());
+
+		// 집 정보가 없으면 내 귀가만 null
+		travelTimes(noHome.token())
+			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").isEmpty())
+			.andExpect(jsonPath("$.data.candidates[0].fromOfficeMinutes").value(0));
+
+		// 불참 중이어도 내 귀가는 보인다 (평균에는 들어가지 않는다)
+		travelTimes(declined.token())
+			.andExpect(jsonPath("$.data.candidates[1].myCommuteMinutes").value(0))
+			.andExpect(jsonPath("$.data.candidates[1].commuteMemberCount").value(2));
+	}
+
+	@Test
+	void 불참을_취소하면_평균과_최장에_다시_들어간다() throws Exception {
+		roomService.updateMyMembership(declined.userId(), room.roomId(),
+			new UpdateMyMembershipRequest(null, null, null, true));
+
+		// 역삼 → 양재(최사원 집): 1.5 + 환승 4 + 3 = 8.5분 → 평균 (3.5 + 18.5 + 8.5) / 3 = 10.17
+		travelTimes(host.token())
+			.andExpect(jsonPath("$.data.candidates[0].commuteMemberCount").value(3))
+			.andExpect(jsonPath("$.data.candidates[0].averageCommuteMinutes").value(10));
+	}
+
+	@Test
+	void 후보가_없으면_빈_목록이고_참여하지_않은_회식은_404다() throws Exception {
+		jdbcTemplate.update("UPDATE venue_candidates SET deleted_at = now()");
+		travelTimes(host.token())
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.candidates.length()").value(0));
+
+		CreateUserResponse stranger = createUser("외부인", null, null, null);
+		travelTimes(stranger.token())
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("ROOM_404"));
+	}
+
+	private long addCandidate(AddVenueCandidateRequest request) {
+		venueVoteService.addCandidate(host.userId(), room.roomId(), request);
+		return jdbcTemplate.queryForObject("SELECT max(id) FROM venue_candidates", Long.class);
+	}
+
+	private CreateUserResponse createUser(String name, Long homeStationId, String homeRoadAddress,
+		String homeAddressKey) {
+		return userService.create(new CreateUserRequest(name, homeStationId, homeRoadAddress, homeAddressKey, null,
+			null, null, null, null), "JUnit");
+	}
+
+	private void both(long a, long b, String minutes, String kind) {
+		jdbcTemplate.update("INSERT INTO subway_edges (from_station_id, to_station_id, kind, minutes) "
+			+ "VALUES (?, ?, ?, ?::numeric)", a, b, kind, minutes);
+		jdbcTemplate.update("INSERT INTO subway_edges (from_station_id, to_station_id, kind, minutes) "
+			+ "VALUES (?, ?, ?, ?::numeric)", b, a, kind, minutes);
+	}
+
+	private ResultActions travelTimes(String token) throws Exception {
+		return mockMvc.perform(get("/api/rooms/{roomId}/venue-candidates/travel-times", room.roomId())
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+	}
+}
