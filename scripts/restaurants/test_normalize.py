@@ -84,6 +84,48 @@ class CategoryTest(unittest.TestCase):
     def test_이름_키워드도_업태_규칙도_없으면_기타다(self):
         self.assertEqual(classify("행복한집", "기타"), "ETC")
 
+    def test_업태가_달라도_같은_체인은_이름으로_같은_종류가_된다(self):
+        # 같은 "짝태앤노가리"가 가게마다 한식·호프/통닭·기타로 등록돼 있다 (#30)
+        for business_type in ["한식", "호프/통닭", "기타", "일식"]:
+            with self.subTest(business_type=business_type):
+                self.assertEqual(classify("짝태앤노가리", business_type), "PUB")
+
+    def test_이름만_봐도_분명한_종류는_업태보다_먼저_본다(self):
+        cases = [
+            ("익선노가리", "기타", "PUB"),
+            ("78도 광화문 몰트위스키바", "기타", "PUB"),
+            ("느린마을 양조장 대학로점", "한식", "PUB"),
+            ("오늘도 한잔", "경양식", "PUB"),
+            ("더블린 브루어리", "경양식", "PUB"),
+            ("멘야하나비 합정점", "기타", "JAPANESE"),
+            ("홍대돈부리", "경양식", "JAPANESE"),
+            ("영덕물회", "한식", "SEAFOOD"),
+            ("흑산도 홍어본가", "한식", "SEAFOOD"),
+            ("형제특수부위", "기타", "MEAT"),
+            ("마포껍데기", "한식", "MEAT"),
+            ("북경오리", "한식", "CHINESE"),
+            ("피제리아 호키포키", "기타", "WESTERN"),
+            ("김치찜에진심", "기타", "KOREAN"),
+            ("이문면옥 광화문", "기타", "KOREAN"),
+            ("종로수제비", "경양식", "KOREAN"),
+        ]
+        for name, business_type, expected in cases:
+            with self.subTest(name=name):
+                self.assertEqual(classify(name, business_type), expected)
+
+    def test_술집과_식사_가게가_섞인_키워드는_업태를_따른다(self):
+        # 골뱅이·닭발·꼬치는 넣지 않았다 (양꼬치는 중식 키워드로 걸린다)
+        self.assertEqual(classify("태성골뱅이", "한식"), "KOREAN")
+        self.assertEqual(classify("태성골뱅이", "호프/통닭"), "PUB")
+        self.assertEqual(classify("눈치닭발", "한식"), "KOREAN")
+        self.assertEqual(classify("동대문 닭꼬치", "기타"), "ETC")
+        self.assertEqual(classify("경성양꼬치", "한식"), "CHINESE")
+
+    def test_다른_단어에_잘못_걸리는_키워드는_넣지_않는다(self):
+        self.assertEqual(classify("양화로", "중국식"), "CHINESE")   # 도로 이름 "양화로"의 "화로"
+        self.assertEqual(classify("궁중식당", "한식"), "KOREAN")    # "궁중"의 "중식"
+        self.assertEqual(classify("대중식당", "한식"), "KOREAN")
+
 
 class CleanNameTest(unittest.TestCase):
 
