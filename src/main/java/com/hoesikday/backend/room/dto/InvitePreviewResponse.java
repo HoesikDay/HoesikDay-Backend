@@ -56,7 +56,7 @@ public record InvitePreviewResponse(
 	@Schema(description = "확정된 날짜. 확정 전이면 null", example = "2026-11-26", nullable = true)
 	LocalDate confirmedDate,
 
-	@Schema(description = "확정된 장소 이름. 확정 전이거나 우리 DB에 없는 장소면 null", example = "성수 수제맥주 펍", nullable = true)
+	@Schema(description = "확정된 장소 이름 (검색한 가게·직접 입력 모두). 확정 전이면 null", example = "성수 수제맥주 펍", nullable = true)
 	String confirmedPlaceName,
 
 	@Schema(description = "이미 참여했는지. 토큰을 보냈을 때만 true/false, 토큰이 없으면 null", example = "false", nullable = true)

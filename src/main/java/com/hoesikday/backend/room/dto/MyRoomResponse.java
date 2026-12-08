@@ -45,7 +45,7 @@ public record MyRoomResponse(
 	@Schema(description = "확정된 날짜. 확정 전이면 null", example = "2026-12-03", nullable = true)
 	LocalDate confirmedDate,
 
-	@Schema(description = "확정된 장소 이름. 확정 전이거나 우리 DB 음식점이 아니면 null", example = "역삼 숯불갈비 본가",
+	@Schema(description = "확정된 장소 이름 (검색한 가게·직접 입력 모두). 확정 전이면 null", example = "역삼 숯불갈비 본가",
 		nullable = true)
 	String confirmedPlaceName
 ) {

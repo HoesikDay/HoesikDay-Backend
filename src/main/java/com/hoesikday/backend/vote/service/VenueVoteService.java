@@ -70,7 +70,7 @@ public class VenueVoteService {
 	/**
 	 * 장소 후보를 올린다. 공식 회식은 방장만, 번개는 참여자 전원이 올릴 수 있다.
 	 *
-	 * @throws VoteException       검색한 가게·직접 입력 중 하나로 오지 않았으면 400, 이미 올린 가게면 409
+	 * @throws VoteException       검색한 가게·직접 입력 중 하나로 오지 않았으면 400, 이미 올린 가게·확정된 회식이면 409
 	 * @throws RestaurantException 없거나 폐업한 음식점이면 404
 	 * @throws TransitException    없는 역이면 404
 	 * @throws RoomException       참여 중이 아니면 404, 공식 회식에서 방장이 아니면 403
@@ -79,6 +79,7 @@ public class VenueVoteService {
 	public VenueCandidatesResponse addCandidate(Long userId, Long roomId, AddVenueCandidateRequest request) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		VoteRules.requireCanAddCandidates(me);
+		VoteRules.requireOpen(me.getRoom());
 		VenueCandidate candidate = request.fromSearch() ? fromSearch(me, request) : manual(me, request);
 		try {
 			// 같은 가게를 동시에 올리면 둘 다 중복 확인을 통과한다. 그때는 부분 유니크 인덱스(schema.sql)가 막고 409로 돌려준다
@@ -91,9 +92,9 @@ public class VenueVoteService {
 
 	/**
 	 * 장소 후보를 삭제한다 (soft delete). 방장은 모든 후보를, 번개에서는 내가 올린 후보만 지울 수 있다.
-	 * 확정된 장소는 지울 수 없다. 후보에 받은 표는 지우지 않는다 (후보가 목록에서 빠지므로 집계에도 나오지 않는다).
+	 * 확정된 회식에서는 지울 수 없다. 후보에 받은 표는 지우지 않는다 (후보가 목록에서 빠지므로 집계에도 나오지 않는다).
 	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 번개에서 남이 올린 후보면 403, 확정된 장소면 409
+	 * @throws VoteException 이 회식의 후보가 아니면 404, 번개에서 남이 올린 후보면 403, 확정된 회식이면 409
 	 * @throws RoomException 참여 중이 아니면 404, 공식 회식에서 방장이 아니면 403
 	 */
 	@Transactional
@@ -104,38 +105,38 @@ public class VenueVoteService {
 		if (!me.isHost() && !isAddedBy(candidate, me)) {
 			throw new VoteException(VoteErrorCode.NOT_CANDIDATE_OWNER);
 		}
-		if (isConfirmed(me.getRoom(), candidate)) {
-			throw new VoteException(VoteErrorCode.CONFIRMED_VENUE);
-		}
+		VoteRules.requireOpen(me.getRoom());
 		candidate.delete();
 		return buildResponse(me);
 	}
 
 	/**
-	 * 이 후보에 투표한다. 이미 투표했으면 그대로 둔다. 불참 중이면 할 수 없다.
+	 * 이 후보에 투표한다. 이미 투표했으면 그대로 둔다. 확정된 회식이거나 불참 중이면 할 수 없다.
 	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 불참 중이면 409
+	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 회식·불참 중이면 409
 	 * @throws RoomException 참여 중이 아니면 404
 	 */
 	@Transactional
 	public VenueCandidatesResponse vote(Long userId, Long roomId, Long candidateId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		VenueCandidate candidate = findCandidate(me.getRoom(), candidateId);
+		VoteRules.requireOpen(me.getRoom());
 		VoteRules.requireAttending(me);
 		venueVoteRepository.insertIfAbsent(candidate.getId(), me.getId(), LocalDateTime.now(clock));
 		return buildResponse(me);
 	}
 
 	/**
-	 * 이 후보의 내 표를 취소한다. 투표하지 않았어도 성공으로 본다. 불참 중이면 할 수 없다.
+	 * 이 후보의 내 표를 취소한다. 투표하지 않았어도 성공으로 본다. 확정된 회식이거나 불참 중이면 할 수 없다.
 	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 불참 중이면 409
+	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 회식·불참 중이면 409
 	 * @throws RoomException 참여 중이 아니면 404
 	 */
 	@Transactional
 	public VenueCandidatesResponse cancelVote(Long userId, Long roomId, Long candidateId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		VenueCandidate candidate = findCandidate(me.getRoom(), candidateId);
+		VoteRules.requireOpen(me.getRoom());
 		VoteRules.requireAttending(me);
 		venueVoteRepository.deleteVote(candidate, me);
 		return buildResponse(me);
@@ -207,7 +208,9 @@ public class VenueVoteService {
 				votesByCandidate.getOrDefault(candidate.getId(), Set.of())))
 			.sorted(CANDIDATE_ORDER)
 			.toList();
-		return new VenueCandidatesResponse(VoteRules.canAddCandidates(me), me.isAttending(), voters.size(), candidates);
+		boolean open = VoteRules.isOpen(room);
+		return new VenueCandidatesResponse(!open, open && VoteRules.canAddCandidates(me), open && me.isAttending(),
+			voters.size(), candidates);
 	}
 
 	private static VenueCandidateResponse toResponse(VenueCandidate candidate, RoomMember me, List<RoomMember> voters,
@@ -232,7 +235,7 @@ public class VenueVoteService {
 			votedBy.size(),
 			votedBy,
 			votedMemberIds.contains(me.getId()),
-			!confirmed && canDelete(me, candidate),
+			VoteRules.isOpen(me.getRoom()) && canDelete(me, candidate),
 			confirmed);
 	}
 

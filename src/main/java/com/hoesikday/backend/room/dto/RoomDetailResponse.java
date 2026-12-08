@@ -7,6 +7,7 @@ import com.hoesikday.backend.room.entity.RoomProgress;
 import com.hoesikday.backend.room.entity.RoomType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -60,8 +61,20 @@ public record RoomDetailResponse(
 	@Schema(description = "확정된 날짜. 확정 전이면 null", example = "2026-12-03", nullable = true)
 	LocalDate confirmedDate,
 
-	@Schema(description = "확정된 장소 이름. 확정 전이거나 우리 DB 음식점이 아니면 null", nullable = true)
+	@Schema(description = "확정된 장소 이름 (검색한 가게·직접 입력 모두). 확정 전이면 null", example = "역삼 숯불갈비",
+		nullable = true)
 	String confirmedPlaceName,
+
+	@Schema(description = "확정된 날짜 후보 ID (날짜 목록에서 확정 표시·확정하기 시트의 처음 선택에 쓴다). 확정 전이면 null",
+		example = "7", nullable = true)
+	Long confirmedDateOptionId,
+
+	@Schema(description = "확정된 장소 후보 ID. 확정 전이면 null", example = "5", nullable = true)
+	Long confirmedVenueCandidateId,
+
+	@Schema(description = "확정 일시 (다시 확정했으면 마지막으로 확정한 일시). 확정 전이면 null",
+		example = "2026-12-08T10:15:30", nullable = true)
+	LocalDateTime confirmedAt,
 
 	@Schema(description = "지금 참여 중인 인원", example = "6")
 	int memberCount,
@@ -91,6 +104,9 @@ public record RoomDetailResponse(
 			room.isAnonymous(),
 			room.confirmedDate(),
 			room.confirmedPlaceName(),
+			room.confirmedDateOptionId(),
+			room.confirmedVenueCandidateId(),
+			room.getConfirmedAt(),
 			members.size(),
 			members,
 			me);
