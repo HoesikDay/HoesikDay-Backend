@@ -4,6 +4,8 @@ import com.hoesikday.backend.global.auth.CurrentUser;
 import com.hoesikday.backend.global.response.ApiResponse;
 import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
 import com.hoesikday.backend.vote.dto.VenueCandidatesResponse;
+import com.hoesikday.backend.vote.dto.VenueTravelTimesResponse;
+import com.hoesikday.backend.vote.service.VenueTravelTimeService;
 import com.hoesikday.backend.vote.service.VenueVoteService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -21,13 +23,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "장소 투표", description = "장소 후보 추가·삭제, 후보별 좋아요 투표")
+@Tag(name = "장소 투표", description = "장소 후보 추가·삭제, 후보별 좋아요 투표, 후보별 이동 시간")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/rooms/{roomId}/venue-candidates")
 public class VenueCandidateController {
 
 	private final VenueVoteService venueVoteService;
+	private final VenueTravelTimeService venueTravelTimeService;
 
 	@Operation(
 		summary = "장소 후보와 투표 현황",
@@ -37,7 +40,8 @@ public class VenueCandidateController {
 			- 순서: 표 많은 순 → 먼저 올린 순
 			- 한 사람이 여러 후보에 투표할 수 있습니다.
 			- 집계에는 **지금 참석 중인 멤버**의 표만 셉니다. 불참으로 바꾼 멤버의 표는 보관만 하고 다시 참석하면 다시 셉니다.
-			- 이동 시간·택시비·추천 동네는 아직 주지 않습니다 (이동 시간 이슈에서 추가).
+			- 이동 시간은 `GET /api/rooms/{roomId}/venue-candidates/travel-times`로 따로 받아 `candidateId`로 합칩니다.
+			  택시비·추천 동네는 아직 주지 않습니다.
 			- 확정된 회식이면 `roomConfirmed: true`이고, 후보 추가·삭제와 투표가 잠겨 `canAdd`·`canVote`·`canDelete`가 false입니다.
 			- 참여 중이 아니면 404 `ROOM_404`입니다.
 			""")
@@ -45,6 +49,29 @@ public class VenueCandidateController {
 	public ApiResponse<VenueCandidatesResponse> getCandidates(@CurrentUser Long userId,
 		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId) {
 		return ApiResponse.ok(venueVoteService.getCandidates(userId, roomId));
+	}
+
+	@Operation(
+		summary = "장소 후보별 이동 시간",
+		description = """
+			장소 탭의 후보마다 **회사에서 / 내 귀가 / 귀가 평균 / 최장** 시간(분)을 봅니다.
+
+			- **역 사이 지하철 시간만** 계산한 추정치입니다 (도보·배차 간격·대기 시간 제외, 버스 제외). 분은 반올림합니다.
+			- 역 정하기: 회사는 회식 회사 위치의 가까운 역(10km 안), 집은 근처역으로 등록했으면 그 역·주소로 등록했으면
+			  가까운 역(10km 안), 장소는 후보의 역(검색한 가게는 추가할 때 정한 가까운 역, 직접 입력은 고른 역)입니다.
+			- 같은 이름·지역의 역(호선만 다른 같은 역)은 어느 노선으로든 타고 내릴 수 있습니다. 환승은 한 번에 4분입니다.
+			- `fromOfficeMinutes`: 회사 → 장소. 회사 위치가 없거나 근처에 역이 없거나 지하철로 이어지지 않으면 null
+			- `myCommuteMinutes`: 장소 → 내 집. 집 정보가 없거나 근처에 역이 없으면 null
+			- `averageCommuteMinutes`·`longestCommuteMinutes`: **지금 참석 중이고 귀가 시간을 계산할 수 있는 멤버**의 평균·최장입니다.
+			  몇 명 기준인지는 `commuteMemberCount`입니다. 다른 멤버의 개별 시간과 이름은 주지 않습니다.
+			- 가까운 역이 없는 음식점 후보는 모든 시간이 null입니다.
+			- 순서는 `candidateId` 순입니다. "귀가 편한 순"은 `averageCommuteMinutes`로 정렬하세요.
+			- 참여 중이 아니면 404 `ROOM_404`입니다.
+			""")
+	@GetMapping("/travel-times")
+	public ApiResponse<VenueTravelTimesResponse> getTravelTimes(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId) {
+		return ApiResponse.ok(venueTravelTimeService.getTravelTimes(userId, roomId));
 	}
 
 	@Operation(
