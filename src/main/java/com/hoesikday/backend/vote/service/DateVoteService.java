@@ -57,7 +57,7 @@ public class DateVoteService {
 	/**
 	 * 날짜 후보를 추가한다. 공식 회식은 방장만, 번개는 참여자 전원이 추가할 수 있다.
 	 *
-	 * @throws VoteException 지난 날짜면 400, 이미 있는 날짜면 409
+	 * @throws VoteException 지난 날짜면 400, 이미 있는 날짜·확정된 회식이면 409
 	 * @throws RoomException 참여 중이 아니면 404, 공식 회식에서 방장이 아니면 403
 	 */
 	@Transactional
@@ -65,6 +65,7 @@ public class DateVoteService {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		VoteRules.requireCanAddCandidates(me);
 		Room room = me.getRoom();
+		VoteRules.requireOpen(room);
 		if (date.isBefore(LocalDate.now(clock))) {
 			throw new VoteException(VoteErrorCode.PAST_DATE);
 		}
@@ -81,9 +82,9 @@ public class DateVoteService {
 	}
 
 	/**
-	 * 날짜 후보를 삭제한다 (soft delete). 권한은 추가와 같다. 확정된 날짜는 삭제할 수 없다.
+	 * 날짜 후보를 삭제한다 (soft delete). 권한은 추가와 같다. 확정된 회식에서는 삭제할 수 없다.
 	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 날짜면 409
+	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 회식이면 409
 	 * @throws RoomException 참여 중이 아니면 404, 공식 회식에서 방장이 아니면 403
 	 */
 	@Transactional
@@ -91,38 +92,39 @@ public class DateVoteService {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		VoteRules.requireCanAddCandidates(me);
 		DateOption option = findOption(me.getRoom(), dateOptionId);
-		if (isConfirmed(me.getRoom(), option)) {
-			throw new VoteException(VoteErrorCode.CONFIRMED_DATE);
-		}
+		VoteRules.requireOpen(me.getRoom());
 		option.delete();
 		return buildResponse(me);
 	}
 
 	/**
-	 * 이 후보의 내 응답을 저장하거나 바꾼다. 불참 중이면 할 수 없다.
+	 * 이 후보의 내 응답을 저장하거나 바꾼다. 확정된 회식이거나 불참 중이면 할 수 없다.
 	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 불참 중이면 409
+	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 회식·불참 중이면 409
 	 * @throws RoomException 참여 중이 아니면 404
 	 */
 	@Transactional
 	public DateOptionsResponse vote(Long userId, Long roomId, Long dateOptionId, VoteAnswer answer) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		DateOption option = findOption(me.getRoom(), dateOptionId);
+		VoteRules.requireOpen(me.getRoom());
 		VoteRules.requireAttending(me);
 		dateVoteRepository.upsert(option.getId(), me.getId(), answer.name(), LocalDateTime.now(clock));
 		return buildResponse(me);
 	}
 
 	/**
-	 * 이 후보의 내 응답을 취소한다 (미응답으로 되돌린다). 불참 중이면 할 수 없다. 응답이 없었어도 성공으로 본다.
+	 * 이 후보의 내 응답을 취소한다 (미응답으로 되돌린다). 확정된 회식이거나 불참 중이면 할 수 없다.
+	 * 응답이 없었어도 성공으로 본다.
 	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 불참 중이면 409
+	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 회식·불참 중이면 409
 	 * @throws RoomException 참여 중이 아니면 404
 	 */
 	@Transactional
 	public DateOptionsResponse cancelVote(Long userId, Long roomId, Long dateOptionId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		DateOption option = findOption(me.getRoom(), dateOptionId);
+		VoteRules.requireOpen(me.getRoom());
 		VoteRules.requireAttending(me);
 		dateVoteRepository.deleteVote(option, me);
 		return buildResponse(me);
@@ -174,8 +176,9 @@ public class DateVoteService {
 				answersByOption.getOrDefault(option.getId(), Map.of()), me.getId(), anonymous))
 			.sorted(OPTION_ORDER)
 			.toList();
-		return new DateOptionsResponse(anonymous, VoteRules.canAddCandidates(me), me.isAttending(), voters.size(),
-			options);
+		boolean open = VoteRules.isOpen(room);
+		return new DateOptionsResponse(anonymous, !open, open && VoteRules.canAddCandidates(me),
+			open && me.isAttending(), voters.size(), options);
 	}
 
 	private static DateOptionResponse toResponse(DateOption option, boolean confirmed, List<RoomMember> voters,

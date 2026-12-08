@@ -1,5 +1,6 @@
 package com.hoesikday.backend.vote.service;
 
+import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.entity.RoomType;
 import com.hoesikday.backend.room.exception.RoomErrorCode;
@@ -29,6 +30,18 @@ final class VoteRules {
 	static void requireCanAddCandidates(RoomMember member) {
 		if (!canAddCandidates(member)) {
 			throw new RoomException(RoomErrorCode.HOST_ONLY);
+		}
+	}
+
+	/** 후보 추가·삭제와 투표를 할 수 있는 상태인지: 확정된 회식은 잠근다 (방장이 확정을 취소하면 다시 열린다) */
+	static boolean isOpen(Room room) {
+		return !room.isConfirmed();
+	}
+
+	/** @throws VoteException 확정된 회식이면 409 VOTE_409_6 */
+	static void requireOpen(Room room) {
+		if (!isOpen(room)) {
+			throw new VoteException(VoteErrorCode.ROOM_CONFIRMED);
 		}
 	}
 

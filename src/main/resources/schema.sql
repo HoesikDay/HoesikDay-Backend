@@ -12,6 +12,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_venue_candidates_room_id_restaurant_id
     ON venue_candidates (room_id, restaurant_id)
     WHERE deleted_at IS NULL AND restaurant_id IS NOT NULL;
 
+-- 회식 진행 상태(진행 중·확정·완료)는 확정 날짜로 계산하므로(RoomProgress) 쓰지 않던 rooms.status 컬럼을 지운다 (#28).
+-- ddl-auto: update는 엔티티에서 뺀 컬럼을 지우지 않는다. NOT NULL 기본값 컬럼이라 남겨 둬도 저장은 되지만 헷갈리지 않게 정리한다.
+ALTER TABLE rooms DROP COLUMN IF EXISTS status;
+
 -- 아래 인덱스에 필요한 postgis, pg_trgm 확장은 docker/db/init/01-extensions.sql에서 설치한다.
 
 -- 주변 가게 조회(ST_DWithin 반경 검색, 거리순 정렬)용 공간 인덱스

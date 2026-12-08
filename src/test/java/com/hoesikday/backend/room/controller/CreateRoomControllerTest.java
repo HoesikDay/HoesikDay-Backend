@@ -73,7 +73,6 @@ class CreateRoomControllerTest {
 			.containsEntry("host_user_id", host.userId())
 			.containsEntry("type", "OFFICIAL")
 			.containsEntry("title", "12월 팀 회식")
-			.containsEntry("status", "VOTING")
 			.containsEntry("office_road_address", "서울특별시 강남구 테헤란로 152")
 			.containsEntry("duration", "SECOND_ROUND")
 			.containsEntry("budget_per_person", 40000)

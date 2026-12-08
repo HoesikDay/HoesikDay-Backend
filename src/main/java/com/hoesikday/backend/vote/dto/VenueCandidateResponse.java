@@ -51,7 +51,7 @@ public record VenueCandidateResponse(
 	@Schema(description = "내가 투표했는지", example = "true")
 	boolean votedByMe,
 
-	@Schema(description = "내가 이 후보를 지울 수 있는지 (방장은 전부, 번개는 내가 올린 후보만, 확정된 후보는 false)",
+	@Schema(description = "내가 이 후보를 지울 수 있는지 (방장은 전부, 번개는 내가 올린 후보만, 확정된 회식이면 false)",
 		example = "false")
 	boolean canDelete,
 

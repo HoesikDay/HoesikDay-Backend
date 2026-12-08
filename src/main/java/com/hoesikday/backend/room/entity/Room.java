@@ -89,15 +89,6 @@ public class Room extends BaseTimeEntity {
 	@Column(name = "title", length = 40, nullable = false)
 	private String title;
 
-	/**
-	 * 상태 (투표중/진행중/완료). 아직 이 값을 바꾸는 API가 없다.
-	 * 홈 목록의 진행 중·확정·완료는 이 컬럼이 아니라 확정 날짜로 계산한다 ({@link RoomProgress})
-	 */
-	@Enumerated(EnumType.STRING)
-	@ColumnDefault("'VOTING'")
-	@Column(name = "status", length = 10, nullable = false)
-	private RoomStatus status;
-
 	/** 회사 도로명 주소 */
 	@Column(name = "office_road_address", length = 200, nullable = false)
 	private String officeRoadAddress;
@@ -132,7 +123,7 @@ public class Room extends BaseTimeEntity {
 	@Column(name = "anonymous", nullable = false)
 	private boolean anonymous;
 
-	/** 확정 일시 */
+	/** 확정 일시 (확정 전이면 null, 다시 확정하면 마지막으로 확정한 일시) */
 	@Column(name = "confirmed_at")
 	private LocalDateTime confirmedAt;
 
@@ -154,7 +145,6 @@ public class Room extends BaseTimeEntity {
 		this.duration = requireNonNull(duration, "duration은 필수입니다.");
 		this.budgetPerPerson = budgetPerPerson;
 		this.anonymous = requireNonNullElse(anonymous, false);
-		this.status = RoomStatus.VOTING;
 	}
 
 	public void changeTitle(String title) {
@@ -193,6 +183,28 @@ public class Room extends BaseTimeEntity {
 		this.anonymous = type == RoomType.OFFICIAL && anonymous;
 	}
 
+	/**
+	 * 날짜와 장소를 확정한다. 이미 확정돼 있으면 새 날짜·장소로 바꾼다.
+	 * 진행 상태(진행 중·확정·완료)는 저장하지 않고 확정 날짜로 계산한다 ({@link RoomProgress}).
+	 */
+	public void confirm(DateOption dateOption, VenueCandidate venue, LocalDateTime now) {
+		this.confirmedDateOption = requireNonNull(dateOption, "dateOption은 필수입니다.");
+		this.confirmedVenue = requireNonNull(venue, "venue는 필수입니다.");
+		this.confirmedAt = requireNonNull(now, "now는 필수입니다.");
+	}
+
+	/** 확정을 취소한다 (다시 투표할 수 있게 된다) */
+	public void cancelConfirmation() {
+		this.confirmedDateOption = null;
+		this.confirmedVenue = null;
+		this.confirmedAt = null;
+	}
+
+	/** 날짜·장소가 확정됐는지. 확정은 둘을 함께 저장하지만, 한쪽만 남은 데이터도 확정으로 보고 잠근다 */
+	public boolean isConfirmed() {
+		return confirmedDateOption != null || confirmedVenue != null;
+	}
+
 	/** 끝나는 시간 = 시작 + 소요 시간 (2차까지는 4시간). 시작 시간이 없으면 null */
 	public LocalTime endTime() {
 		return timeStart == null ? null : timeStart.plusMinutes(duration.getMinutes());
@@ -201,6 +213,16 @@ public class Room extends BaseTimeEntity {
 	/** 확정된 날짜. 확정 전이면 null */
 	public LocalDate confirmedDate() {
 		return confirmedDateOption == null ? null : confirmedDateOption.getDate();
+	}
+
+	/** 확정된 날짜 후보 ID. 확정 전이면 null (프록시를 초기화하지 않는다) */
+	public Long confirmedDateOptionId() {
+		return confirmedDateOption == null ? null : confirmedDateOption.getId();
+	}
+
+	/** 확정된 장소 후보 ID. 확정 전이면 null (프록시를 초기화하지 않는다) */
+	public Long confirmedVenueCandidateId() {
+		return confirmedVenue == null ? null : confirmedVenue.getId();
 	}
 
 	/** 확정된 장소 이름 (검색한 가게·직접 입력 모두 후보에 저장한 이름). 확정 전이면 null */

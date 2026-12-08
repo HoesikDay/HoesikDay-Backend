@@ -3,6 +3,7 @@ package com.hoesikday.backend.room.controller;
 import com.hoesikday.backend.global.auth.CurrentUser;
 import com.hoesikday.backend.global.response.ApiResponse;
 import com.hoesikday.backend.room.dto.ChangeRequiredRequest;
+import com.hoesikday.backend.room.dto.ConfirmRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.dto.InvitePreviewResponse;
@@ -13,6 +14,7 @@ import com.hoesikday.backend.room.dto.RoomDetailResponse;
 import com.hoesikday.backend.room.dto.RoomListFilter;
 import com.hoesikday.backend.room.dto.UpdateMyMembershipRequest;
 import com.hoesikday.backend.room.dto.UpdateRoomRequest;
+import com.hoesikday.backend.room.service.RoomConfirmationService;
 import com.hoesikday.backend.room.service.RoomQueryService;
 import com.hoesikday.backend.room.service.RoomService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,13 +29,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "회식", description = "회식 만들기·초대·참여, 회식 목록·상세, 회식방 안에서 바꾸기·나가기·삭제")
+@Tag(name = "회식", description = "회식 만들기·초대·참여, 회식 목록·상세, 회식방 안에서 바꾸기·나가기·삭제, 확정·확정 취소")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/rooms")
@@ -41,6 +44,7 @@ public class RoomController {
 
 	private final RoomService roomService;
 	private final RoomQueryService roomQueryService;
+	private final RoomConfirmationService roomConfirmationService;
 
 	@Operation(
 		summary = "내 회식 목록",
@@ -163,6 +167,49 @@ public class RoomController {
 		@Parameter(description = "멤버(참여) ID", example = "3") @PathVariable Long memberId,
 		@Valid @RequestBody ChangeRequiredRequest request) {
 		roomService.changeRequired(userId, roomId, memberId, request.required());
+		return ApiResponse.ok(roomQueryService.getRoom(userId, roomId));
+	}
+
+	@Operation(
+		summary = "회식 확정 (방장)",
+		description = """
+			확정 탭의 "확정하기" 시트(06-08)에서 날짜 후보 하나와 장소 후보 하나를 골라 회식을 확정합니다.
+			**방장만** 할 수 있습니다 (공식·번개 모두).
+
+			- 날짜와 장소를 함께 보냅니다. 하나만 보내면 400 `COMMON_400`입니다.
+			- 이미 확정된 회식이면 새로 보낸 날짜·장소로 바꿉니다 (확정 일시도 새로 기록).
+			- 필수 멤버가 안 되는 날, 표가 적은 장소도 확정할 수 있습니다. 시트에서 보여 주기만 합니다.
+			- 지난 날짜(한국 날짜 기준 오늘 이전)는 400 `ROOM_400_2`입니다. 오늘은 확정할 수 있습니다.
+			- 확정된 동안은 날짜·장소 후보 추가·삭제와 투표가 409 `VOTE_409_6`입니다.
+			  날짜·장소 목록의 `roomConfirmed`가 true가 되고 `canManageOptions`·`canAdd`·`canVote`·`canDelete`가 false가 됩니다.
+			- 확정하면 홈 목록·상세의 `progress`가 `CONFIRMED`(날짜가 지나면 `DONE`)가 됩니다.
+			- 응답은 바뀐 회식 상세입니다 (`confirmedDate`·`confirmedPlaceName`·`confirmedDateOptionId`·`confirmedVenueCandidateId`·`confirmedAt`).
+			- 이 회식의 날짜·장소 후보가 아니면(삭제된 후보 포함) 404 `VOTE_404_1`·`VOTE_404_2`입니다.
+			- 방장이 아니면 403 `ROOM_403_2`, 참여 중이 아니면 404 `ROOM_404`입니다.
+			""")
+	@PutMapping("/{roomId}/confirmation")
+	public ApiResponse<RoomDetailResponse> confirm(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId,
+		@Valid @RequestBody ConfirmRoomRequest request) {
+		roomConfirmationService.confirm(userId, roomId, request.dateOptionId(), request.venueCandidateId());
+		return ApiResponse.ok(roomQueryService.getRoom(userId, roomId));
+	}
+
+	@Operation(
+		summary = "회식 확정 취소 (방장)",
+		description = """
+			확정 탭의 "확정 취소하기"입니다. **방장만** 할 수 있습니다.
+
+			- 날짜·장소 후보 추가·삭제와 투표가 다시 열립니다. 그동안의 투표는 그대로 남습니다.
+			- 홈 목록·상세의 `progress`가 `PLANNING`으로 돌아갑니다. 회식 날짜가 지난(완료) 회식도 취소할 수 있습니다.
+			- 확정 전이어도 성공입니다 (같은 요청을 다시 보내도 결과가 같습니다).
+			- 응답은 바뀐 회식 상세입니다.
+			- 방장이 아니면 403 `ROOM_403_2`, 참여 중이 아니면 404 `ROOM_404`입니다.
+			""")
+	@DeleteMapping("/{roomId}/confirmation")
+	public ApiResponse<RoomDetailResponse> cancelConfirmation(@CurrentUser Long userId,
+		@Parameter(description = "회식 ID", example = "12") @PathVariable Long roomId) {
+		roomConfirmationService.cancel(userId, roomId);
 		return ApiResponse.ok(roomQueryService.getRoom(userId, roomId));
 	}
 
