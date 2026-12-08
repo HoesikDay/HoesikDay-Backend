@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
 import com.hoesikday.backend.support.PlaceFixtures;
+import com.hoesikday.backend.transit.entity.DayType;
 import com.hoesikday.backend.transit.kric.KricClient;
 import com.hoesikday.backend.transit.kric.KricRouteStation;
 import com.hoesikday.backend.transit.kric.KricStop;
@@ -16,6 +17,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,8 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 구간 적재기를 실제 PostgreSQL(PostGIS) 컨테이너에 실행한다. KRIC API는 부르지 않는다:
- * 모든 노선의 시각표 파일을 임시 폴더에 미리 만들어 두면 적재기는 파일만 읽는다.
+ * 구간·열차 연결 적재기를 실제 PostgreSQL(PostGIS) 컨테이너에 실행한다. KRIC API는 부르지 않는다:
+ * 모든 노선의 평일·휴일 시각표 파일을 임시 폴더에 미리 만들어 두면 적재기는 파일만 읽는다.
  * <p>
  * 적재기 빈은 load-subway-edges profile에서만 만들어지므로(만들어지면 기동 때 바로 적재한다) 테스트마다 직접 생성한다.
  */
@@ -85,7 +87,10 @@ class SubwayEdgeLoaderIntegrationTest {
 			PlaceFixtures.station(jdbcTemplate, name, "2호선", coordinate[0], coordinate[1]));
 
 		// 적재기는 모든 노선의 파일을 읽는다: 빈 파일을 깔아 두고 테스트에 쓰는 노선만 덮어쓴다
-		KricStationMatcher.LINES.keySet().forEach(lineCode -> write(lineCode));
+		KricStationMatcher.LINES.keySet().forEach(lineCode -> {
+			write(lineCode);
+			write(DayType.HOLIDAY, lineCode);
+		});
 		write("1",
 			station("S1", "1", "151", "시청", stop("1001", "080000"), stop("1002", "081230")),
 			station("S1", "1", "152", "종각", stop("1001", "080230"), stop("1002", "081000")));
@@ -111,6 +116,26 @@ class SubwayEdgeLoaderIntegrationTest {
 	}
 
 	@Test
+	void 평일_휴일_열차_연결을_만들고_휴일_시각표가_없는_노선은_평일_시각표를_쓴다() {
+		// 1호선만 휴일 시각표가 있다
+		write(DayType.HOLIDAY, "1",
+			station("S1", "1", "151", "시청", stop("1101", "100000")),
+			station("S1", "1", "152", "종각", stop("1101", "100200")));
+
+		loader().run(new DefaultApplicationArguments());
+
+		assertThat(connections()).containsExactlyInAnyOrder(
+			tuple("WEEKDAY", cityHall1, 28_800, jonggak1, 28_950),
+			tuple("WEEKDAY", jonggak1, 29_400, cityHall1, 29_550),
+			tuple("WEEKDAY", cityHall2, 32_400, euljiro2, 32_520),
+			tuple("HOLIDAY", cityHall1, 36_000, jonggak1, 36_120),
+			tuple("HOLIDAY", cityHall2, 32_400, euljiro2, 32_520));
+		// 운행마다 다른 번호다
+		assertThat(jdbcTemplate.queryForObject(
+			"SELECT count(DISTINCT trip) FROM train_connections WHERE day_type = 'WEEKDAY'", Integer.class)).isEqualTo(3);
+	}
+
+	@Test
 	void 다시_적재하면_기존_구간을_지우고_같은_결과로_만든다() {
 		loader().run(new DefaultApplicationArguments());
 		List<Tuple> first = edges();
@@ -118,9 +143,14 @@ class SubwayEdgeLoaderIntegrationTest {
 		jdbcTemplate.update("INSERT INTO subway_edges (from_station_id, to_station_id, kind, minutes) "
 			+ "VALUES (?, ?, 'RIDE', 9.99)", euljiro2, jonggak1);
 
+		List<Tuple> firstConnections = connections();
+		jdbcTemplate.update("INSERT INTO train_connections (day_type, trip, from_station_id, departure_seconds, "
+			+ "to_station_id, arrival_seconds) VALUES ('WEEKDAY', 99, ?, 0, ?, 60)", euljiro2, jonggak1);
+
 		loader().run(new DefaultApplicationArguments());
 
 		assertThat(edges()).containsExactlyInAnyOrderElementsOf(first);
+		assertThat(connections()).containsExactlyInAnyOrderElementsOf(firstConnections);
 	}
 
 	@Test
@@ -157,8 +187,18 @@ class SubwayEdgeLoaderIntegrationTest {
 			(rs, rowNum) -> tuple(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getBigDecimal(4)));
 	}
 
+	private List<Tuple> connections() {
+		return jdbcTemplate.query("SELECT day_type, from_station_id, departure_seconds, to_station_id, arrival_seconds "
+				+ "FROM train_connections",
+			(rs, rowNum) -> tuple(rs.getString(1), rs.getLong(2), rs.getInt(3), rs.getLong(4), rs.getInt(5)));
+	}
+
 	private void write(String lineCode, StationTimetable... stations) {
-		Path file = dataDir.resolve("weekday").resolve(lineCode + ".json");
+		write(DayType.WEEKDAY, lineCode, stations);
+	}
+
+	private void write(DayType dayType, String lineCode, StationTimetable... stations) {
+		Path file = dataDir.resolve(dayType.name().toLowerCase(Locale.ROOT)).resolve(lineCode + ".json");
 		file.getParent().toFile().mkdirs();
 		jsonMapper.writeValue(file.toFile(), new LineTimetable(lineCode, LocalDateTime.now(), List.of(stations)));
 	}
