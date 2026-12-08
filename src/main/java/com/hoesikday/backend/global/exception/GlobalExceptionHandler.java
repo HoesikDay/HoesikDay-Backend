@@ -3,6 +3,7 @@ package com.hoesikday.backend.global.exception;
 import java.util.Arrays;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
@@ -29,10 +30,25 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
+	static final String INVALID_ENCODING_MESSAGE = "요청 값의 인코딩이 잘못됐습니다. UTF-8로 보내세요.";
+
 	@ExceptionHandler(BusinessException.class)
 	public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException e) {
 		ErrorCode errorCode = e.getErrorCode();
 		return ResponseEntity.status(errorCode.getStatus()).body(ErrorResponse.of(errorCode));
+	}
+
+	/**
+	 * 쿼리 파라미터를 UTF-8로 디코딩하지 못함 (예: CP949로 인코딩한 한글 `?query=%B0%AD%B3%B2`).
+	 * Tomcat은 파라미터를 처음 읽을 때(`@RequestParam` 바인딩) 디코딩하고 실패하면 이 예외를 던진다.
+	 * 처리하지 않으면 아래 {@code Exception} 처리로 떨어져 500이 된다 (#32).
+	 * 클라이언트가 고칠 오류라서 다른 400처럼 ERROR로 남기지 않는다.
+	 */
+	@ExceptionHandler(InvalidParameterException.class)
+	public ResponseEntity<ErrorResponse> handleInvalidParameterEncoding(InvalidParameterException e) {
+		log.debug("쿼리 파라미터 디코딩 실패: {}", e.getMessage());
+		return ResponseEntity.status(CommonErrorCode.INVALID_INPUT.getStatus())
+			.body(ErrorResponse.of(CommonErrorCode.INVALID_INPUT, INVALID_ENCODING_MESSAGE));
 	}
 
 	@ExceptionHandler(Exception.class)
