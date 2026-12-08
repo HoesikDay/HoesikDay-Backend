@@ -47,6 +47,17 @@ holiday:
     # 서버 시작 직후 + 매일 새벽 4시에 올해·내년 공휴일을 갱신한다
     enabled: true
 
+kric:
+  api:
+    # 국가철도공단 철도산업정보센터 Open API (노선정보·열차별 운행시각표). 서비스 키는 .env에 둔다
+    base-url: https://openapi.kric.go.kr
+    service-key: ${KRIC_API_KEY:}
+    connect-timeout: 3s
+    read-timeout: 10s
+    # 빠르게 연달아 부르면 JSON 대신 GIF 오류 페이지가 온다. 수동 적재에서만 부르므로 천천히 부른다
+    request-interval: 300ms
+    max-attempts: 5
+
 cors:
   # 프론트 주소. 여러 개면 쉼표로 구분한다 (예: http://localhost:3000,https://hoesikday.com)
   allowed-origins: ${FRONTEND_ORIGIN:http://localhost:3000}
