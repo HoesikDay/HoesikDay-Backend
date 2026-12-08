@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,19 @@ class SubwayEdgeLoaderIntegrationTest {
 	@TempDir
 	private Path dataDir;
 
+	/** 2호선 지선 역 (실제 좌표: 위도, 경도) */
+	private static final Map<String, double[]> BRANCH_STATIONS = Map.ofEntries(
+		Map.entry("성수", new double[] {37.5446280, 127.0559830}),
+		Map.entry("용답", new double[] {37.5620660, 127.0508786}),
+		Map.entry("신답", new double[] {37.5698470, 127.0470480}),
+		Map.entry("용두", new double[] {37.5740120, 127.0381100}),
+		Map.entry("신설동", new double[] {37.5746530, 127.0251580}),
+		Map.entry("신도림", new double[] {37.5088150, 126.8912220}),
+		Map.entry("도림천", new double[] {37.5145589, 126.8825860}),
+		Map.entry("양천구청", new double[] {37.5123294, 126.8655930}),
+		Map.entry("신정네거리", new double[] {37.5202180, 126.8528490}),
+		Map.entry("까치산", new double[] {37.5322000, 126.8464500}));
+
 	private long cityHall1;
 	private long jonggak1;
 	private long cityHall2;
@@ -66,6 +80,9 @@ class SubwayEdgeLoaderIntegrationTest {
 		jonggak1 = PlaceFixtures.station(jdbcTemplate, "종각", "1호선", 37.5702, 126.9831);
 		cityHall2 = PlaceFixtures.station(jdbcTemplate, "시청", "2호선", 37.5640, 126.9770);
 		euljiro2 = PlaceFixtures.station(jdbcTemplate, "을지로입구", "2호선", 37.5660, 126.9822);
+		// 2호선 지선은 시각표가 없어 좌표 거리로 추정한다: 추정할 역이 있어야 적재가 된다
+		BRANCH_STATIONS.forEach((name, coordinate) ->
+			PlaceFixtures.station(jdbcTemplate, name, "2호선", coordinate[0], coordinate[1]));
 
 		// 적재기는 모든 노선의 파일을 읽는다: 빈 파일을 깔아 두고 테스트에 쓰는 노선만 덮어쓴다
 		KricStationMatcher.LINES.keySet().forEach(lineCode -> write(lineCode));
@@ -81,13 +98,16 @@ class SubwayEdgeLoaderIntegrationTest {
 	void 시각표로_열차_이동_구간을_만들고_같은_역끼리_환승을_만든다() {
 		loader().run(new DefaultApplicationArguments());
 
-		assertThat(edges()).containsExactlyInAnyOrder(
+		List<Long> mainStations = List.of(cityHall1, jonggak1, cityHall2, euljiro2);
+		assertThat(edges()).filteredOn(edge -> mainStations.contains((Long) edge.toArray()[0])).containsExactlyInAnyOrder(
 			tuple(cityHall1, jonggak1, "RIDE", new BigDecimal("2.50")),
 			tuple(jonggak1, cityHall1, "RIDE", new BigDecimal("2.50")),
 			tuple(cityHall2, euljiro2, "RIDE", new BigDecimal("2.00")),
 			// 이름·지역이 같은 시청 1호선·2호선은 양방향 환승
 			tuple(cityHall1, cityHall2, "TRANSFER", new BigDecimal("4.00")),
 			tuple(cityHall2, cityHall1, "TRANSFER", new BigDecimal("4.00")));
+		// 2호선 지선 8구간은 양방향으로 추정한다
+		assertThat(edges()).filteredOn(edge -> !mainStations.contains((Long) edge.toArray()[0])).hasSize(16);
 	}
 
 	@Test
