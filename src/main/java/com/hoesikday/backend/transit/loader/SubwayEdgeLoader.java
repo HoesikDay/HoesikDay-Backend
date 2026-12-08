@@ -4,6 +4,7 @@ import com.hoesikday.backend.transit.entity.EdgeKind;
 import com.hoesikday.backend.transit.kric.KricClient;
 import com.hoesikday.backend.transit.kric.KricRouteStation;
 import com.hoesikday.backend.transit.kric.KricStop;
+import com.hoesikday.backend.transit.loader.EstimatedRideEdges.Coordinate;
 import com.hoesikday.backend.transit.loader.KricStationMatcher.StationRow;
 import com.hoesikday.backend.transit.loader.KricTimetableStore.LineTimetable;
 import com.hoesikday.backend.transit.loader.KricTimetableStore.StationTimetable;
@@ -15,6 +16,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +40,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <ol>
  *   <li>노선마다 저장된 시각표 파일을 읽는다. 없으면 KRIC에서 받아 저장한다 ({@link KricTimetableStore})</li>
  *   <li>KRIC 역을 우리 역에 연결한다. 모르는 역이 있으면 DB를 건드리기 전에 멈춘다 ({@link KricStationMatcher})</li>
- *   <li>열차 순서로 이동 구간을 만든다 ({@link RideEdgeBuilder})</li>
+ *   <li>열차 순서로 이동 구간을 만든다 ({@link RideEdgeBuilder}). 시각표가 없는 2호선 지선은 좌표 거리로 추정한다
+ *       ({@link EstimatedRideEdges})</li>
  *   <li>이름·지역이 같은 역(호선만 다른 같은 역)끼리 환승 구간을 만든다. 시간은 설정값 하나를 쓴다</li>
  *   <li>한 트랜잭션에서 기존 구간을 지우고 새로 넣는다. 구간을 가리키는 데이터가 없어 ID가 바뀌어도 되고,
  *       같은 파일로 다시 적재하면 같은 결과가 된다</li>
@@ -60,7 +63,10 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 	/** 이보다 긴 구간은 데이터가 이상할 수 있어 경고로 남긴다 (역 사이가 10분 넘는 곳은 드물다) */
 	private static final BigDecimal SUSPICIOUS_MINUTES = BigDecimal.TEN;
 
-	private static final String STATIONS_SQL = "SELECT id, name, line, region FROM subway_stations";
+	private static final String STATIONS_SQL = """
+		SELECT id, name, line, region, ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude
+		  FROM subway_stations
+		""";
 	private static final String INSERT_SQL =
 		"INSERT INTO subway_edges (from_station_id, to_station_id, kind, minutes) VALUES (?, ?, ?, ?)";
 
@@ -80,8 +86,13 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 	@Override
 	public void run(ApplicationArguments args) {
 		long startedAt = System.nanoTime();
-		List<StationRow> stations = jdbcTemplate.query(STATIONS_SQL, (rs, rowNum) -> new StationRow(
-			rs.getLong("id"), rs.getString("name"), rs.getString("line"), rs.getString("region")));
+		List<StationRow> stations = new ArrayList<>();
+		Map<Long, Coordinate> coordinates = new HashMap<>();
+		jdbcTemplate.query(STATIONS_SQL, rs -> {
+			long id = rs.getLong("id");
+			stations.add(new StationRow(id, rs.getString("name"), rs.getString("line"), rs.getString("region")));
+			coordinates.put(id, new Coordinate(rs.getDouble("latitude"), rs.getDouble("longitude")));
+		});
 		if (stations.isEmpty()) {
 			throw new IllegalStateException("지하철역이 없습니다. 역을 먼저 적재하세요 (load-stations profile).");
 		}
@@ -100,16 +111,30 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 			.toList());
 
 		Map<String, RideEdgeBuilder.Result> ridesByLine = new LinkedHashMap<>();
-		timetables.forEach((lineCode, timetable) ->
-			ridesByLine.put(KricStationMatcher.lineName(lineCode), RideEdgeBuilder.build(trainStops(timetable, stationIds))));
+		Map<String, List<RideEdge>> estimatedByLine = new LinkedHashMap<>();
+		timetables.forEach((lineCode, timetable) -> {
+			String line = KricStationMatcher.lineName(lineCode);
+			RideEdgeBuilder.Result result = RideEdgeBuilder.build(trainStops(timetable, stationIds));
+			ridesByLine.put(line, result);
+			estimatedByLine.put(line, EstimatedRideEdges.estimate(line, result.edges(), idsByName(stations, line),
+				coordinates));
+		});
 		List<Edge> edges = new ArrayList<>();
-		ridesByLine.values().forEach(rides -> rides.edges().forEach(ride ->
-			edges.add(new Edge(ride.fromStationId(), ride.toStationId(), EdgeKind.RIDE, ride.minutes()))));
+		Stream.concat(ridesByLine.values().stream().map(RideEdgeBuilder.Result::edges), estimatedByLine.values().stream())
+			.forEach(rides -> rides.forEach(ride ->
+				edges.add(new Edge(ride.fromStationId(), ride.toStationId(), EdgeKind.RIDE, ride.minutes()))));
 		List<Edge> transfers = transfers(stations, properties.transferMinutes());
 		edges.addAll(transfers);
 
 		transactionTemplate.executeWithoutResult(status -> replace(edges));
-		logResult(ridesByLine, transfers.size(), stations, Duration.ofNanos(System.nanoTime() - startedAt));
+		logResult(ridesByLine, estimatedByLine, transfers.size(), stations,
+			Duration.ofNanos(System.nanoTime() - startedAt));
+	}
+
+	private static Map<String, Long> idsByName(List<StationRow> stations, String line) {
+		return stations.stream()
+			.filter(station -> station.line().equals(line))
+			.collect(Collectors.toMap(StationRow::name, StationRow::id));
 	}
 
 	/** 시각표 정차를 우리 역 ID로 바꾼다. 우리 역과 연결되지 않는 정차(수도권 밖 등)는 뺀다 */
@@ -169,19 +194,27 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 		});
 	}
 
-	private void logResult(Map<String, RideEdgeBuilder.Result> ridesByLine, int transfers, List<StationRow> stations,
-		Duration elapsed) {
+	private void logResult(Map<String, RideEdgeBuilder.Result> ridesByLine, Map<String, List<RideEdge>> estimatedByLine,
+		int transfers, List<StationRow> stations, Duration elapsed) {
 		Map<Long, StationRow> byId = stations.stream()
 			.collect(Collectors.toMap(StationRow::id, station -> station));
 		int rides = ridesByLine.values().stream().mapToInt(result -> result.edges().size()).sum();
+		int estimated = estimatedByLine.values().stream().mapToInt(List::size).sum();
 		log.info("지하철 구간 적재 완료: 소요 {}.{}초", elapsed.toSeconds(), String.format("%03d", elapsed.toMillisPart()));
-		log.info("  열차 이동 {}개, 환승 {}개", rides, transfers);
+		log.info("  열차 이동 {}개 (시각표 {}개 + 좌표 추정 {}개), 환승 {}개", rides + estimated, rides, estimated, transfers);
 		ridesByLine.forEach((line, result) -> {
-			List<RideEdge> edges = result.edges();
+			List<RideEdge> estimatedEdges = estimatedByLine.getOrDefault(line, List.of());
+			List<RideEdge> edges = Stream.concat(result.edges().stream(), estimatedEdges.stream()).toList();
 			long connected = edges.stream().flatMap(edge -> Stream.of(edge.fromStationId(),
 				edge.toStationId())).distinct().count();
 			long lineStations = stations.stream().filter(station -> station.line().equals(line)).count();
 			log.info("  {}: 구간 {}개, 이어진 역 {}/{}개", line, edges.size(), connected, lineStations);
+			if (!estimatedEdges.isEmpty()) {
+				log.info("    시각표가 없어 좌표 거리로 추정한 구간 {}개: {}", estimatedEdges.size(), estimatedEdges.stream()
+					.map(edge -> Objects.requireNonNull(byId.get(edge.fromStationId())).name() + "→"
+						+ Objects.requireNonNull(byId.get(edge.toStationId())).name() + " " + edge.minutes() + "분")
+					.toList());
+			}
 			edges.stream()
 				.filter(edge -> edge.minutes().compareTo(SUSPICIOUS_MINUTES) > 0)
 				.forEach(edge -> log.warn("    {}분이 넘는 구간: {} → {} {}분 (열차 {}편)", SUSPICIOUS_MINUTES,
