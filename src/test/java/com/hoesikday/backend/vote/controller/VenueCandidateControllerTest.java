@@ -261,7 +261,7 @@ class VenueCandidateControllerTest {
 	}
 
 	@Test
-	void 확정된_장소는_삭제할_수_없고_회식_정보에_이름이_나온다() throws Exception {
+	void 확정된_회식의_장소는_삭제할_수_없고_회식_정보에_이름이_나온다() throws Exception {
 		CreateRoomResponse room = createRoom(RoomType.FLASH);
 		long candidateId = addAndGetId(host.token(), room.roomId(),
 			"{\"name\":\"을지로 노가리\",\"stationId\":%d,\"category\":\"PUB\"}".formatted(yeoksamStation));
@@ -272,7 +272,7 @@ class VenueCandidateControllerTest {
 			.andExpect(jsonPath("$.data.candidates[0].canDelete").value(false));
 		remove(host.token(), room.roomId(), candidateId)
 			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.code").value("VOTE_409_5"));
+			.andExpect(jsonPath("$.code").value("VOTE_409_6"));
 		// 직접 입력한 장소도 확정되면 회식 정보에 이름이 나온다
 		mockMvc.perform(get("/api/rooms/{roomId}", room.roomId())
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + host.token()))

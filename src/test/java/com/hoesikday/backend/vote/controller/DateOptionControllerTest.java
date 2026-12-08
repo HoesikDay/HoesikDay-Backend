@@ -154,7 +154,7 @@ class DateOptionControllerTest {
 	}
 
 	@Test
-	void 확정된_날짜는_삭제할_수_없다() throws Exception {
+	void 확정된_회식의_날짜는_삭제할_수_없다() throws Exception {
 		CreateRoomResponse room = createRoom(RoomType.OFFICIAL);
 		long optionId = addAndGetId(host.token(), room.roomId(), TODAY.plusDays(7));
 		jdbcTemplate.update("UPDATE rooms SET confirmed_date_option_id = ? WHERE id = ?", optionId, room.roomId());
@@ -162,7 +162,7 @@ class DateOptionControllerTest {
 		list(host.token(), room.roomId()).andExpect(jsonPath("$.data.options[0].confirmed").value(true));
 		remove(host.token(), room.roomId(), optionId)
 			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.code").value("VOTE_409_2"));
+			.andExpect(jsonPath("$.code").value("VOTE_409_6"));
 		assertThat(activeOptionCount()).isEqualTo(1);
 	}
 
