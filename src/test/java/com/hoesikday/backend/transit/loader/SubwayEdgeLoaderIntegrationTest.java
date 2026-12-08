@@ -1,0 +1,154 @@
+package com.hoesikday.backend.transit.loader;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.support.PlaceFixtures;
+import com.hoesikday.backend.transit.kric.KricClient;
+import com.hoesikday.backend.transit.kric.KricRouteStation;
+import com.hoesikday.backend.transit.kric.KricStop;
+import com.hoesikday.backend.transit.loader.KricStationMatcher.UnmatchedStationsException;
+import com.hoesikday.backend.transit.loader.KricTimetableStore.LineTimetable;
+import com.hoesikday.backend.transit.loader.KricTimetableStore.StationTimetable;
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.assertj.core.groups.Tuple;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 구간 적재기를 실제 PostgreSQL(PostGIS) 컨테이너에 실행한다. KRIC API는 부르지 않는다:
+ * 모든 노선의 시각표 파일을 임시 폴더에 미리 만들어 두면 적재기는 파일만 읽는다.
+ * <p>
+ * 적재기 빈은 load-subway-edges profile에서만 만들어지므로(만들어지면 기동 때 바로 적재한다) 테스트마다 직접 생성한다.
+ */
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+class SubwayEdgeLoaderIntegrationTest {
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private TransactionTemplate transactionTemplate;
+
+	@Autowired
+	private KricClient kricClient;
+
+	@Autowired
+	private JsonMapper jsonMapper;
+
+	@TempDir
+	private Path dataDir;
+
+	private long cityHall1;
+	private long jonggak1;
+	private long cityHall2;
+	private long euljiro2;
+
+	@BeforeEach
+	void setUp() {
+		// subway_stations를 참조하는 구간·막차·사용자 집 근처역도 CASCADE로 함께 비운다
+		jdbcTemplate.execute("TRUNCATE subway_stations CASCADE");
+		cityHall1 = PlaceFixtures.station(jdbcTemplate, "시청", "1호선", 37.5657, 126.9769);
+		jonggak1 = PlaceFixtures.station(jdbcTemplate, "종각", "1호선", 37.5702, 126.9831);
+		cityHall2 = PlaceFixtures.station(jdbcTemplate, "시청", "2호선", 37.5640, 126.9770);
+		euljiro2 = PlaceFixtures.station(jdbcTemplate, "을지로입구", "2호선", 37.5660, 126.9822);
+
+		// 적재기는 모든 노선의 파일을 읽는다: 빈 파일을 깔아 두고 테스트에 쓰는 노선만 덮어쓴다
+		KricStationMatcher.LINES.keySet().forEach(lineCode -> write(lineCode));
+		write("1",
+			station("S1", "1", "151", "시청", stop("1001", "080000"), stop("1002", "081230")),
+			station("S1", "1", "152", "종각", stop("1001", "080230"), stop("1002", "081000")));
+		write("2",
+			station("S1", "2", "201", "시청", stop("2001", "090000")),
+			station("S1", "2", "202", "을지로입구", stop("2001", "090200")));
+	}
+
+	@Test
+	void 시각표로_열차_이동_구간을_만들고_같은_역끼리_환승을_만든다() {
+		loader().run(new DefaultApplicationArguments());
+
+		assertThat(edges()).containsExactlyInAnyOrder(
+			tuple(cityHall1, jonggak1, "RIDE", new BigDecimal("2.50")),
+			tuple(jonggak1, cityHall1, "RIDE", new BigDecimal("2.50")),
+			tuple(cityHall2, euljiro2, "RIDE", new BigDecimal("2.00")),
+			// 이름·지역이 같은 시청 1호선·2호선은 양방향 환승
+			tuple(cityHall1, cityHall2, "TRANSFER", new BigDecimal("4.00")),
+			tuple(cityHall2, cityHall1, "TRANSFER", new BigDecimal("4.00")));
+	}
+
+	@Test
+	void 다시_적재하면_기존_구간을_지우고_같은_결과로_만든다() {
+		loader().run(new DefaultApplicationArguments());
+		List<Tuple> first = edges();
+		// 시각표에 없는 구간이 남아 있으면 지운다
+		jdbcTemplate.update("INSERT INTO subway_edges (from_station_id, to_station_id, kind, minutes) "
+			+ "VALUES (?, ?, 'RIDE', 9.99)", euljiro2, jonggak1);
+
+		loader().run(new DefaultApplicationArguments());
+
+		assertThat(edges()).containsExactlyInAnyOrderElementsOf(first);
+	}
+
+	@Test
+	void 우리_역과_연결되지_않는_역이_있으면_구간을_건드리지_않고_멈춘다() {
+		loader().run(new DefaultApplicationArguments());
+		List<Tuple> before = edges();
+		write("2",
+			station("S1", "2", "201", "시청", stop("2001", "090000")),
+			station("S1", "2", "299", "새로생긴역", stop("2001", "090200")));
+
+		assertThatThrownBy(() -> loader().run(new DefaultApplicationArguments()))
+			.isInstanceOf(UnmatchedStationsException.class)
+			.hasMessageContaining("2호선 새로생긴역");
+		assertThat(edges()).hasSameSizeAs(before);
+	}
+
+	@Test
+	void 역이_없으면_역을_먼저_적재하라고_멈춘다() {
+		jdbcTemplate.execute("TRUNCATE subway_stations CASCADE");
+
+		assertThatThrownBy(() -> loader().run(new DefaultApplicationArguments()))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("load-stations");
+	}
+
+	private SubwayEdgeLoader loader() {
+		SubwayEdgeLoadProperties properties =
+			new SubwayEdgeLoadProperties(dataDir.toString(), false, BigDecimal.valueOf(4));
+		return new SubwayEdgeLoader(jdbcTemplate, transactionTemplate, properties, kricClient, jsonMapper);
+	}
+
+	private List<Tuple> edges() {
+		return jdbcTemplate.query("SELECT from_station_id, to_station_id, kind, minutes FROM subway_edges",
+			(rs, rowNum) -> tuple(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getBigDecimal(4)));
+	}
+
+	private void write(String lineCode, StationTimetable... stations) {
+		Path file = dataDir.resolve("weekday").resolve(lineCode + ".json");
+		file.getParent().toFile().mkdirs();
+		jsonMapper.writeValue(file.toFile(), new LineTimetable(lineCode, LocalDateTime.now(), List.of(stations)));
+	}
+
+	private static StationTimetable station(String operator, String lineCode, String stationCode, String name,
+		KricStop... stops) {
+		return new StationTimetable(new KricRouteStation(operator, lineCode, stationCode, name, 0), List.of(stops));
+	}
+
+	private static KricStop stop(String trainNo, String departure) {
+		return new KricStop(trainNo, null, departure);
+	}
+}
