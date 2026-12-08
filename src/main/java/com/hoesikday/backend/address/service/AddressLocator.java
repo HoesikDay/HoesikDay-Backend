@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.locationtech.jts.geom.Point;
 import org.springframework.stereotype.Service;
 
 /**
@@ -53,9 +54,32 @@ public class AddressLocator {
 			return new LocatedAddress(road, key, known.get().location());
 		}
 
+		return new LocatedAddress(road, key, fetchLocation(buildingKey));
+	}
+
+	/**
+	 * 주소 식별값만으로 좌표를 찾는다 (저장하지 않는 미리보기용). 행안부 좌표 API를 한 번 부른다.
+	 *
+	 * @throws AddressException 식별값이 없거나 형식 틀림(400 ADDRESS_400_3), 좌표 없음(400 ADDRESS_400_2),
+	 *                          행안부 장애(503 ADDRESS_503_2)
+	 */
+	public Point locate(String addressKey) {
+		if (isBlank(addressKey)) {
+			throw new AddressException(AddressErrorCode.ADDRESS_KEY_INVALID);
+		}
+		BuildingKey buildingKey;
+		try {
+			buildingKey = BuildingKey.parse(addressKey.strip());
+		} catch (IllegalArgumentException e) {
+			throw new AddressException(AddressErrorCode.ADDRESS_KEY_INVALID);
+		}
+		return fetchLocation(buildingKey);
+	}
+
+	/** 행안부 좌표(UTM-K)를 WGS84로 바꿔 돌려준다 */
+	private Point fetchLocation(BuildingKey buildingKey) {
 		return jusoCoordClient.find(buildingKey)
 			.map(coordinateTransformer::toWgs84)
-			.map(location -> new LocatedAddress(road, key, location))
 			.orElseThrow(() -> new AddressException(AddressErrorCode.ADDRESS_NOT_LOCATABLE));
 	}
 
