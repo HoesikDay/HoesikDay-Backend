@@ -15,13 +15,17 @@ import com.hoesikday.backend.room.entity.RoomType;
 import com.hoesikday.backend.room.service.RoomService;
 import com.hoesikday.backend.support.PlaceFixtures;
 import com.hoesikday.backend.support.TestAddresses;
+import com.hoesikday.backend.transit.service.LastTrainCalculator;
 import com.hoesikday.backend.transit.service.SubwayGraph;
 import com.hoesikday.backend.user.dto.CreateUserRequest;
 import com.hoesikday.backend.user.dto.CreateUserResponse;
 import com.hoesikday.backend.user.service.UserService;
 import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
 import com.hoesikday.backend.vote.service.VenueVoteService;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.temporal.TemporalAdjusters;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +43,10 @@ import org.springframework.test.web.servlet.ResultActions;
  * <p>
  * 지하철: 역삼 ↔ 강남(2호선) 1.5분, 강남 ↔ 교대 2분, 강남(신분당) ↔ 양재 3분, 양재 ↔ 판교 10분, 강남 환승 4분.
  * 회식 회사(테헤란로 152)의 가까운 역은 역삼이다.
+ * <p>
+ * 막차(평일): 역삼 00:10 → 강남 00:12 → 교대 00:15가 마지막 열차다. 양재 00:06 → 강남 00:09는 환승 4분이면 00:13이라
+ * 강남 00:12 열차를 놓친다. 그래서 양재에서 교대 가는 막차는 양재 23:30 → 강남 23:33 → (환승) 강남 00:12다.
+ * 휴일: 역삼 22:50 → 강남 → 교대 22:55뿐이다. 회식은 19시 시작 2시간이라 21시에 끝난다 (택시 할증 없음).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -62,6 +70,9 @@ class VenueTravelTimeControllerTest {
 
 	@Autowired
 	private SubwayGraph subwayGraph;
+
+	@Autowired
+	private LastTrainCalculator lastTrainCalculator;
 
 	private long gyodae;
 	private long yangjae;
@@ -95,6 +106,13 @@ class VenueTravelTimeControllerTest {
 		both(yangjae, pangyo, "10.00", "RIDE");
 		both(gangnam2, gangnamSinbundang, "4.00", "TRANSFER");
 		subwayGraph.reload();
+		connection("WEEKDAY", 0, yeoksam, "00:10", gangnam2, "00:12");
+		connection("WEEKDAY", 0, gangnam2, "00:12", gyodae, "00:15");
+		connection("WEEKDAY", 1, yangjae, "00:06", gangnamSinbundang, "00:09");
+		connection("WEEKDAY", 2, yangjae, "23:30", gangnamSinbundang, "23:33");
+		connection("HOLIDAY", 0, yeoksam, "22:50", gangnam2, "22:52");
+		connection("HOLIDAY", 0, gangnam2, "22:52", gyodae, "22:55");
+		lastTrainCalculator.reload();
 
 		host = createUser("박대리", gyodae, null, null);
 		pangyoHome = createUser("김팀장", null, TestAddresses.PANGYO, TestAddresses.PANGYO_KEY);
@@ -122,7 +140,9 @@ class VenueTravelTimeControllerTest {
 	@AfterEach
 	void tearDown() {
 		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
+		jdbcTemplate.update("DELETE FROM holidays WHERE name = '테스트 공휴일'");
 		subwayGraph.reload();
+		lastTrainCalculator.reload();
 	}
 
 	@Test
@@ -176,6 +196,52 @@ class VenueTravelTimeControllerTest {
 	}
 
 	@Test
+	void 내_막차와_택시비를_후보마다_준다() throws Exception {
+		travelTimes(host.token())
+			.andExpect(status().isOk())
+			// 자정을 넘긴 막차
+			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").value("00:10"))
+			// 양재역의 마지막 열차(00:06)가 아니라 강남에서 갈아탈 열차까지 이어지는 23:30
+			.andExpect(jsonPath("$.data.candidates[1].myLastTrain").value("23:30"))
+			.andExpect(jsonPath("$.data.candidates[2].myLastTrain").isEmpty())
+			// 택시: 역삼 숯불갈비 → 교대역 직선 2,153m × 1.3 → 5,800원, 양재역 → 교대역 2,033m × 1.3 → 5,600원
+			.andExpect(jsonPath("$.data.candidates[0].myTaxiFare").value(5_800))
+			.andExpect(jsonPath("$.data.candidates[1].myTaxiFare").value(5_600))
+			// 역이 없는 가게도 택시비는 가게 좌표로 계산한다
+			.andExpect(jsonPath("$.data.candidates[2].myTaxiFare").isNumber());
+
+		// 판교 집: 시각표로 이어지지 않아 막차는 모르지만 택시비는 준다
+		travelTimes(pangyoHome.token())
+			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").isEmpty())
+			.andExpect(jsonPath("$.data.candidates[0].myTaxiFare").isNumber());
+		// 집 정보가 없으면 둘 다 null
+		travelTimes(noHome.token())
+			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").isEmpty())
+			.andExpect(jsonPath("$.data.candidates[0].myTaxiFare").isEmpty());
+		// 장소와 집이 같은 역이면 막차가 없다
+		travelTimes(declined.token())
+			.andExpect(jsonPath("$.data.candidates[1].myLastTrain").isEmpty());
+	}
+
+	@Test
+	void 확정_날짜가_토요일_일요일_공휴일이면_휴일_시각표로_막차를_계산한다() throws Exception {
+		LocalDate today = LocalDate.now();
+		confirmDate(today.with(TemporalAdjusters.next(DayOfWeek.SUNDAY)));
+		travelTimes(host.token()).andExpect(jsonPath("$.data.candidates[0].myLastTrain").value("22:50"));
+
+		LocalDate wednesday = today.with(TemporalAdjusters.next(DayOfWeek.WEDNESDAY));
+		jdbcTemplate.update("DELETE FROM holidays WHERE date = ?", wednesday);
+		jdbcTemplate.update("INSERT INTO holidays (date, name) VALUES (?, '테스트 공휴일')", wednesday);
+		confirmDate(wednesday);
+		travelTimes(host.token()).andExpect(jsonPath("$.data.candidates[0].myLastTrain").value("22:50"));
+
+		LocalDate thursday = today.with(TemporalAdjusters.next(DayOfWeek.THURSDAY));
+		jdbcTemplate.update("DELETE FROM holidays WHERE date = ?", thursday);
+		confirmDate(thursday);
+		travelTimes(host.token()).andExpect(jsonPath("$.data.candidates[0].myLastTrain").value("00:10"));
+	}
+
+	@Test
 	void 불참을_취소하면_평균과_최장에_다시_들어간다() throws Exception {
 		roomService.updateMyMembership(declined.userId(), room.roomId(),
 			new UpdateMyMembershipRequest(null, null, null, true));
@@ -197,6 +263,29 @@ class VenueTravelTimeControllerTest {
 		travelTimes(stranger.token())
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("ROOM_404"));
+	}
+
+	/** 확정 날짜만 바꾼다 (막차 요일 구분 확인용) */
+	private void confirmDate(LocalDate date) {
+		Long hostMemberId = jdbcTemplate.queryForObject(
+			"SELECT id FROM room_members WHERE room_id = ? AND user_id = ?", Long.class, room.roomId(), host.userId());
+		jdbcTemplate.update("INSERT INTO date_options (room_id, added_by, date, created_at) VALUES (?, ?, ?, now())",
+			room.roomId(), hostMemberId, date);
+		jdbcTemplate.update("UPDATE rooms SET confirmed_date_option_id = (SELECT max(id) FROM date_options) WHERE id = ?",
+			room.roomId());
+	}
+
+	private void connection(String dayType, int trip, long from, String departure, long to, String arrival) {
+		jdbcTemplate.update("INSERT INTO train_connections (day_type, trip, from_station_id, departure_seconds, "
+				+ "to_station_id, arrival_seconds) VALUES (?, ?, ?, ?, ?, ?)", dayType, trip, from,
+			serviceSeconds(departure), to, serviceSeconds(arrival));
+	}
+
+	/** "HH:mm" → 운행일 기준 초 (03시 전은 다음 날) */
+	private static int serviceSeconds(String clock) {
+		String[] parts = clock.split(":");
+		int seconds = Integer.parseInt(parts[0]) * 3600 + Integer.parseInt(parts[1]) * 60;
+		return seconds < 3 * 3600 ? seconds + 24 * 3600 : seconds;
 	}
 
 	private long addCandidate(AddVenueCandidateRequest request) {

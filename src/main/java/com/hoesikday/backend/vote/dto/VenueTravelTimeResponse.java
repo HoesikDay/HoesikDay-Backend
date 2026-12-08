@@ -3,9 +3,10 @@ package com.hoesikday.backend.vote.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * 장소 후보 하나의 이동 시간 (지하철 역 사이 시간만, 도보·배차 간격 제외한 추정치). 분은 반올림한 정수다.
+ * 장소 후보 하나의 이동 시간 (지하철 역 사이 시간만, 도보·배차 간격 제외한 추정치)과 내 막차·택시비.
+ * 분은 반올림한 정수다.
  */
-@Schema(description = "장소 후보 하나의 이동 시간 (역 사이 지하철 시간 추정치, 분 단위 반올림)")
+@Schema(description = "장소 후보 하나의 이동 시간 (역 사이 지하철 시간 추정치, 분 단위 반올림)과 내 막차·택시비")
 public record VenueTravelTimeResponse(
 
 	@Schema(description = "장소 후보 ID (장소 후보 목록의 candidateId)", example = "31")
@@ -27,6 +28,16 @@ public record VenueTravelTimeResponse(
 	Integer longestCommuteMinutes,
 
 	@Schema(description = "귀가 평균·최장에 들어간 참석자 수 (집 정보가 없는 사람, 불참자는 빠진다)", example = "5")
-	int commuteMemberCount
+	int commuteMemberCount,
+
+	@Schema(description = "내 막차: 장소 역에서 이 시각까지 지하철을 타면 그날 안에 내 집 역에 갈 수 있다 (HH:mm, 실제 열차 "
+		+ "시각표로 환승까지 계산). 확정 날짜의 요일(토·일·공휴일은 휴일 시각표), 확정 전이면 평일 기준. "
+		+ "집 정보가 없거나, 장소와 집이 같은 역이거나, 그날 안에 갈 수 없거나, 시각표가 없는 역이면 null",
+		example = "23:42", nullable = true)
+	String myLastTrain,
+
+	@Schema(description = "내 택시비: 장소 → 내 집 예상 요금(원). 서울 중형택시 요금, 직선거리 × 1.3, 회식이 끝나는 "
+		+ "시각 기준 심야 할증, 100원 단위. 집 정보가 없으면 null", example = "9800", nullable = true)
+	Integer myTaxiFare
 ) {
 }
