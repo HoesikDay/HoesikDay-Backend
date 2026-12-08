@@ -57,7 +57,7 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 | 방장 설정 | `PATCH /api/rooms/{roomId}`(이름·회사·시간·예산·"안 돼요" 익명), `PATCH /api/rooms/{roomId}/members/{memberId}/required`(필수, 공식만) |
 | 날짜 후보 달력 | `GET /api/holidays?from=2026-12-01&to=2027-01-31`(공휴일, 최대 366일) |
 | 일정 탭 (날짜 투표) | `GET /api/rooms/{roomId}/date-options`(후보 + 현황), `POST`·`DELETE .../date-options/{id}`(후보 추가·삭제), `PUT`·`DELETE .../date-options/{id}/votes/me`(내 응답 저장·취소), `GET .../date-options/{id}/non-voters`(미응답 멤버) |
-| 장소 탭 (장소 투표) | `GET /api/rooms/{roomId}/restaurants?query=`(음식점 검색, 회식 회사에서 가까운 순), `GET /api/rooms/{roomId}/venue-candidates`(후보 + 현황), `POST`·`DELETE .../venue-candidates/{id}`(후보 추가·삭제), `PUT`·`DELETE .../venue-candidates/{id}/votes/me`(투표·취소) |
+| 장소 탭 (장소 투표) | `GET /api/rooms/{roomId}/restaurants?query=`(음식점 검색, 회식 회사에서 가까운 순), `GET /api/rooms/{roomId}/venue-candidates`(후보 + 현황), `POST`·`DELETE .../venue-candidates/{id}`(후보 추가·삭제), `PUT`·`DELETE .../venue-candidates/{id}/votes/me`(투표·취소), `GET .../venue-candidates/travel-times`(후보별 회사에서·내 귀가·귀가 평균·최장) |
 | 확정 탭 | `PUT /api/rooms/{roomId}/confirmation`(날짜·장소 확정·바꾸기, 방장만), `DELETE /api/rooms/{roomId}/confirmation`(확정 취소, 방장만) |
 
 - **회사와 술 여부는 회식마다 따로 저장**합니다(`room_members`). 내 정보(`users`)의 회사·음주 여부는 다음 회식에 미리 채우는 기본값이고, 내 정보 회사는 비어 있을 때 처음 만들거나 참여한 회식의 회사로 채운 뒤에는 내 정보 수정에서만 바뀝니다.
@@ -67,6 +67,8 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
   - 집은 근처역과 주소 중 하나만 저장합니다. 집이 주소면 내 정보 조회 때 가장 가까운 역(10km 안)을 `homeNearestStation`으로 계산해 줍니다(저장하지 않음).
   - 저장하기 전, 주소를 고른 직후에는 `GET /api/addresses/nearest-station?addressKey=`로 같은 기준의 가까운 역을 미리 볼 수 있습니다(토큰 없음, 고른 주소 하나에만 부름). 식별값이 없거나 틀리면 400 `ADDRESS_400_3`.
 - 다른 참여자의 집과 회사는 어떤 응답에도 나오지 않습니다. 회식 상세의 `me`에만 본인 집이 있습니다.
+- **장소 후보별 이동 시간**(`GET /api/rooms/{roomId}/venue-candidates/travel-times`)은 역 사이 지하철 시간만 계산한 추정치입니다(도보·배차 간격·버스 제외, 분 반올림). 회사에서 = 회식 회사의 가까운 역 → 후보 역, 귀가 = 후보 역 → 집 역(근처역 또는 집 주소의 가까운 역). 귀가 평균·최장은 지금 참석 중이고 계산할 수 있는 멤버로만 내며(`commuteMemberCount`명 기준), 다른 멤버의 개별 시간은 주지 않습니다. 후보 목록과는 `candidateId`로 합칩니다.
+  - 지하철 그래프(`subway_edges`)는 서버가 뜰 때 메모리에 올립니다. **구간을 다시 적재하면 서버를 다시 켜야** 반영됩니다. 출발 역 하나에서 다익스트라를 한 번 돌리면 모든 후보까지의 시간이 나오므로, 계산은 후보 수와 상관없이 회사 1번 + 참석자 수만큼입니다. 귀가(여러 장소 → 한 집)는 간선을 뒤집은 그래프에서 집을 출발점으로 계산합니다(6호선 응암 순환처럼 한 방향 구간이 있어서).
 - 초대 링크에는 회식 ID 대신 초대 코드(`code`)를 쓰고, 참여한 뒤의 회식 API는 회식 ID를 씁니다.
 - 참석(`attending`)은 기본 참석이고, 갑작스러운 사정으로 회식에 못 갈 때 불참으로 바꿉니다. 날짜 투표의 돼요/애매해요/안 돼요와는 다른 값입니다.
 - 권한: 참여자가 아니면(나감·삭제 포함) 404 `ROOM_404`, 방장 전용 API를 일반 참여자가 부르면 403 `ROOM_403_2`, 방장의 나가기는 403 `ROOM_403_1`입니다.
@@ -298,3 +300,33 @@ SELECT f.name, t.name, e.minutes
   JOIN subway_stations t ON t.id = e.to_station_id
  WHERE e.kind = 'RIDE' AND f.name = '역삼' AND f.line = '2호선';
 ```
+
+## 부하 테스트 (이동 시간 API 기준값)
+
+장소 후보별 이동 시간 API의 **동기 계산 기준값**입니다. 나중에 Redis 캐시·Kafka 미리 계산을 붙인 뒤 같은 스크립트로 비교합니다.
+
+1. 로컬 DB에 역·지하철 구간을 적재합니다 (위 "지하철역 데이터 적재", "지하철 구간 적재").
+2. SQL 로그를 끄고 서버를 켭니다. 기본 설정은 SQL과 바인딩 값을 모두 찍어 응답 시간이 크게 늘어납니다.
+   ```bash
+   ./gradlew bootRun --args='--logging.level.org.hibernate.SQL=warn --logging.level.org.hibernate.orm.jdbc.bind=warn'
+   ```
+3. k6를 실행합니다 (설치하지 않았으면 Docker). `VUS`(동시 사용자, 기본 20), `DURATION`(기본 30s)으로 바꿀 수 있습니다.
+   ```bash
+   docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run - < perf/venue-travel-times.js
+   ```
+
+- `setup`이 실제 API로 데이터를 만듭니다: 집 근처역이 서로 다른 사용자 10명 → 회식 1개(회사 테헤란로 152) → 9명 참여 → 서울 곳곳의 역에 장소 후보 10개(직접 입력). 회식 만들기·참여가 행안부 좌표 API를 부르므로 `.env`에 `JUSO_COORD_API_KEY`가 있어야 합니다.
+- 만든 사용자·회식(이름 `부하1`~`부하10`, `부하 테스트 회식`)은 로컬 DB에 남습니다. 필요 없으면 지웁니다.
+
+### 기준값 (2026-12-08, 동기 계산)
+
+로컬 Windows PC 한 대에서 서버·PostgreSQL(Docker)·k6(Docker)를 함께 실행했습니다. 참여자 10명 × 후보 10개, 동시 사용자 20명, 30초.
+
+| 항목 | 값 |
+|---|---|
+| 처리량 | 873 req/s (30초 동안 26,763건, 실패 0건) |
+| 응답 시간 평균 / 중앙값 | 22.1ms / 19.9ms |
+| p90 / p95 / p99 | 29.1ms / 38.2ms / 62.0ms |
+| 최대 | 131.5ms |
+
+요청 한 번에 다익스트라 11번(회사 1 + 참석자 10)과 DB 조회(멤버, 후보, 회사의 가까운 역)를 합니다.
