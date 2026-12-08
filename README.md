@@ -9,6 +9,18 @@ docker compose up -d
 - 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다. Spring은 properties 형식으로 읽으므로 **주석은 줄 맨 앞 `#`으로 따로 한 줄**에 쓰고(값 뒤에 `# 설명`을 붙이면 값에 포함됩니다), 값을 따옴표로 감싸지 않습니다.
 - 프론트 주소는 `.env`의 `FRONTEND_ORIGIN`으로 정합니다(CORS, 기본값 `http://localhost:3000`, 여러 개면 쉼표로 구분).
 - 행안부 도로명주소 API 승인키(business.juso.go.kr): `JUSO_SEARCH_API_KEY`(도로명주소 검색 API), `JUSO_COORD_API_KEY`(좌표제공 검색 API). 테스트는 행안부를 가짜 서버로 대신하므로 키 없이도 통과합니다.
+- 국가철도공단 철도산업정보센터 서비스 키(data.kric.go.kr, 도시철도 전체노선정보·열차별 운행시각표·역사별 환승정보 활용신청, 세 API가 같은 키): `KRIC_API_KEY`. 지하철 구간을 적재할 때만 씁니다. 키에 `# HoesikDay-Backend
+
+## 로컬 DB
+
+```bash
+docker compose up -d
+```
+
+- 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다. Spring은 properties 형식으로 읽으므로 **주석은 줄 맨 앞 `#`으로 따로 한 줄**에 쓰고(값 뒤에 `# 설명`을 붙이면 값에 포함됩니다), 값을 따옴표로 감싸지 않습니다.
+- 프론트 주소는 `.env`의 `FRONTEND_ORIGIN`으로 정합니다(CORS, 기본값 `http://localhost:3000`, 여러 개면 쉼표로 구분).
+- 행안부 도로명주소 API 승인키(business.juso.go.kr): `JUSO_SEARCH_API_KEY`(도로명주소 검색 API), `JUSO_COORD_API_KEY`(좌표제공 검색 API). 테스트는 행안부를 가짜 서버로 대신하므로 키 없이도 통과합니다.
+가 들어 있어 docker compose가 `variable is not set` 경고를 내지만, compose는 DB 변수만 쓰므로 무시해도 됩니다(`$`로 바꾸면 Spring이 키를 잘못 읽습니다).
 - 공공데이터포털 일반 인증키(data.go.kr, "한국천문연구원_특일 정보" 활용신청): `DATA_GO_KR_SERVICE_KEY`. Encoding 키·Decoding 키 어느 쪽이든 됩니다. 서버가 뜬 직후와 매일 새벽 4시(한국 시간)에 올해·내년 공휴일을 받아 `holidays` 테이블을 갱신합니다(키가 없거나 API가 실패하면 기존 데이터를 그대로 둡니다). 테스트와 데이터 적재 전용 실행에서는 갱신하지 않습니다(`holiday.sync.enabled=false`).
 - PostGIS 이미지(`postgis/postgis:17-3.5`)를 쓰고, 처음 볼륨을 만들 때 `docker/db/init/01-extensions.sql`이 `postgis`, `pg_trgm` 확장을 설치합니다.
 - 초기화 스크립트는 **볼륨을 처음 만들 때만** 실행됩니다. 확장이 없다는 오류(`type "geography" does not exist`)가 나면 볼륨을 다시 만드세요. 로컬 DB 데이터는 모두 지워집니다.
@@ -246,4 +258,43 @@ SELECT line, count(*) FROM subway_stations GROUP BY line ORDER BY line;
 
 -- 이름이 같은 다른 역은 지역으로 구분된다
 SELECT name, line, region FROM subway_stations WHERE name = '양평';
+```
+
+## 지하철 구간 적재
+
+역 사이 이동 시간과 환승을 `subway_edges` 테이블에 넣습니다. 이동 시간 계산과 막차에 씁니다.
+**지하철역을 먼저 적재해야 합니다** (위 "지하철역 데이터 적재").
+
+```bash
+./gradlew bootRun --args='--spring.profiles.active=load-subway-edges'
+```
+
+### 받기: KRIC → `data/kric/weekday/{노선 코드}.json`
+
+- 노선마다 도시철도 전체노선정보(역 목록)와 역별 **평일** 열차 시각표를 받아 파일로 저장합니다. 파일이 이미 있는 노선은 다시 받지 않습니다. 다시 받으려면 `--subway.load.refresh=true`를 붙이세요.
+- 처음에는 약 800번 호출해 수 분 걸립니다. 빠르게 연달아 부르면 KRIC이 JSON 대신 GIF 오류 페이지를 보내므로, 호출 사이에 간격(`kric.api.request-interval`)을 두고 실패하면 다시 시도합니다(`kric.api.max-attempts`).
+- 중간에 실패해도 다 받은 노선의 파일은 남아, 다시 실행하면 이어서 받습니다. `data/`는 커밋하지 않습니다.
+- 받는 노선: `KricStationMatcher.LINES` (수도권 23개 노선). 자기부상(`M1`)은 역 데이터에서 뺐고, GTX-A(`A`)는 역 데이터가 아직 없습니다.
+- 휴일 시각표는 받지 않습니다. 2호선은 평일 시각표만 있습니다(2026-12 확인).
+- **2호선 지선(성수~신설동, 신도림~까치산) 8개 역은 KRIC 시각표가 없습니다**(역 코드를 바꿔도 평일·휴일 모두 0건). 이 구간은 좌표 거리로 추정합니다(아래 넣기 2-1).
+
+### 넣기
+
+1. **KRIC 역 → 우리 역 연결** (`KricStationMatcher`): 노선 코드를 호선 이름으로 바꾸고(`K1` → 수인분당선), 역 이름은 역 정제와 같이 괄호 부제와 끝의 "역"을 뗍니다. 이름이 바뀐 역(신길온천 → 능길 등)은 별칭 표로 맞춥니다. 수도권 밖(1호선 충남, 경춘선 강원)과 역 데이터에서 뺀 역(마곡, 양원 등)은 넘어가고, **그 밖의 역이 연결되지 않으면 DB를 건드리지 않고 멈춥니다.** 새 역이나 이름이 바뀐 역이니, 역 데이터를 다시 적재하거나 별칭·제외 표를 고치세요.
+2. **열차 이동 구간** (`RideEdgeBuilder`): 시각표에는 방향·행선지가 없어, 같은 열차 번호의 정차를 시각순으로 이어 연속한 두 역을 구간으로 만듭니다. 시간은 그 구간을 지난 열차들의 **중앙값**(출발 시각 기준, 정차 시간 포함)입니다. 노선 순서가 아니라 열차 순서로 만들어 지선·순환선도 맞게 이어집니다. 다른 열차가 사이 역에 선 구간(**급행**이 건너뛴 구간)은 뺍니다. KRIC 시각표에는 열차 한두 편의 시각이 다른 역과 뒤바뀐 오류가 있어(5호선 5056 열차), 구간도 건너뛴 구간도 **열차 3편 이상**에서 나와야 인정합니다. 열차가 적은 구간은 로그에 경고로 남기고 빼되, 그 구간이 아니면 이어지지 않는 역을 잇는 구간(하루 2편인 경의중앙선 문산→운천 등)은 살립니다. 자정을 넘는 열차는 이어서 재고, 우리 역과 연결되지 않은 정차는 빼고 이어서 노선 중간의 빠진 역(마곡)은 앞뒤 역이 바로 이어집니다.
+   - 2-1. **시각표가 없는 구간 추정** (`EstimatedRideEdges`): 2호선 지선은 두 역의 직선거리 ÷ 2호선 시각표 구간들의 평균 속도(직선거리 합 ÷ 시간 합)로 시간을 정합니다. KRIC 노선정보의 역 순서는 본선과 지선이 섞여 있어, 지선의 역 순서는 코드의 표(`NO_TIMETABLE`)에 적었습니다. 시각표 구간이 있으면 추정하지 않고, 표의 역이 역 데이터에 없으면 멈춥니다. 로그에 추정한 구간이 따로 나옵니다.
+3. **환승**: 이름·지역이 같은 역(호선만 다른 같은 역, 역 검색 묶음과 같은 기준)끼리 양방향으로 만듭니다. KRIC 환승정보에는 거리·시간이 비어 있어 모든 환승에 같은 시간(`subway.load.transfer-minutes`, 기본 4분)을 씁니다.
+4. 한 트랜잭션에서 **기존 구간을 모두 지우고 새로 넣습니다.** 같은 파일로 다시 적재하면 같은 결과입니다. 다른 적재가 실행 중이면 실패합니다(advisory lock).
+
+### 적재 결과 확인
+
+로그에 노선마다 `구간 N개, 이어진 역 M/K개`가 나옵니다. 10분이 넘는 구간은 경고로 남깁니다.
+
+```sql
+-- 역삼 → 강남 (2호선)
+SELECT f.name, t.name, e.minutes
+  FROM subway_edges e
+  JOIN subway_stations f ON f.id = e.from_station_id
+  JOIN subway_stations t ON t.id = e.to_station_id
+ WHERE e.kind = 'RIDE' AND f.name = '역삼' AND f.line = '2호선';
 ```
