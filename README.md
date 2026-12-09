@@ -59,6 +59,7 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 | 일정 탭 (날짜 투표) | `GET /api/rooms/{roomId}/date-options`(후보 + 현황), `POST`·`DELETE .../date-options/{id}`(후보 추가·삭제), `PUT`·`DELETE .../date-options/{id}/votes/me`(내 응답 저장·취소), `GET .../date-options/{id}/non-voters`(미응답 멤버) |
 | 장소 탭 (장소 투표) | `GET /api/rooms/{roomId}/restaurants?query=`(음식점 검색, 회식 회사에서 가까운 순), `GET /api/rooms/{roomId}/venue-candidates`(후보 + 현황), `POST`·`DELETE .../venue-candidates/{id}`(후보 추가·삭제), `PUT`·`DELETE .../venue-candidates/{id}/votes/me`(투표·취소), `GET .../venue-candidates/travel-times`(후보별 회사에서·내 귀가·귀가 평균·최장·내 막차·택시비), `GET /api/rooms/{roomId}/areas`(추천 동네, 최대 5곳), `GET .../areas/{stationId}/restaurants?category=`(동네 음식점, 역에서 가까운 순) |
 | 확정 탭 | `PUT /api/rooms/{roomId}/confirmation`(날짜·장소 확정·바꾸기, 방장만), `DELETE /api/rooms/{roomId}/confirmation`(확정 취소, 방장만) |
+| 회식방 실시간 | `GET /api/rooms/{roomId}/events`(SSE, 바뀐 종류만 보냄) |
 
 - **회사와 술 여부는 회식마다 따로 저장**합니다(`room_members`). 내 정보(`users`)의 회사·음주 여부는 다음 회식에 미리 채우는 기본값이고, 내 정보 회사는 비어 있을 때 처음 만들거나 참여한 회식의 회사로 채운 뒤에는 내 정보 수정에서만 바뀝니다.
 - 이름·집·못 먹는 음식은 내 정보 하나를 모든 회식이 같이 씁니다.
@@ -77,6 +78,12 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
   - "이 동네 가게 보기"(`GET /api/rooms/{roomId}/areas/{stationId}/restaurants`)는 역 묶음의 어느 역에서든 1km 안인 영업 중인 가게를 역에서 가까운 순으로 20건씩 줍니다. `category`로 종류를 거르고, 응답 모양은 음식점 검색과 같습니다(`distanceMeters`만 역에서의 거리).
 - 초대 링크에는 회식 ID 대신 초대 코드(`code`)를 쓰고, 참여한 뒤의 회식 API는 회식 ID를 씁니다.
 - 참석(`attending`)은 기본 참석이고, 갑작스러운 사정으로 회식에 못 갈 때 불참으로 바꿉니다. 날짜 투표의 돼요/애매해요/안 돼요와는 다른 값입니다.
+- **회식방 실시간 반영**(`GET /api/rooms/{roomId}/events`, SSE)은 회식방이 바뀌면 **바뀐 종류만** 보냅니다(`event: VENUE_CANDIDATES_CHANGED`, `data: {"type":"VENUE_CANDIDATES_CHANGED"}`). 화면은 종류를 받으면 해당 API를 다시 부릅니다. 응답이 사람마다 달라서(내 귀가·막차, 삭제 권한, 익명 투표) 이벤트에 데이터를 담지 않습니다. 종류와 다시 부를 API는 Swagger 설명에 있습니다.
+  - 인증은 다른 API와 같은 `Authorization` 헤더입니다. 브라우저 기본 EventSource는 헤더를 못 보내므로 fetch 기반 SSE로 연결합니다(기기 토큰은 만료가 없어 주소에 넣지 않습니다).
+  - 이벤트는 트랜잭션이 커밋된 뒤에 보냅니다(`@TransactionalEventListener(AFTER_COMMIT)`). 실패한 요청은 보내지 않고, 바꾼 사람 본인(다른 탭)에게도 보냅니다. 내 정보를 바꾸면(이름·못 먹는 음식·집) 내가 참여 중인 회식방 모두에 `MEMBERS_CHANGED`를 보냅니다.
+  - 연결되면 `CONNECTED`, 그 뒤 25초마다 `:heartbeat` 주석 줄이 옵니다. 30분 뒤 서버가 닫으며, 다시 연결하면 화면 데이터를 전부 다시 불러옵니다(놓친 이벤트를 다시 보내지 않음). 나가면 그 사람의 연결을, 삭제하면 `ROOM_DELETED`를 보낸 뒤 방의 연결을 모두 닫습니다.
+  - 연결 목록은 서버 메모리(`RoomEventHub`)에 둡니다(서버 1대 기준). 여러 대가 되면 Redis Pub/Sub으로 서버끼리 이벤트를 나눠야 합니다.
+  - SSE 연결이 끝날 때의 비동기 재디스패치(`DispatcherType.ASYNC`)는 `SecurityConfig`에서 열어 둡니다. 토큰 필터가 재디스패치에서 다시 돌지 않아, 막아 두면 응답을 보낸 뒤 Access Denied ERROR가 남습니다.
 - 권한: 참여자가 아니면(나감·삭제 포함) 404 `ROOM_404`, 방장 전용 API를 일반 참여자가 부르면 403 `ROOM_403_2`, 방장의 나가기는 403 `ROOM_403_1`입니다.
 - 방장이 회식 설정에서 회사를 바꿔도 이미 참여한 멤버의 회사는 그대로입니다(초대 미리보기의 방장 회사만 바뀜).
 - 날짜 후보 추가·삭제는 공식 회식은 방장만, 번개는 참여자 전원이 합니다. 지난 날짜는 추가할 수 없습니다.
