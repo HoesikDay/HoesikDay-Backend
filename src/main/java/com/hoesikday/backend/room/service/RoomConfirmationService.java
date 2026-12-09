@@ -3,6 +3,8 @@ package com.hoesikday.backend.room.service;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.event.RoomChangedEvent;
+import com.hoesikday.backend.room.event.RoomConfirmationChangedEvent;
+import com.hoesikday.backend.room.event.RoomConfirmationChangedEvent.Change;
 import com.hoesikday.backend.room.event.RoomEventType;
 import com.hoesikday.backend.room.exception.RoomErrorCode;
 import com.hoesikday.backend.room.exception.RoomException;
@@ -57,8 +59,16 @@ public class RoomConfirmationService {
 		if (dateOption.getDate().isBefore(LocalDate.now(clock))) {
 			throw new RoomException(RoomErrorCode.CONFIRM_PAST_DATE);
 		}
+		boolean wasConfirmed = room.isConfirmed();
+		boolean sameAsBefore = wasConfirmed && dateOption.getId().equals(room.confirmedDateOptionId())
+			&& venue.getId().equals(room.getConfirmedVenue().getId());
 		room.confirm(dateOption, venue, LocalDateTime.now(clock));
 		eventPublisher.publishEvent(RoomChangedEvent.of(roomId, RoomEventType.CONFIRMATION_CHANGED));
+		// 같은 날짜·장소로 다시 확정하면 바뀐 게 없으니 알리지 않는다
+		if (!sameAsBefore) {
+			eventPublisher.publishEvent(
+				new RoomConfirmationChangedEvent(roomId, userId, wasConfirmed ? Change.CHANGED : Change.CONFIRMED));
+		}
 	}
 
 	/**
@@ -71,7 +81,12 @@ public class RoomConfirmationService {
 	public void cancel(Long userId, Long roomId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		RoomAccess.requireHost(me);
+		boolean wasConfirmed = me.getRoom().isConfirmed();
 		me.getRoom().cancelConfirmation();
 		eventPublisher.publishEvent(RoomChangedEvent.of(roomId, RoomEventType.CONFIRMATION_CHANGED));
+		// 확정 전이었으면 취소된 게 없으니 알리지 않는다
+		if (wasConfirmed) {
+			eventPublisher.publishEvent(new RoomConfirmationChangedEvent(roomId, userId, Change.CANCELED));
+		}
 	}
 }

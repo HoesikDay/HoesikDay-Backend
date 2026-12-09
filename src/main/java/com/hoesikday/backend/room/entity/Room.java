@@ -127,6 +127,13 @@ public class Room extends BaseTimeEntity {
 	@Column(name = "confirmed_at")
 	private LocalDateTime confirmedAt;
 
+	/**
+	 * 시작 3시간 전 리마인드 알림을 보낸(또는 보내지 않기로 정한) 일시. 아직이면 null.
+	 * 두 번 보내지 않기 위해 남기고, 확정을 바꾸거나 취소하면 지워 새 일정으로 다시 보낸다
+	 */
+	@Column(name = "reminded_at")
+	private LocalDateTime remindedAt;
+
 	/** 삭제 일시 (soft delete) */
 	@Column(name = "deleted_at")
 	private LocalDateTime deletedAt;
@@ -191,6 +198,8 @@ public class Room extends BaseTimeEntity {
 		this.confirmedDateOption = requireNonNull(dateOption, "dateOption은 필수입니다.");
 		this.confirmedVenue = requireNonNull(venue, "venue는 필수입니다.");
 		this.confirmedAt = requireNonNull(now, "now는 필수입니다.");
+		// 일정이 바뀌었을 수 있으니 리마인드를 새 일정으로 다시 보낸다
+		this.remindedAt = null;
 	}
 
 	/** 확정을 취소한다 (다시 투표할 수 있게 된다) */
@@ -198,6 +207,18 @@ public class Room extends BaseTimeEntity {
 		this.confirmedDateOption = null;
 		this.confirmedVenue = null;
 		this.confirmedAt = null;
+		this.remindedAt = null;
+	}
+
+	/** 시작 3시간 전 리마인드를 처리했다고 남긴다 (보냈거나, 늦게 확정돼 보내지 않기로 했거나) */
+	public void markReminded(LocalDateTime now) {
+		this.remindedAt = requireNonNull(now, "now는 필수입니다.");
+	}
+
+	/** 확정된 회식의 시작 일시 (확정 전이면 null) */
+	public LocalDateTime confirmedStartAt() {
+		LocalDate date = confirmedDate();
+		return date == null || timeStart == null ? null : date.atTime(timeStart);
 	}
 
 	/** 날짜·장소가 확정됐는지. 확정은 둘을 함께 저장하지만, 한쪽만 남은 데이터도 확정으로 보고 잠근다 */
