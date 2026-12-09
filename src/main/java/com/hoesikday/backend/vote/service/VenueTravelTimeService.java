@@ -69,8 +69,9 @@ public class VenueTravelTimeService {
 			return new VenueTravelTimesResponse(List.of());
 		}
 
-		Optional<Reach> fromOffice = nearestStationId(room.getOfficeLocation()).map(subwayGraph::from);
-		Optional<Long> myHomeStationId = homeStationId(me.getUser());
+		Optional<Reach> fromOffice = stationService.nearestStationId(room.getOfficeLocation())
+			.map(subwayGraph::from);
+		Optional<Long> myHomeStationId = stationService.homeStationId(me.getUser());
 		Optional<Reach> myCommute = myHomeStationId.map(subwayGraph::to);
 		List<Long> candidateStationIds = candidates.stream()
 			.map(VenueCandidate::getStation)
@@ -91,7 +92,7 @@ public class VenueTravelTimeService {
 			}
 			Optional<Reach> commute = member.getId().equals(me.getId())
 				? myCommute
-				: homeStationId(member.getUser()).map(subwayGraph::to);
+				: stationService.homeStationId(member.getUser()).map(subwayGraph::to);
 			commute.ifPresent(commutes::add);
 		}
 
@@ -163,21 +164,6 @@ public class VenueTravelTimeService {
 			return null;
 		}
 		return String.format("%02d:%02d", seconds / 3600 % 24, seconds % 3600 / 60);
-	}
-
-	/** 집 역: 근처역으로 등록했으면 그 역, 주소로 등록했으면 그 좌표의 가장 가까운 역 (내 정보의 homeNearestStation과 같다) */
-	private Optional<Long> homeStationId(User user) {
-		if (user.getHomeType() == HomeType.STA) {
-			return Optional.ofNullable(user.getHomeStation()).map(SubwayStation::getId);
-		}
-		return nearestStationId(user.getHomeLocation());
-	}
-
-	private Optional<Long> nearestStationId(Point location) {
-		if (location == null) {
-			return Optional.empty();
-		}
-		return stationService.findNearest(location).map(SubwayStation::getId);
 	}
 
 	private static Integer round(OptionalDouble minutes) {

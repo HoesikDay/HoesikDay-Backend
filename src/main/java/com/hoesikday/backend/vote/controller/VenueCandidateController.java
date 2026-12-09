@@ -40,8 +40,8 @@ public class VenueCandidateController {
 			- 순서: 표 많은 순 → 먼저 올린 순
 			- 한 사람이 여러 후보에 투표할 수 있습니다.
 			- 집계에는 **지금 참석 중인 멤버**의 표만 셉니다. 불참으로 바꾼 멤버의 표는 보관만 하고 다시 참석하면 다시 셉니다.
-			- 이동 시간은 `GET /api/rooms/{roomId}/venue-candidates/travel-times`로 따로 받아 `candidateId`로 합칩니다.
-			  택시비·추천 동네는 아직 주지 않습니다.
+			- 이동 시간·내 막차·택시비는 `GET /api/rooms/{roomId}/venue-candidates/travel-times`로 따로 받아 `candidateId`로
+			  합칩니다. 추천 동네는 `GET /api/rooms/{roomId}/areas`입니다.
 			- 확정된 회식이면 `roomConfirmed: true`이고, 후보 추가·삭제와 투표가 잠겨 `canAdd`·`canVote`·`canDelete`가 false입니다.
 			- 참여 중이 아니면 404 `ROOM_404`입니다.
 			""")

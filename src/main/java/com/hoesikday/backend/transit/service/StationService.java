@@ -5,6 +5,8 @@ import com.hoesikday.backend.transit.dto.StationSearchResponse;
 import com.hoesikday.backend.transit.entity.StationRegion;
 import com.hoesikday.backend.transit.entity.SubwayStation;
 import com.hoesikday.backend.transit.repository.SubwayStationRepository;
+import com.hoesikday.backend.user.entity.HomeType;
+import com.hoesikday.backend.user.entity.User;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,6 +65,27 @@ public class StationService {
 		return subwayStationRepository.findNearest(
 				GeoPoints.latitude(location), GeoPoints.longitude(location), NEAREST_MAX_METERS)
 			.map(this::representativeOf);
+	}
+
+	/**
+	 * 집 역: 근처역으로 등록했으면 그 역, 주소로 등록했으면 그 좌표의 가장 가까운 역 (내 정보의 homeNearestStation과 같다).
+	 * 장소 후보 이동 시간과 추천 동네가 같은 기준으로 귀가 시간을 계산하도록 여기 한 곳에서 정한다.
+	 *
+	 * @return 집 정보가 없거나 가까운 역이 없으면 빈 값
+	 */
+	public Optional<Long> homeStationId(User user) {
+		if (user.getHomeType() == HomeType.STA) {
+			return Optional.ofNullable(user.getHomeStation()).map(SubwayStation::getId);
+		}
+		return nearestStationId(user.getHomeLocation());
+	}
+
+	/** 좌표의 가장 가까운 역 ID ({@link #findNearest}). 좌표가 없으면 빈 값 */
+	public Optional<Long> nearestStationId(Point location) {
+		if (location == null) {
+			return Optional.empty();
+		}
+		return findNearest(location).map(SubwayStation::getId);
 	}
 
 	/** 같은 이름·지역 묶음의 대표 역 (가장 작은 ID, 역 검색의 stationId와 같다) */
