@@ -22,6 +22,7 @@ import com.hoesikday.backend.transit.service.StationService;
 import com.hoesikday.backend.transit.service.SubwayGraph;
 import com.hoesikday.backend.transit.service.SubwayGraph.Reach;
 import com.hoesikday.backend.vote.repository.VenueCandidateRepository;
+import com.hoesikday.backend.vote.service.VoteRules;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -127,19 +128,21 @@ public class AreaService {
 	 * 추천 목록에 없는 역도 볼 수 있다.
 	 *
 	 * @param category null이면 모든 종류
+	 * @param keyword  가게 이름 검색어 (API의 query) (부분 일치). 없거나 공백뿐이면 모든 가게
 	 * @throws com.hoesikday.backend.room.exception.RoomException       참여 중이 아니면 404
 	 * @throws com.hoesikday.backend.transit.exception.TransitException 역이 없으면 404
 	 */
 	public AreaRestaurantsResponse restaurants(Long userId, Long roomId, Long stationId, RestaurantCategory category,
-		int page) {
-		Room room = roomAccess.activeMember(roomId, userId).getRoom();
+		String keyword, int page) {
+		RoomMember me = roomAccess.activeMember(roomId, userId);
+		Room room = me.getRoom();
 		SubwayStation station = subwayStationRepository.findById(stationId)
 			.orElseThrow(() -> new TransitException(TransitErrorCode.SUBWAY_STATION_NOT_FOUND));
 
 		int pageSize = RestaurantService.PAGE_SIZE;
 		// 다음 페이지가 있는지 알기 위해 한 건 더 읽는다 (음식점 검색과 같다)
 		List<RestaurantSearchRow> rows = restaurantRepository.findAroundStation(stationId,
-			AreaStations.RADIUS_METERS, category == null ? null : category.name(),
+			AreaStations.RADIUS_METERS, category == null ? null : category.name(), likePatternOrNull(keyword),
 			RestaurantService.STATION_MAX_METERS, pageSize + 1, (page - 1) * pageSize);
 		Set<Long> added = venueCandidateRepository.findRestaurantIds(room.getId());
 		List<RestaurantResponse> restaurants = rows.stream()
@@ -147,7 +150,13 @@ public class AreaService {
 			.map(row -> RestaurantResponse.of(row, added.contains(row.getId())))
 			.toList();
 		return new AreaRestaurantsResponse(StationSummaryResponse.of(stationService.representativeOf(station)),
-			page, rows.size() > pageSize, restaurants);
+			page, rows.size() > pageSize, VoteRules.canAddCandidatesNow(me), restaurants);
+	}
+
+	/** 검색어가 없거나 공백뿐이면 null(모든 가게), 아니면 이름 검색 패턴 */
+	private static String likePatternOrNull(String keyword) {
+		String stripped = keyword == null ? "" : keyword.strip();
+		return stripped.isEmpty() ? null : RestaurantService.likePattern(stripped);
 	}
 
 	/** 순위를 매기는 반올림 전 값 (fromOffice는 회사 좌표가 없으면 null) */

@@ -188,7 +188,7 @@ public class DateVoteService {
 			.sorted(OPTION_ORDER)
 			.toList();
 		boolean open = VoteRules.isOpen(room);
-		return new DateOptionsResponse(anonymous, !open, open && VoteRules.canAddCandidates(me),
+		return new DateOptionsResponse(anonymous, !open, VoteRules.canAddCandidatesNow(me),
 			open && me.isAttending(), voters.size(), options);
 	}
 

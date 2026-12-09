@@ -63,6 +63,8 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, Long> {
 	 *       가게마다 EXISTS로 역을 확인하면 가게 전체(약 9만 9천 곳)를 훑는다: 강남 기준 167ms → 18ms (2026-12-09 실측)</li>
 	 *   <li>두 노선 역 모두 1km 안인 가게는 두 번 나오므로 가게별로 묶어 가까운 거리만 남긴다</li>
 	 *   <li>category가 null이면 모든 종류다. 바인딩 타입을 알 수 없는 null이라 text로 CAST한다</li>
+	 *   <li>pattern이 null이면 모든 가게, 아니면 이름 검색이다 (%·_·\를 이스케이프한 '%검색어%').
+	 *       역 둘레 가게(수천 곳)를 공간 인덱스로 먼저 좁힌 뒤 거르므로 trigram 인덱스는 쓰지 않아도 된다</li>
 	 *   <li>붙이는 가까운 역은 기준 역과 다를 수 있다 (기준 역 1km 끝의 가게는 옆 역이 더 가깝다)</li>
 	 * </ul>
 	 */
@@ -79,6 +81,7 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, Long> {
 		  JOIN restaurants r ON ST_DWithin(r.location, a.location, :radiusMeters)
 		  WHERE r.closed_at IS NULL
 		    AND (CAST(:category AS text) IS NULL OR r.category = CAST(:category AS text))
+		    AND (CAST(:pattern AS text) IS NULL OR r.display_name ILIKE CAST(:pattern AS text) ESCAPE '\\')
 		  GROUP BY r.id
 		  ORDER BY distance, r.display_name, r.id
 		  LIMIT :limit OFFSET :offset
@@ -86,7 +89,7 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, Long> {
 		""" + SELECT_PAGE_WITH_NEAREST_STATION, nativeQuery = true)
 	List<RestaurantSearchRow> findAroundStation(@Param("stationId") long stationId,
 		@Param("radiusMeters") double radiusMeters, @Param("category") String category,
-		@Param("stationMaxMeters") double stationMaxMeters, @Param("limit") int limit, @Param("offset") int offset);
+		@Param("pattern") String pattern, @Param("stationMaxMeters") double stationMaxMeters, @Param("limit") int limit, @Param("offset") int offset);
 
 	/** 음식점 검색 결과 한 줄 (네이티브 쿼리 결과를 이름으로 받는다) */
 	interface RestaurantSearchRow {

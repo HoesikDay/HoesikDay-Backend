@@ -47,7 +47,7 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 | 방장 설정 | `PATCH /api/rooms/{roomId}`(이름·회사·시간·예산·"안 돼요" 익명), `PATCH /api/rooms/{roomId}/members/{memberId}/required`(필수, 공식만) |
 | 날짜 후보 달력 | `GET /api/holidays?from=2026-12-01&to=2027-01-31`(공휴일, 최대 366일) |
 | 일정 탭 (날짜 투표) | `GET /api/rooms/{roomId}/date-options`(후보 + 현황), `POST`·`DELETE .../date-options/{id}`(후보 추가·삭제), `PUT`·`DELETE .../date-options/{id}/votes/me`(내 응답 저장·취소), `GET .../date-options/{id}/non-voters`(미응답 멤버) |
-| 장소 탭 (장소 투표) | `GET /api/rooms/{roomId}/restaurants?query=`(음식점 검색, 회식 회사에서 가까운 순), `GET /api/rooms/{roomId}/venue-candidates`(후보 + 현황), `POST`·`DELETE .../venue-candidates/{id}`(후보 추가·삭제), `PUT`·`DELETE .../venue-candidates/{id}/votes/me`(투표·취소), `GET .../venue-candidates/travel-times`(후보별 회사에서·내 귀가·귀가 평균·최장·내 막차·택시비), `GET /api/rooms/{roomId}/areas`(추천 동네, 최대 5곳), `GET .../areas/{stationId}/restaurants?category=`(동네 음식점, 역에서 가까운 순) |
+| 장소 탭 (장소 투표) | `GET /api/rooms/{roomId}/restaurants?query=`(음식점 검색, 회식 회사에서 가까운 순, `canAdd`), `GET /api/rooms/{roomId}/venue-candidates`(후보 + 현황), `POST`·`DELETE .../venue-candidates/{id}`(후보 추가·삭제), `PUT`·`DELETE .../venue-candidates/{id}/votes/me`(투표·취소), `GET .../venue-candidates/travel-times`(후보별 회사에서·내 귀가·귀가 평균·최장·내 막차·택시비), `GET /api/rooms/{roomId}/areas`(추천 동네, 최대 5곳), `GET .../areas/{stationId}/restaurants?category=`(동네 음식점, 역에서 가까운 순) |
 | 확정 탭 | `PUT /api/rooms/{roomId}/confirmation`(날짜·장소 확정·바꾸기, 방장만), `DELETE /api/rooms/{roomId}/confirmation`(확정 취소, 방장만) |
 | 회식방 실시간 | `GET /api/rooms/{roomId}/events`(SSE, 바뀐 종류만 보냄) |
 | 알림 | `GET /api/push/public-key`(VAPID 공개키), `PUT /api/push/subscription`(알림 켜기), `DELETE /api/push/subscription`(알림 끄기) |
@@ -66,7 +66,8 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 - **추천 동네**(`GET /api/rooms/{roomId}/areas`, "여기서 모이면 공평해요")는 지하철역 묶음(호선만 다른 같은 역은 하나) 중 참석자 **귀가 평균이 짧은 순**(같으면 최장이 짧은 순)으로 최대 5곳입니다. 시간은 장소 후보 이동 시간과 같은 기준(같은 그래프·같은 집 역)이라, 추천 동네의 가게를 후보로 올리면 같은 숫자가 나옵니다.
   - 고르는 역: 회사에서 30분 안(회사 좌표가 없는 예전 회식은 조건 없음), 역에서 1km 안 영업 중인 가게 100곳 이상, 귀가에 들어간 참석자 모두가 지하철로 갈 수 있는 역. 음식점 데이터가 서울만 있어 경기·인천 역은 나오지 않습니다(2026-12-09 기준 서울 역 306개 중 300개가 후보).
   - 역별 가게 수는 서버가 뜰 때 한 번 셉니다(실측 0.5~0.6초, `AreaStations`). **음식점을 다시 적재하면 서버를 다시 켜야** 반영됩니다.
-  - "이 동네 가게 보기"(`GET /api/rooms/{roomId}/areas/{stationId}/restaurants`)는 역 묶음의 어느 역에서든 1km 안인 영업 중인 가게를 역에서 가까운 순으로 20건씩 줍니다. `category`로 종류를 거르고, 응답 모양은 음식점 검색과 같습니다(`distanceMeters`만 역에서의 거리).
+  - "이 동네 가게 보기"(`GET /api/rooms/{roomId}/areas/{stationId}/restaurants`)는 역 묶음의 어느 역에서든 1km 안인 영업 중인 가게를 역에서 가까운 순으로 20건씩 줍니다. `category`로 종류를 거르고 `query`로 가게 이름을 검색합니다(이름 부분 일치, 음식점 검색과 같은 파라미터). 응답 모양은 음식점 검색과 같습니다(`distanceMeters`만 역에서의 거리).
+  - 음식점 검색과 동네 음식점 응답의 `canAdd`는 지금 내가 장소 후보를 올릴 수 있는지입니다(장소 후보 목록의 `canAdd`와 같은 규칙: 공식 회식은 방장만, 번개는 누구나, 확정된 동안은 아무도). 화면은 false면 올리기 버튼을 숨기고, 후보 빼기는 장소 탭에서 합니다.
 - 초대 링크에는 회식 ID 대신 초대 코드(`code`)를 쓰고, 참여한 뒤의 회식 API는 회식 ID를 씁니다.
 - 참석(`attending`)은 기본 참석이고, 갑작스러운 사정으로 회식에 못 갈 때 불참으로 바꿉니다. 날짜 투표의 돼요/애매해요/안 돼요와는 다른 값입니다.
 - **회식방 실시간 반영**(`GET /api/rooms/{roomId}/events`, SSE)은 회식방이 바뀌면 **바뀐 종류만** 보냅니다(`event: VENUE_CANDIDATES_CHANGED`, `data: {"type":"VENUE_CANDIDATES_CHANGED"}`). 화면은 종류를 받으면 해당 API를 다시 부릅니다. 응답이 사람마다 달라서(내 귀가·막차, 삭제 권한, 익명 투표) 이벤트에 데이터를 담지 않습니다. 종류와 다시 부를 API는 Swagger 설명에 있습니다.

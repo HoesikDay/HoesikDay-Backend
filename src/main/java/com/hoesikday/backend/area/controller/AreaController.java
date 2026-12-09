@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -59,10 +60,12 @@ public class AreaController {
 
 			- 역 묶음(호선만 다른 같은 역)의 어느 역에서든 1km 안이면 나오고, 거리(`distanceMeters`)는 그중 가장 가까운 역까지입니다.
 			- 추천 목록에 없는 역도 볼 수 있습니다. `stationId`는 묶음의 어느 역 ID든 됩니다(응답의 `station`은 대표 역).
-			- `category`로 종류를 고를 수 있습니다(없으면 모든 종류).
+			- `query`로 가게 이름을 검색할 수 있습니다. 이름에 검색어가 들어 있으면(앞·중간·끝, 대소문자 무시) 나옵니다. 없거나 공백뿐이면 모든 가게입니다. 메뉴·주소로는 찾지 않습니다.
+			- `category`로 종류를 고를 수 있습니다(없으면 모든 종류). `query`와 함께 쓸 수 있습니다.
 			- 한 페이지 20건. `hasNext`가 true면 `page`를 늘려 다음 결과를 받습니다.
 			- 가게마다 붙는 가까운 역(`nearestStation`)은 기준 역과 다를 수 있습니다(1km 끝의 가게는 옆 역이 더 가깝습니다).
 			- `added: true`면 이미 이 회식의 후보입니다. 고른 가게는 장소 후보 추가(`restaurantId`)로 올립니다.
+			- `canAdd`는 지금 내가 후보를 올릴 수 있는지입니다(공식 회식은 방장만, 번개는 누구나, 확정된 동안은 아무도). false면 올리기 버튼을 숨깁니다.
 			- 참여 중이 아니면 404 `ROOM_404`, 없는 역이면 404 `TRANSIT_404_1`입니다.
 			""")
 	@GetMapping("/{stationId}/restaurants")
@@ -71,9 +74,11 @@ public class AreaController {
 		@Parameter(description = "역 ID (추천 동네의 stationId)", example = "21") @PathVariable Long stationId,
 		@Parameter(description = "종류 (없으면 모든 종류)", example = "MEAT")
 		@RequestParam(required = false) RestaurantCategory category,
+		@Parameter(description = "가게 이름 검색어 (없으면 모든 가게)", example = "곱창")
+		@RequestParam(defaultValue = "") @Size(max = 50, message = "검색어는 50자 이하로 입력하세요.") String query,
 		@Parameter(description = "페이지 (1부터)", example = "1")
 		@RequestParam(defaultValue = "1") @Min(value = 1, message = "page는 1 이상이어야 합니다.")
 		@Max(value = 100, message = "page는 100 이하여야 합니다.") int page) {
-		return ApiResponse.ok(areaService.restaurants(userId, roomId, stationId, category, page));
+		return ApiResponse.ok(areaService.restaurants(userId, roomId, stationId, category, query, page));
 	}
 }
