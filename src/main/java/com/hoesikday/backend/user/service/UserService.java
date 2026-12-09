@@ -16,6 +16,7 @@ import com.hoesikday.backend.user.dto.MyInfoResponse;
 import com.hoesikday.backend.user.dto.UpdateMyInfoRequest;
 import com.hoesikday.backend.user.entity.DeviceToken;
 import com.hoesikday.backend.user.entity.User;
+import com.hoesikday.backend.user.event.MyInfoChangedEvent;
 import com.hoesikday.backend.user.exception.UserErrorCode;
 import com.hoesikday.backend.user.exception.UserException;
 import com.hoesikday.backend.user.repository.DeviceTokenRepository;
@@ -24,6 +25,7 @@ import com.hoesikday.backend.user.token.DeviceTokens;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +42,7 @@ public class UserService {
 	private final SubwayStationRepository subwayStationRepository;
 	private final StationService stationService;
 	private final AddressLocator addressLocator;
+	private final ApplicationEventPublisher eventPublisher;
 
 	/**
 	 * 새 사용자를 내 정보와 함께 만들고 이 기기의 토큰을 발급한다.
@@ -126,6 +129,8 @@ public class UserService {
 			request.getDietTags() == null ? user.getDietTags() : Set.copyOf(request.getDietTags()),
 			request.getDietNote() == null ? user.getDietNote() : blankToNull(request.getDietNote().orElse(null)),
 			request.getDrinks() == null ? user.isDrinks() : request.getDrinks());
+		// 이름·못 먹는 음식·집은 내가 참여 중인 회식방 화면에도 나온다 (회식방 쪽이 받아 방마다 알린다)
+		eventPublisher.publishEvent(new MyInfoChangedEvent(userId));
 		return myInfoOf(user);
 	}
 

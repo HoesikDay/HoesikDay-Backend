@@ -10,6 +10,8 @@ import com.hoesikday.backend.room.dto.JoinRoomRequest;
 import com.hoesikday.backend.room.dto.JoinRoomResponse;
 import com.hoesikday.backend.room.dto.UpdateMyMembershipRequest;
 import com.hoesikday.backend.room.dto.UpdateRoomRequest;
+import com.hoesikday.backend.room.event.RoomChangedEvent;
+import com.hoesikday.backend.room.event.RoomEventType;
 import com.hoesikday.backend.room.event.RoomMemberLeftEvent;
 import com.hoesikday.backend.room.exception.RoomErrorCode;
 import com.hoesikday.backend.room.exception.RoomException;
@@ -134,6 +136,7 @@ public class RoomService {
 		}
 
 		fillOfficeIfEmpty(user, office);
+		eventPublisher.publishEvent(RoomChangedEvent.of(room.getId(), RoomEventType.MEMBERS_CHANGED));
 		return new JoinRoomResponse(room.getId());
 	}
 
@@ -153,6 +156,8 @@ public class RoomService {
 		me.leave();
 		// 이 회식의 내 투표를 지운다 (투표를 가진 쪽이 받아서 처리한다)
 		eventPublisher.publishEvent(new RoomMemberLeftEvent(me.getId()));
+		// 남은 멤버에게 알리고 나간 사람의 실시간 연결은 닫는다 (커밋 뒤)
+		eventPublisher.publishEvent(RoomChangedEvent.memberLeft(roomId, userId));
 	}
 
 	/**
@@ -166,6 +171,7 @@ public class RoomService {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		RoomAccess.requireHost(me);
 		me.getRoom().delete();
+		eventPublisher.publishEvent(RoomChangedEvent.of(roomId, RoomEventType.ROOM_DELETED));
 	}
 
 	/**
@@ -187,6 +193,7 @@ public class RoomService {
 		if (request.attending() != null) {
 			me.changeAttending(request.attending());
 		}
+		eventPublisher.publishEvent(RoomChangedEvent.of(roomId, RoomEventType.MEMBERS_CHANGED));
 	}
 
 	/**
@@ -219,6 +226,7 @@ public class RoomService {
 		if (request.getAnonymous() != null) {
 			room.changeAnonymous(request.getAnonymous());
 		}
+		eventPublisher.publishEvent(RoomChangedEvent.of(roomId, RoomEventType.ROOM_UPDATED));
 	}
 
 	/**
@@ -238,6 +246,7 @@ public class RoomService {
 			.filter(member -> member.getRoom().getId().equals(roomId) && !member.isLeft())
 			.orElseThrow(() -> new RoomException(RoomErrorCode.MEMBER_NOT_FOUND));
 		target.changeRequired(required);
+		eventPublisher.publishEvent(RoomChangedEvent.of(roomId, RoomEventType.ROOM_UPDATED));
 	}
 
 	/** 참여 버튼을 두 번 눌러 요청이 동시에 오면 둘 다 "아직 참여 안 함"으로 보고 저장하려 한다. 유니크 제약에 걸린 쪽은 409로 돌려준다 */

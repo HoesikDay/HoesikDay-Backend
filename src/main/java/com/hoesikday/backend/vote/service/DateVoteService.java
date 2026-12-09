@@ -3,6 +3,8 @@ package com.hoesikday.backend.vote.service;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.entity.RoomType;
+import com.hoesikday.backend.room.event.RoomChangedEvent;
+import com.hoesikday.backend.room.event.RoomEventType;
 import com.hoesikday.backend.room.exception.RoomException;
 import com.hoesikday.backend.room.repository.RoomMemberRepository;
 import com.hoesikday.backend.room.service.RoomAccess;
@@ -27,6 +29,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +51,7 @@ public class DateVoteService {
 	private final DateOptionRepository dateOptionRepository;
 	private final DateVoteRepository dateVoteRepository;
 	private final Clock clock;
+	private final ApplicationEventPublisher eventPublisher;
 
 	/** 날짜 후보 목록과 투표 현황 */
 	public DateOptionsResponse getDateOptions(Long userId, Long roomId) {
@@ -78,7 +82,7 @@ public class DateVoteService {
 		} catch (DataIntegrityViolationException e) {
 			throw new VoteException(VoteErrorCode.DUPLICATE_DATE);
 		}
-		return buildResponse(me);
+		return changed(me);
 	}
 
 	/**
@@ -94,7 +98,7 @@ public class DateVoteService {
 		DateOption option = findOption(me.getRoom(), dateOptionId);
 		VoteRules.requireOpen(me.getRoom());
 		option.delete();
-		return buildResponse(me);
+		return changed(me);
 	}
 
 	/**
@@ -110,7 +114,7 @@ public class DateVoteService {
 		VoteRules.requireOpen(me.getRoom());
 		VoteRules.requireAttending(me);
 		dateVoteRepository.upsert(option.getId(), me.getId(), answer.name(), LocalDateTime.now(clock));
-		return buildResponse(me);
+		return changed(me);
 	}
 
 	/**
@@ -127,7 +131,7 @@ public class DateVoteService {
 		VoteRules.requireOpen(me.getRoom());
 		VoteRules.requireAttending(me);
 		dateVoteRepository.deleteVote(option, me);
-		return buildResponse(me);
+		return changed(me);
 	}
 
 	/**
@@ -147,6 +151,13 @@ public class DateVoteService {
 			.sorted(VoteRules.MEMBER_ORDER)
 			.map(member -> VoterResponse.of(member, me.getId()))
 			.toList();
+	}
+
+	/** 회식방 구독자에게 날짜 후보가 바뀌었다고 알리고(트랜잭션 커밋 뒤에 보낸다) 응답을 만든다 */
+	private DateOptionsResponse changed(RoomMember me) {
+		eventPublisher.publishEvent(RoomChangedEvent.of(me.getRoom().getId(),
+			RoomEventType.DATE_OPTIONS_CHANGED));
+		return buildResponse(me);
 	}
 
 	/**

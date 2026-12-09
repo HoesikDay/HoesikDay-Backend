@@ -9,6 +9,8 @@ import com.hoesikday.backend.restaurant.service.RestaurantService;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.entity.RoomType;
+import com.hoesikday.backend.room.event.RoomChangedEvent;
+import com.hoesikday.backend.room.event.RoomEventType;
 import com.hoesikday.backend.room.exception.RoomErrorCode;
 import com.hoesikday.backend.room.exception.RoomException;
 import com.hoesikday.backend.room.repository.RoomMemberRepository;
@@ -37,6 +39,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,6 +64,7 @@ public class VenueVoteService {
 	private final SubwayStationRepository subwayStationRepository;
 	private final StationService stationService;
 	private final Clock clock;
+	private final ApplicationEventPublisher eventPublisher;
 
 	/** 장소 후보 목록과 투표 현황 */
 	public VenueCandidatesResponse getCandidates(Long userId, Long roomId) {
@@ -87,7 +91,7 @@ public class VenueVoteService {
 		} catch (DataIntegrityViolationException e) {
 			throw new VoteException(VoteErrorCode.DUPLICATE_VENUE);
 		}
-		return buildResponse(me);
+		return changed(me);
 	}
 
 	/**
@@ -107,7 +111,7 @@ public class VenueVoteService {
 		}
 		VoteRules.requireOpen(me.getRoom());
 		candidate.delete();
-		return buildResponse(me);
+		return changed(me);
 	}
 
 	/**
@@ -123,7 +127,7 @@ public class VenueVoteService {
 		VoteRules.requireOpen(me.getRoom());
 		VoteRules.requireAttending(me);
 		venueVoteRepository.insertIfAbsent(candidate.getId(), me.getId(), LocalDateTime.now(clock));
-		return buildResponse(me);
+		return changed(me);
 	}
 
 	/**
@@ -139,7 +143,7 @@ public class VenueVoteService {
 		VoteRules.requireOpen(me.getRoom());
 		VoteRules.requireAttending(me);
 		venueVoteRepository.deleteVote(candidate, me);
-		return buildResponse(me);
+		return changed(me);
 	}
 
 	/** 검색으로 고른 가게: 이름·종류는 음식점 값을 복사하고, 가까운 역은 지금 계산해 저장한다 */
@@ -184,6 +188,13 @@ public class VenueVoteService {
 			.pricePerPerson(request.pricePerPerson())
 			.mapUrl(blankToNull(request.mapUrl()))
 			.build();
+	}
+
+	/** 회식방 구독자에게 장소 후보가 바뀌었다고 알리고(트랜잭션 커밋 뒤에 보낸다) 응답을 만든다 */
+	private VenueCandidatesResponse changed(RoomMember me) {
+		eventPublisher.publishEvent(RoomChangedEvent.of(me.getRoom().getId(),
+			RoomEventType.VENUE_CANDIDATES_CHANGED));
+		return buildResponse(me);
 	}
 
 	/**

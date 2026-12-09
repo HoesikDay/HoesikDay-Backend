@@ -3,6 +3,7 @@ package com.hoesikday.backend.global.config;
 import com.hoesikday.backend.global.auth.DeviceTokenAuthenticationFilter;
 import com.hoesikday.backend.global.auth.JsonAuthenticationEntryPoint;
 import com.hoesikday.backend.user.service.DeviceTokenService;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -40,6 +41,10 @@ public class SecurityConfig {
 				UsernamePasswordAuthenticationFilter.class)
 			.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint))
 			.authorizeHttpRequests(auth -> auth
+				// 비동기 재디스패치 (SSE 연결이 끝날 때 등). 처음 요청(REQUEST)에서 이미 인증·인가를 통과했다.
+				// 토큰 필터(OncePerRequestFilter)는 재디스패치에서 다시 돌지 않아 인증 정보가 비어 있으므로, 열어 두지 않으면
+				// 응답을 이미 보낸 뒤에 Access Denied가 나서 ERROR 로그가 남는다
+				.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 				// 사용자 생성(토큰 발급)
 				.requestMatchers(HttpMethod.POST, "/api/users").permitAll()
 				// 역 검색

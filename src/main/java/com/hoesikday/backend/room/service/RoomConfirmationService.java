@@ -2,6 +2,8 @@ package com.hoesikday.backend.room.service;
 
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
+import com.hoesikday.backend.room.event.RoomChangedEvent;
+import com.hoesikday.backend.room.event.RoomEventType;
 import com.hoesikday.backend.room.exception.RoomErrorCode;
 import com.hoesikday.backend.room.exception.RoomException;
 import com.hoesikday.backend.vote.entity.DateOption;
@@ -14,6 +16,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +33,7 @@ public class RoomConfirmationService {
 	private final DateOptionRepository dateOptionRepository;
 	private final VenueCandidateRepository venueCandidateRepository;
 	private final Clock clock;
+	private final ApplicationEventPublisher eventPublisher;
 
 	/**
 	 * 날짜와 장소를 확정한다. 이미 확정돼 있으면 새 날짜·장소로 바꾼다.
@@ -54,6 +58,7 @@ public class RoomConfirmationService {
 			throw new RoomException(RoomErrorCode.CONFIRM_PAST_DATE);
 		}
 		room.confirm(dateOption, venue, LocalDateTime.now(clock));
+		eventPublisher.publishEvent(RoomChangedEvent.of(roomId, RoomEventType.CONFIRMATION_CHANGED));
 	}
 
 	/**
@@ -67,5 +72,6 @@ public class RoomConfirmationService {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		RoomAccess.requireHost(me);
 		me.getRoom().cancelConfirmation();
+		eventPublisher.publishEvent(RoomChangedEvent.of(roomId, RoomEventType.CONFIRMATION_CHANGED));
 	}
 }
