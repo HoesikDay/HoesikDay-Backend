@@ -9,18 +9,7 @@ docker compose up -d
 - 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다. Spring은 properties 형식으로 읽으므로 **주석은 줄 맨 앞 `#`으로 따로 한 줄**에 쓰고(값 뒤에 `# 설명`을 붙이면 값에 포함됩니다), 값을 따옴표로 감싸지 않습니다.
 - 프론트 주소는 `.env`의 `FRONTEND_ORIGIN`으로 정합니다(CORS, 기본값 `http://localhost:3000`, 여러 개면 쉼표로 구분).
 - 행안부 도로명주소 API 승인키(business.juso.go.kr): `JUSO_SEARCH_API_KEY`(도로명주소 검색 API), `JUSO_COORD_API_KEY`(좌표제공 검색 API). 테스트는 행안부를 가짜 서버로 대신하므로 키 없이도 통과합니다.
-- 국가철도공단 철도산업정보센터 서비스 키(data.kric.go.kr, 도시철도 전체노선정보·열차별 운행시각표·역사별 환승정보 활용신청, 세 API가 같은 키): `KRIC_API_KEY`. 지하철 구간을 적재할 때만 씁니다. 키에 `# HoesikDay-Backend
-
-## 로컬 DB
-
-```bash
-docker compose up -d
-```
-
-- 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다. Spring은 properties 형식으로 읽으므로 **주석은 줄 맨 앞 `#`으로 따로 한 줄**에 쓰고(값 뒤에 `# 설명`을 붙이면 값에 포함됩니다), 값을 따옴표로 감싸지 않습니다.
-- 프론트 주소는 `.env`의 `FRONTEND_ORIGIN`으로 정합니다(CORS, 기본값 `http://localhost:3000`, 여러 개면 쉼표로 구분).
-- 행안부 도로명주소 API 승인키(business.juso.go.kr): `JUSO_SEARCH_API_KEY`(도로명주소 검색 API), `JUSO_COORD_API_KEY`(좌표제공 검색 API). 테스트는 행안부를 가짜 서버로 대신하므로 키 없이도 통과합니다.
-가 들어 있어 docker compose가 `variable is not set` 경고를 내지만, compose는 DB 변수만 쓰므로 무시해도 됩니다(`$`로 바꾸면 Spring이 키를 잘못 읽습니다).
+- 국가철도공단 철도산업정보센터 서비스 키(data.kric.go.kr, 도시철도 전체노선정보·열차별 운행시각표·역사별 환승정보 활용신청, 세 API가 같은 키): `KRIC_API_KEY`. 지하철 구간을 적재할 때만 씁니다. 키에 `$`가 들어 있어 docker compose가 `variable is not set` 경고를 내지만, compose는 DB 변수만 쓰므로 무시해도 됩니다(`$$`로 바꾸면 Spring이 키를 잘못 읽습니다).
 - 공공데이터포털 일반 인증키(data.go.kr, "한국천문연구원_특일 정보" 활용신청): `DATA_GO_KR_SERVICE_KEY`. Encoding 키·Decoding 키 어느 쪽이든 됩니다. 서버가 뜬 직후와 매일 새벽 4시(한국 시간)에 올해·내년 공휴일을 받아 `holidays` 테이블을 갱신합니다(키가 없거나 API가 실패하면 기존 데이터를 그대로 둡니다). 테스트와 데이터 적재 전용 실행에서는 갱신하지 않습니다(`holiday.sync.enabled=false`).
 - 웹 푸시 VAPID 키: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`(base64url), `VAPID_SUBJECT`(예: `mailto:team@example.com`). `npx web-push generate-vapid-keys`로 만듭니다. 셋 중 하나라도 없으면 알림을 보내지 않고 로그만 남기며, 공개키 API는 `publicKey: null`을 줍니다. 키를 바꾸면 기존 브라우저 구독이 모두 무효가 되므로 바꾸지 않습니다. 테스트는 `src/test/resources/application-default.yaml`의 테스트 전용 키를 씁니다.
 - PostGIS 이미지(`postgis/postgis:17-3.5`)를 쓰고, 처음 볼륨을 만들 때 `docker/db/init/01-extensions.sql`이 `postgis`, `pg_trgm` 확장을 설치합니다.
