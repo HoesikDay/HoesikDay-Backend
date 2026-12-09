@@ -24,7 +24,9 @@ public record RestaurantResponse(
 	@Schema(description = "가까운 역 (2km 안에 없으면 null)", nullable = true)
 	StationSummaryResponse nearestStation,
 
-	@Schema(description = "회식 회사에서의 직선 거리 (미터). 회식에 회사 좌표가 없으면 null", example = "350",
+	@Schema(description = """
+		기준 위치에서의 직선 거리 (미터). 음식점 검색은 회식 회사에서 (회식에 회사 좌표가 없으면 null),
+		동네 음식점 목록은 기준 역에서""", example = "350",
 		nullable = true)
 	Integer distanceMeters,
 

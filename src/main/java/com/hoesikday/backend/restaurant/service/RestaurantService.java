@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RestaurantService {
 
 	/** 한 페이지 결과 수 */
-	static final int PAGE_SIZE = 20;
+	public static final int PAGE_SIZE = 20;
 
 	/** 가게의 가까운 역으로 볼 최대 거리 (미터). 이보다 멀면 "OO역"으로 부르기 어려워 역을 붙이지 않는다 */
 	public static final double STATION_MAX_METERS = 2_000;

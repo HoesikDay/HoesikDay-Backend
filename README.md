@@ -57,7 +57,7 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 | 방장 설정 | `PATCH /api/rooms/{roomId}`(이름·회사·시간·예산·"안 돼요" 익명), `PATCH /api/rooms/{roomId}/members/{memberId}/required`(필수, 공식만) |
 | 날짜 후보 달력 | `GET /api/holidays?from=2026-12-01&to=2027-01-31`(공휴일, 최대 366일) |
 | 일정 탭 (날짜 투표) | `GET /api/rooms/{roomId}/date-options`(후보 + 현황), `POST`·`DELETE .../date-options/{id}`(후보 추가·삭제), `PUT`·`DELETE .../date-options/{id}/votes/me`(내 응답 저장·취소), `GET .../date-options/{id}/non-voters`(미응답 멤버) |
-| 장소 탭 (장소 투표) | `GET /api/rooms/{roomId}/restaurants?query=`(음식점 검색, 회식 회사에서 가까운 순), `GET /api/rooms/{roomId}/venue-candidates`(후보 + 현황), `POST`·`DELETE .../venue-candidates/{id}`(후보 추가·삭제), `PUT`·`DELETE .../venue-candidates/{id}/votes/me`(투표·취소), `GET .../venue-candidates/travel-times`(후보별 회사에서·내 귀가·귀가 평균·최장·내 막차·택시비) |
+| 장소 탭 (장소 투표) | `GET /api/rooms/{roomId}/restaurants?query=`(음식점 검색, 회식 회사에서 가까운 순), `GET /api/rooms/{roomId}/venue-candidates`(후보 + 현황), `POST`·`DELETE .../venue-candidates/{id}`(후보 추가·삭제), `PUT`·`DELETE .../venue-candidates/{id}/votes/me`(투표·취소), `GET .../venue-candidates/travel-times`(후보별 회사에서·내 귀가·귀가 평균·최장·내 막차·택시비), `GET /api/rooms/{roomId}/areas`(추천 동네, 최대 5곳), `GET .../areas/{stationId}/restaurants?category=`(동네 음식점, 역에서 가까운 순) |
 | 확정 탭 | `PUT /api/rooms/{roomId}/confirmation`(날짜·장소 확정·바꾸기, 방장만), `DELETE /api/rooms/{roomId}/confirmation`(확정 취소, 방장만) |
 
 - **회사와 술 여부는 회식마다 따로 저장**합니다(`room_members`). 내 정보(`users`)의 회사·음주 여부는 다음 회식에 미리 채우는 기본값이고, 내 정보 회사는 비어 있을 때 처음 만들거나 참여한 회식의 회사로 채운 뒤에는 내 정보 수정에서만 바뀝니다.
@@ -71,6 +71,10 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
   - **내 막차**(`myLastTrain`, "23:42")는 장소 역에서 그 시각까지 타면 그날 안에 내 집 역에 갈 수 있는 출발 시각입니다. 실제 열차 시각표(`train_connections`)로 계산해 갈아탈 열차가 이미 끊긴 경우까지 반영합니다(Connection Scan: 연결을 늦은 출발부터 훑어 집에 닿는 연결을 거꾸로 표시, 한 번에 모든 후보의 막차가 나옴). 확정 날짜가 토·일·공휴일(`holidays`)이면 휴일 시각표, 평일이거나 확정 전이면 평일 시각표입니다. 같은 역(같은 노선)에서는 바로 갈아타고, 같은 역 묶음의 다른 노선은 4분입니다. 장소와 집이 같은 역이거나, 그날 안에 갈 수 없거나, 시각표가 없는 역(2호선 지선)이면 null입니다. 여유·임박·끊김은 화면이 회식 끝나는 시각과 비교해 정합니다.
   - **내 택시비**(`myTaxiFare`)는 장소(가게 좌표, 직접 입력은 역 좌표) → 내 집(집 주소 좌표, 근처역이면 역 좌표) 서울 중형택시 요금 추정치입니다. 직선거리 × 1.3, 기본 4,800원(1.6km) + 131m당 100원, 회식 끝나는 시각 기준 심야 할증(22~23시·02~04시 20%, 23~02시 40%), 100원 단위. 시간 요금·경기·인천 요금은 넣지 않습니다.
   - 지하철 그래프(`subway_edges`)와 열차 연결(`train_connections`)은 서버가 뜰 때 메모리에 올립니다. **구간을 다시 적재하면 서버를 다시 켜야** 반영됩니다. 출발 역 하나에서 다익스트라를 한 번 돌리면 모든 후보까지의 시간이 나오므로, 계산은 후보 수와 상관없이 회사 1번 + 참석자 수만큼입니다. 귀가(여러 장소 → 한 집)는 간선을 뒤집은 그래프에서 집을 출발점으로 계산합니다(6호선 응암 순환처럼 한 방향 구간이 있어서).
+- **추천 동네**(`GET /api/rooms/{roomId}/areas`, "여기서 모이면 공평해요")는 지하철역 묶음(호선만 다른 같은 역은 하나) 중 참석자 **귀가 평균이 짧은 순**(같으면 최장이 짧은 순)으로 최대 5곳입니다. 시간은 장소 후보 이동 시간과 같은 기준(같은 그래프·같은 집 역)이라, 추천 동네의 가게를 후보로 올리면 같은 숫자가 나옵니다.
+  - 고르는 역: 회사에서 30분 안(회사 좌표가 없는 예전 회식은 조건 없음), 역에서 1km 안 영업 중인 가게 100곳 이상, 귀가에 들어간 참석자 모두가 지하철로 갈 수 있는 역. 음식점 데이터가 서울만 있어 경기·인천 역은 나오지 않습니다(2026-12-09 기준 서울 역 306개 중 300개가 후보).
+  - 역별 가게 수는 서버가 뜰 때 한 번 셉니다(실측 0.5~0.6초, `AreaStations`). **음식점을 다시 적재하면 서버를 다시 켜야** 반영됩니다.
+  - "이 동네 가게 보기"(`GET /api/rooms/{roomId}/areas/{stationId}/restaurants`)는 역 묶음의 어느 역에서든 1km 안인 영업 중인 가게를 역에서 가까운 순으로 20건씩 줍니다. `category`로 종류를 거르고, 응답 모양은 음식점 검색과 같습니다(`distanceMeters`만 역에서의 거리).
 - 초대 링크에는 회식 ID 대신 초대 코드(`code`)를 쓰고, 참여한 뒤의 회식 API는 회식 ID를 씁니다.
 - 참석(`attending`)은 기본 참석이고, 갑작스러운 사정으로 회식에 못 갈 때 불참으로 바꿉니다. 날짜 투표의 돼요/애매해요/안 돼요와는 다른 값입니다.
 - 권한: 참여자가 아니면(나감·삭제 포함) 404 `ROOM_404`, 방장 전용 API를 일반 참여자가 부르면 403 `ROOM_403_2`, 방장의 나가기는 403 `ROOM_403_1`입니다.
