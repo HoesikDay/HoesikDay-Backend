@@ -38,14 +38,14 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 
 | 상황 | 호출 순서 |
 |---|---|
-| 처음 쓰는 방장 | 회식 정보 입력 → 이름·집·취향 입력 → `POST /api/users`(토큰 받기) → `POST /api/rooms` |
-| 내 정보가 있는 방장 | 회식 정보 입력 → "지난번 정보로" 확인(바꿨으면 `PATCH /api/users/me`) → `POST /api/rooms` |
+| 처음 쓰는 방장 | 회식 정보 입력(회사 주소, 장소 후보는 `GET /api/restaurants?addressKey=&query=`로 검색, 달력 공휴일, 모두 토큰 없이) → 이름·집·취향 입력 → `POST /api/users`(토큰 받기) → `POST /api/rooms` → 고른 날짜·장소마다 후보 추가 |
+| 내 정보가 있는 방장 | 회식 정보 입력 → "지난번 정보로" 확인(바꿨으면 `PATCH /api/users/me`) → `POST /api/rooms` → 고른 날짜·장소마다 후보 추가 |
 | 초대 링크로 들어온 사람 | `GET /api/rooms/invite/{code}`(토큰 없어도 됨) → 처음이면 `POST /api/users`, 내 정보가 있으면 "지난번 정보로" 확인 → `POST /api/rooms/invite/{code}/members` |
 | 홈 · 회식방 | `GET /api/rooms?filter=ALL\|HOSTED\|INVITED`, `GET /api/rooms/{roomId}`(참여자만) |
 | 회식방 하단 "내 정보" | `PATCH /api/rooms/{roomId}/members/me`(이 회식의 회사·술·참석), 집·못 먹는 음식은 `PATCH /api/users/me` |
 | 나가기 · 삭제 | `DELETE /api/rooms/{roomId}/members/me`(나가기, 방장은 403, 내 날짜 투표도 지움), `DELETE /api/rooms/{roomId}`(삭제, 방장만) |
 | 방장 설정 | `PATCH /api/rooms/{roomId}`(이름·회사·시간·예산·"안 돼요" 익명), `PATCH /api/rooms/{roomId}/members/{memberId}/required`(필수, 공식만) |
-| 날짜 후보 달력 | `GET /api/holidays?from=2026-12-01&to=2027-01-31`(공휴일, 최대 366일) |
+| 날짜 후보 달력 | `GET /api/holidays?from=2026-12-01&to=2027-01-31`(공휴일, 최대 366일, 토큰 없이) |
 | 일정 탭 (날짜 투표) | `GET /api/rooms/{roomId}/date-options`(후보 + 현황), `POST`·`DELETE .../date-options/{id}`(후보 추가·삭제), `PUT`·`DELETE .../date-options/{id}/votes/me`(내 응답 저장·취소), `GET .../date-options/{id}/non-voters`(미응답 멤버) |
 | 장소 탭 (장소 투표) | `GET /api/rooms/{roomId}/restaurants?query=`(음식점 검색, 회식 회사에서 가까운 순, `canAdd`), `GET /api/rooms/{roomId}/venue-candidates`(후보 + 현황), `POST`·`DELETE .../venue-candidates/{id}`(후보 추가·삭제), `PUT`·`DELETE .../venue-candidates/{id}/votes/me`(투표·취소), `GET .../venue-candidates/travel-times`(후보별 회사에서·내 귀가·귀가 평균·최장·내 막차·택시비), `GET /api/rooms/{roomId}/areas`(추천 동네, 최대 5곳), `GET .../areas/{stationId}/restaurants?category=`(동네 음식점, 역에서 가까운 순) |
 | 확정 탭 | `PUT /api/rooms/{roomId}/confirmation`(날짜·장소 확정·바꾸기, 방장만), `DELETE /api/rooms/{roomId}/confirmation`(확정 취소, 방장만) |

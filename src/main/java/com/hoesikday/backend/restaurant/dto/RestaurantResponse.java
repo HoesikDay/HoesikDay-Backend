@@ -35,10 +35,9 @@ public record RestaurantResponse(
 ) {
 
 	public static RestaurantResponse of(RestaurantSearchRow row, boolean added) {
-		StationSummaryResponse station = row.getStationId() == null ? null
-			: new StationSummaryResponse(row.getStationId(), row.getStationName());
-		Integer distance = row.getDistanceMeters() == null ? null : (int) Math.round(row.getDistanceMeters());
-		return new RestaurantResponse(row.getId(), row.getName(), RestaurantCategory.valueOf(row.getCategory()),
-			row.getRoadAddress(), station, distance, added);
+		// 가게 정보는 회식방 없는 검색과 같은 방법으로 만들고, 회식방에 따라 다른 added만 더한다
+		NearbyRestaurantResponse restaurant = NearbyRestaurantResponse.of(row);
+		return new RestaurantResponse(restaurant.restaurantId(), restaurant.name(), restaurant.category(),
+			restaurant.roadAddress(), restaurant.nearestStation(), restaurant.distanceMeters(), added);
 	}
 }
