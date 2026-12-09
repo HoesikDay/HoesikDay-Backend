@@ -1,5 +1,6 @@
 package com.hoesikday.backend.restaurant.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.lessThan;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +14,7 @@ import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.entity.RoomDuration;
 import com.hoesikday.backend.room.entity.RoomType;
 import com.hoesikday.backend.room.service.RoomService;
+import com.hoesikday.backend.support.FakeJusoCoordConfiguration.FakeJusoCoordClient;
 import com.hoesikday.backend.support.PlaceFixtures;
 import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.user.dto.CreateUserRequest;
@@ -31,7 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 회식방 음식점 검색 API를 실제 PostgreSQL(PostGIS·pg_trgm) 컨테이너와 함께 확인한다. */
+/** 음식점 검색 API(회식방 검색, 회식방 없는 검색)를 실제 PostgreSQL(PostGIS·pg_trgm) 컨테이너와 함께 확인한다. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -48,6 +50,9 @@ class RestaurantSearchControllerTest {
 
 	@Autowired
 	private RoomService roomService;
+
+	@Autowired
+	private FakeJusoCoordClient fakeJusoCoordClient;
 
 	private CreateUserResponse host;
 	private CreateRoomResponse room;
@@ -165,6 +170,88 @@ class RestaurantSearchControllerTest {
 	void 페이지가_범위를_벗어나면_400이다() throws Exception {
 		search(host.token(), "숯불갈비", 0).andExpect(status().isBadRequest());
 		search(host.token(), "숯불갈비", 101).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void 회식방_없이_회사_주소에서_가까운_순으로_토큰_없이_찾는다() throws Exception {
+		searchNearAddress(TestAddresses.GANGNAM_KEY, "숯불갈비", 1)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.page").value(1))
+			.andExpect(jsonPath("$.data.hasNext").value(false))
+			// 회식방 검색과 같은 규칙: 폐업 제외, 회사(테헤란로 152)에서 가까운 순
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("역삼 숯불갈비", "강남역 숯불갈비", "판교 숯불갈비")))
+			.andExpect(jsonPath("$.data.restaurants[0].restaurantId").value(yeoksamGrill))
+			.andExpect(jsonPath("$.data.restaurants[0].category").value("MEAT"))
+			.andExpect(jsonPath("$.data.restaurants[0].roadAddress").value("서울특별시 강남구 테헤란로 150"))
+			.andExpect(jsonPath("$.data.restaurants[0].nearestStation.stationId").value(yeoksamStation))
+			.andExpect(jsonPath("$.data.restaurants[0].distanceMeters").value(lessThan(100)))
+			// 회식방이 없으니 회식방에 따라 다른 값은 없다
+			.andExpect(jsonPath("$.data.restaurants[0].added").doesNotExist())
+			.andExpect(jsonPath("$.data.canAdd").doesNotExist());
+	}
+
+	@Test
+	void 회식방_없는_검색의_기준은_addressKey의_좌표다() throws Exception {
+		// 테헤란로 28은 테헤란로 152보다 서쪽(강남역 쪽)이라 강남역 숯불갈비가 더 가깝다
+		searchNearAddress(TestAddresses.YEOKSAM_KEY, "숯불갈비", 1)
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("강남역 숯불갈비", "역삼 숯불갈비", "판교 숯불갈비")));
+	}
+
+	@Test
+	void 회식방_없는_검색도_20건씩_나눈다() throws Exception {
+		for (int i = 1; i <= 21; i++) {
+			PlaceFixtures.restaurant(jdbcTemplate, "체인 국밥 " + i + "호점", "KOREAN", null, 37.50 + i * 0.001, 127.04);
+		}
+
+		searchNearAddress(TestAddresses.GANGNAM_KEY, "체인 국밥", 1)
+			.andExpect(jsonPath("$.data.hasNext").value(true))
+			.andExpect(jsonPath("$.data.restaurants.length()").value(20));
+		searchNearAddress(TestAddresses.GANGNAM_KEY, "체인 국밥", 2)
+			.andExpect(jsonPath("$.data.hasNext").value(false))
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("체인 국밥 21호점")));
+	}
+
+	@Test
+	void 회식방_없는_검색에서_검색어가_비면_행안부를_부르지_않고_빈_결과다() throws Exception {
+		fakeJusoCoordClient.resetCalls();
+
+		// 입력할 때마다 부르는 화면이라, 검색어가 없으면 addressKey도 확인하지 않는다
+		searchNearAddress("", "  ", 1)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.restaurants.length()").value(0))
+			.andExpect(jsonPath("$.data.hasNext").value(false));
+		assertThat(fakeJusoCoordClient.calls()).isZero();
+	}
+
+	@Test
+	void 회식방_없는_검색의_주소_오류는_주소_API와_같다() throws Exception {
+		searchNearAddress("", "숯불갈비", 1)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("ADDRESS_400_3"));
+		searchNearAddress("서울 강남구", "숯불갈비", 1)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("ADDRESS_400_3"));
+		searchNearAddress(TestAddresses.NO_COORD_KEY, "숯불갈비", 1)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("ADDRESS_400_2"));
+		searchNearAddress(TestAddresses.DOWN_KEY, "숯불갈비", 1)
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.code").value("ADDRESS_503_2"));
+	}
+
+	@Test
+	void 회식방_없는_검색의_검색어와_페이지_범위() throws Exception {
+		searchNearAddress(TestAddresses.GANGNAM_KEY, "가".repeat(51), 1).andExpect(status().isBadRequest());
+		searchNearAddress(TestAddresses.GANGNAM_KEY, "숯불갈비", 0).andExpect(status().isBadRequest());
+		searchNearAddress(TestAddresses.GANGNAM_KEY, "숯불갈비", 101).andExpect(status().isBadRequest());
+	}
+
+	/** 회식방 없는 검색 (토큰 없이) */
+	private ResultActions searchNearAddress(String addressKey, String query, int page) throws Exception {
+		return mockMvc.perform(get("/api/restaurants")
+			.param("addressKey", addressKey)
+			.param("query", query)
+			.param("page", String.valueOf(page)));
 	}
 
 	private ResultActions search(String token, String query, int page) throws Exception {

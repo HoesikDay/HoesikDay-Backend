@@ -73,8 +73,11 @@ class HolidayControllerTest {
 	}
 
 	@Test
-	void 토큰이_없으면_401이다() throws Exception {
-		mockMvc.perform(get("/api/holidays?from=2026-12-01&to=2026-12-31")).andExpect(status().isUnauthorized());
+	void 토큰_없이도_조회할_수_있다() throws Exception {
+		// 회식 만들기 단계의 처음 쓰는 방장은 아직 토큰이 없다
+		mockMvc.perform(get("/api/holidays?from=2026-12-01&to=2027-01-01"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data[*].date", contains("2026-12-25", "2027-01-01")));
 	}
 
 	private ResultActions holidays(String query) throws Exception {
