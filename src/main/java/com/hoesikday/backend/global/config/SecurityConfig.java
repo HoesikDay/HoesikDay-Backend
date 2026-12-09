@@ -55,6 +55,10 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, "/api/addresses/nearest-station").permitAll()
 				// 초대 미리보기 (초대 링크로 처음 들어온 사람은 토큰이 없다). 참여(POST)는 토큰이 필요하다
 				.requestMatchers(HttpMethod.GET, "/api/rooms/invite/*").permitAll()
+				// 회식 만들기 단계: 처음 쓰는 방장은 사용자를 만들기 전이라 토큰이 없다.
+				// 공휴일(달력)과 방 없는 가게 검색은 공개 데이터라 사용자 정보가 없다
+				.requestMatchers(HttpMethod.GET, "/api/holidays").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/restaurants").permitAll()
 				// Swagger
 				.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
 				// 오류 응답 경로 (컨트롤러 밖 오류를 Spring Boot가 /error로 보낸다)

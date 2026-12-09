@@ -1,6 +1,5 @@
 package com.hoesikday.backend.holiday.controller;
 
-import com.hoesikday.backend.global.auth.CurrentUser;
 import com.hoesikday.backend.global.response.ApiResponse;
 import com.hoesikday.backend.holiday.dto.HolidayResponse;
 import com.hoesikday.backend.holiday.service.HolidayService;
@@ -28,6 +27,7 @@ public class HolidayController {
 		summary = "기간 안의 공휴일",
 		description = """
 			날짜 후보를 고르는 달력에 표시할 공휴일입니다. 달력에 보이는 기간을 보냅니다.
+			로그인 없이 호출할 수 있습니다 (회식 만들기 단계의 처음 쓰는 방장은 아직 토큰이 없습니다).
 
 			- 예) 12월·1월 두 달이 보이면 `?from=2026-12-01&to=2027-01-31`
 			- 양 끝 날짜를 포함하고, 날짜순입니다. 공휴일이 없으면 빈 목록입니다.
@@ -36,7 +36,7 @@ public class HolidayController {
 			- `from`이 `to`보다 늦거나 기간이 366일을 넘으면 400 `HOLIDAY_400_1`입니다.
 			""")
 	@GetMapping
-	public ApiResponse<List<HolidayResponse>> getHolidays(@CurrentUser Long userId,
+	public ApiResponse<List<HolidayResponse>> getHolidays(
 		@Parameter(description = "시작 날짜 (yyyy-MM-dd)", example = "2026-12-01")
 		@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
 		@Parameter(description = "끝 날짜 (yyyy-MM-dd, 포함)", example = "2027-01-31")
