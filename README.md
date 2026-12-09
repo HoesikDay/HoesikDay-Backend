@@ -9,19 +9,9 @@ docker compose up -d
 - 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다. Spring은 properties 형식으로 읽으므로 **주석은 줄 맨 앞 `#`으로 따로 한 줄**에 쓰고(값 뒤에 `# 설명`을 붙이면 값에 포함됩니다), 값을 따옴표로 감싸지 않습니다.
 - 프론트 주소는 `.env`의 `FRONTEND_ORIGIN`으로 정합니다(CORS, 기본값 `http://localhost:3000`, 여러 개면 쉼표로 구분).
 - 행안부 도로명주소 API 승인키(business.juso.go.kr): `JUSO_SEARCH_API_KEY`(도로명주소 검색 API), `JUSO_COORD_API_KEY`(좌표제공 검색 API). 테스트는 행안부를 가짜 서버로 대신하므로 키 없이도 통과합니다.
-- 국가철도공단 철도산업정보센터 서비스 키(data.kric.go.kr, 도시철도 전체노선정보·열차별 운행시각표·역사별 환승정보 활용신청, 세 API가 같은 키): `KRIC_API_KEY`. 지하철 구간을 적재할 때만 씁니다. 키에 `# HoesikDay-Backend
-
-## 로컬 DB
-
-```bash
-docker compose up -d
-```
-
-- 프로젝트 루트의 `.env`(커밋하지 않음)에 DB 계정과 외부 API 키를 `KEY=VALUE` 형식으로 둡니다. docker compose와 Spring 서버가 모두 이 파일을 읽습니다 (`spring.config.import: optional:file:.env[.properties]`). 같은 이름의 환경변수가 있으면 환경변수가 우선하고, 서버는 프로젝트 루트에서 실행해야 합니다. Spring은 properties 형식으로 읽으므로 **주석은 줄 맨 앞 `#`으로 따로 한 줄**에 쓰고(값 뒤에 `# 설명`을 붙이면 값에 포함됩니다), 값을 따옴표로 감싸지 않습니다.
-- 프론트 주소는 `.env`의 `FRONTEND_ORIGIN`으로 정합니다(CORS, 기본값 `http://localhost:3000`, 여러 개면 쉼표로 구분).
-- 행안부 도로명주소 API 승인키(business.juso.go.kr): `JUSO_SEARCH_API_KEY`(도로명주소 검색 API), `JUSO_COORD_API_KEY`(좌표제공 검색 API). 테스트는 행안부를 가짜 서버로 대신하므로 키 없이도 통과합니다.
-가 들어 있어 docker compose가 `variable is not set` 경고를 내지만, compose는 DB 변수만 쓰므로 무시해도 됩니다(`$`로 바꾸면 Spring이 키를 잘못 읽습니다).
+- 국가철도공단 철도산업정보센터 서비스 키(data.kric.go.kr, 도시철도 전체노선정보·열차별 운행시각표·역사별 환승정보 활용신청, 세 API가 같은 키): `KRIC_API_KEY`. 지하철 구간을 적재할 때만 씁니다. 키에 `$`가 들어 있어 docker compose가 `variable is not set` 경고를 내지만, compose는 DB 변수만 쓰므로 무시해도 됩니다(`$$`로 바꾸면 Spring이 키를 잘못 읽습니다).
 - 공공데이터포털 일반 인증키(data.go.kr, "한국천문연구원_특일 정보" 활용신청): `DATA_GO_KR_SERVICE_KEY`. Encoding 키·Decoding 키 어느 쪽이든 됩니다. 서버가 뜬 직후와 매일 새벽 4시(한국 시간)에 올해·내년 공휴일을 받아 `holidays` 테이블을 갱신합니다(키가 없거나 API가 실패하면 기존 데이터를 그대로 둡니다). 테스트와 데이터 적재 전용 실행에서는 갱신하지 않습니다(`holiday.sync.enabled=false`).
+- 웹 푸시 VAPID 키: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`(base64url), `VAPID_SUBJECT`(예: `mailto:team@example.com`). `npx web-push generate-vapid-keys`로 만듭니다. 셋 중 하나라도 없으면 알림을 보내지 않고 로그만 남기며, 공개키 API는 `publicKey: null`을 줍니다. 키를 바꾸면 기존 브라우저 구독이 모두 무효가 되므로 바꾸지 않습니다. 테스트는 `src/test/resources/application-default.yaml`의 테스트 전용 키를 씁니다.
 - PostGIS 이미지(`postgis/postgis:17-3.5`)를 쓰고, 처음 볼륨을 만들 때 `docker/db/init/01-extensions.sql`이 `postgis`, `pg_trgm` 확장을 설치합니다.
 - 초기화 스크립트는 **볼륨을 처음 만들 때만** 실행됩니다. 확장이 없다는 오류(`type "geography" does not exist`)가 나면 볼륨을 다시 만드세요. 로컬 DB 데이터는 모두 지워집니다.
   ```bash
@@ -60,6 +50,7 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 | 장소 탭 (장소 투표) | `GET /api/rooms/{roomId}/restaurants?query=`(음식점 검색, 회식 회사에서 가까운 순), `GET /api/rooms/{roomId}/venue-candidates`(후보 + 현황), `POST`·`DELETE .../venue-candidates/{id}`(후보 추가·삭제), `PUT`·`DELETE .../venue-candidates/{id}/votes/me`(투표·취소), `GET .../venue-candidates/travel-times`(후보별 회사에서·내 귀가·귀가 평균·최장·내 막차·택시비), `GET /api/rooms/{roomId}/areas`(추천 동네, 최대 5곳), `GET .../areas/{stationId}/restaurants?category=`(동네 음식점, 역에서 가까운 순) |
 | 확정 탭 | `PUT /api/rooms/{roomId}/confirmation`(날짜·장소 확정·바꾸기, 방장만), `DELETE /api/rooms/{roomId}/confirmation`(확정 취소, 방장만) |
 | 회식방 실시간 | `GET /api/rooms/{roomId}/events`(SSE, 바뀐 종류만 보냄) |
+| 알림 | `GET /api/push/public-key`(VAPID 공개키), `PUT /api/push/subscription`(알림 켜기), `DELETE /api/push/subscription`(알림 끄기) |
 
 - **회사와 술 여부는 회식마다 따로 저장**합니다(`room_members`). 내 정보(`users`)의 회사·음주 여부는 다음 회식에 미리 채우는 기본값이고, 내 정보 회사는 비어 있을 때 처음 만들거나 참여한 회식의 회사로 채운 뒤에는 내 정보 수정에서만 바뀝니다.
 - 이름·집·못 먹는 음식은 내 정보 하나를 모든 회식이 같이 씁니다.
@@ -84,6 +75,12 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
   - 연결되면 `CONNECTED`, 그 뒤 25초마다 `:heartbeat` 주석 줄이 옵니다. 30분 뒤 서버가 닫으며, 다시 연결하면 화면 데이터를 전부 다시 불러옵니다(놓친 이벤트를 다시 보내지 않음). 나가면 그 사람의 연결을, 삭제하면 `ROOM_DELETED`를 보낸 뒤 방의 연결을 모두 닫습니다.
   - 연결 목록은 서버 메모리(`RoomEventHub`)에 둡니다(서버 1대 기준). 여러 대가 되면 Redis Pub/Sub으로 서버끼리 이벤트를 나눠야 합니다.
   - SSE 연결이 끝날 때의 비동기 재디스패치(`DispatcherType.ASYNC`)는 `SecurityConfig`에서 열어 둡니다. 토큰 필터가 재디스패치에서 다시 돌지 않아, 막아 두면 응답을 보낸 뒤 Access Denied ERROR가 남습니다.
+- **웹 푸시 알림**(`/api/push`)은 회식방을 보고 있지 않아도 브라우저 알림으로 알립니다. 확정·확정 바꾸기·확정 취소는 참여 중인 멤버(확정·취소한 방장 제외, 불참 포함)에게, 시작 3시간 전 리마인드는 참석 멤버에게 갑니다.
+  - 구독은 **사용자마다 하나**입니다(지금은 사용자 1명 = 기기 토큰 1개). 같은 브라우저 주소가 다른 사용자에게 있으면 그 구독을 지웁니다(토큰을 잃어 새 사용자가 된 브라우저에 이전 사람의 알림이 가지 않게). 회식방별로 끄는 기능은 없습니다.
+  - 서버가 구독 주소로 요청을 보내므로(SSRF 방지) https이고 Chrome(FCM)·Firefox·Safari·Edge 푸시 서버인 주소만 받습니다.
+  - 알림은 커밋된 뒤에만 가고, 받을 사람·구독은 바로 읽은 뒤 푸시 서버 호출만 전용 스레드(2개)에서 합니다. 그래서 확정 응답이 푸시 서버를 기다리지 않습니다. 푸시 서버가 404·410을 주면 구독을 지웁니다.
+  - 리마인드는 1분마다 "시작 3시간 전이 지났고 아직 보내지 않은" 확정 회식을 찾아 보내고 `rooms.reminded_at`에 남깁니다(두 번 보내지 않음). 확정을 바꾸거나 취소하면 지워서 새 일정으로 다시 보냅니다. 시작 3시간 안쪽에 확정했거나 이미 시작했으면 보내지 않습니다.
+  - 본문 암호화(RFC 8291 `aes128gcm`)와 VAPID 서명(RFC 8292, ES256)은 JDK 암호화 API로 직접 구현했습니다(`push/crypto`). 자바 웹 푸시 라이브러리는 관리가 멈췄고 오래된 BouncyCastle에 의존해서입니다.
 - 권한: 참여자가 아니면(나감·삭제 포함) 404 `ROOM_404`, 방장 전용 API를 일반 참여자가 부르면 403 `ROOM_403_2`, 방장의 나가기는 403 `ROOM_403_1`입니다.
 - 방장이 회식 설정에서 회사를 바꿔도 이미 참여한 멤버의 회사는 그대로입니다(초대 미리보기의 방장 회사만 바뀜).
 - 날짜 후보 추가·삭제는 공식 회식은 방장만, 번개는 참여자 전원이 합니다. 지난 날짜는 추가할 수 없습니다.
