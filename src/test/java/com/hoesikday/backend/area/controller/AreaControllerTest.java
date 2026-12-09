@@ -1,5 +1,6 @@
 package com.hoesikday.backend.area.controller;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.lessThan;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -7,12 +8,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.hoesikday.backend.TestcontainersConfiguration;
 import com.hoesikday.backend.area.service.AreaStations;
+import com.hoesikday.backend.global.config.TimeConfig;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.dto.JoinRoomRequest;
 import com.hoesikday.backend.room.dto.UpdateMyMembershipRequest;
 import com.hoesikday.backend.room.entity.RoomDuration;
 import com.hoesikday.backend.room.entity.RoomType;
+import com.hoesikday.backend.room.service.RoomConfirmationService;
 import com.hoesikday.backend.room.service.RoomService;
 import com.hoesikday.backend.support.PlaceFixtures;
 import com.hoesikday.backend.support.TestAddresses;
@@ -21,7 +24,9 @@ import com.hoesikday.backend.user.dto.CreateUserRequest;
 import com.hoesikday.backend.user.dto.CreateUserResponse;
 import com.hoesikday.backend.user.service.UserService;
 import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
+import com.hoesikday.backend.vote.service.DateVoteService;
 import com.hoesikday.backend.vote.service.VenueVoteService;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +68,12 @@ class AreaControllerTest {
 
 	@Autowired
 	private VenueVoteService venueVoteService;
+
+	@Autowired
+	private DateVoteService dateVoteService;
+
+	@Autowired
+	private RoomConfirmationService roomConfirmationService;
 
 	@Autowired
 	private SubwayGraph subwayGraph;
@@ -262,6 +273,82 @@ class AreaControllerTest {
 	}
 
 	@Test
+	void 동네_음식점은_가게_이름으로_검색한다() throws Exception {
+		PlaceFixtures.restaurant(jdbcTemplate, "강남 BBQ 치킨", "PUB", null, 37.4980, 127.0277);
+		PlaceFixtures.restaurant(jdbcTemplate, "강남 100%_한우", "MEAT", null, 37.4981, 127.0277);
+
+		// 1km 밖(먼 고깃집)과 폐업한 가게는 이름이 맞아도 빠진다
+		areaRestaurants(host.token(), gangnam2, "&query=고깃집")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.restaurants.length()").value(0));
+		// 앞뒤 공백은 지우고, 이름 어디에 있어도 찾는다
+		areaRestaurants(host.token(), gangnam2, "&query=  숯불  ")
+			.andExpect(jsonPath("$.data.hasNext").value(false))
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("강남 숯불갈비")));
+		// 대소문자는 가리지 않는다
+		areaRestaurants(host.token(), gangnam2, "&query=bbq")
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("강남 BBQ 치킨")));
+		// %와 _는 글자 그대로 찾는다
+		searchAround(host.token(), gangnam2, "%")
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("강남 100%_한우")));
+		searchAround(host.token(), gangnam2, "_")
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("강남 100%_한우")));
+		// 가까운 순: 강남 역 자리 가게가 먼저, 역삼(약 830m) 쪽이 나중
+		areaRestaurants(host.token(), gangnam2, "&query=가게 10")
+			.andExpect(jsonPath("$.data.restaurants[*].name",
+				contains("강남 가게 100", "역삼 가게 100")));
+		// 종류와 함께 쓸 수 있다 (한우 약 22m, 숯불갈비 약 67m)
+		areaRestaurants(host.token(), gangnam2, "&query=강남&category=MEAT")
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("강남 100%_한우", "강남 숯불갈비")));
+		// 공백뿐이면 모든 가게
+		areaRestaurants(host.token(), gangnam2, "&query=   ")
+			.andExpect(jsonPath("$.data.hasNext").value(true));
+	}
+
+	@Test
+	void 동네_음식점은_이름_검색으로도_페이지를_나눈다() throws Exception {
+		// 역삼 가게 100곳: 20건씩 5페이지
+		areaRestaurants(host.token(), gangnam2, "&query=역삼 가게&page=5")
+			.andExpect(jsonPath("$.data.hasNext").value(false))
+			.andExpect(jsonPath("$.data.restaurants.length()").value(20));
+		areaRestaurants(host.token(), gangnam2, "&query=역삼 가게&page=4")
+			.andExpect(jsonPath("$.data.hasNext").value(true));
+		areaRestaurants(host.token(), gangnam2, "&query=" + "가".repeat(51))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void 동네_음식점과_음식점_검색은_후보를_올릴_수_있는지_canAdd로_알려준다() throws Exception {
+		// 공식 회식: 방장만
+		areaRestaurants(host.token(), gangnam2, "").andExpect(jsonPath("$.data.canAdd").value(true));
+		areaRestaurants(noHome.token(), gangnam2, "").andExpect(jsonPath("$.data.canAdd").value(false));
+		restaurantSearch(host.token(), "숯불").andExpect(jsonPath("$.data.canAdd").value(true));
+		restaurantSearch(noHome.token(), "숯불").andExpect(jsonPath("$.data.canAdd").value(false));
+		// 검색어가 비어 있어도 준다
+		restaurantSearch(noHome.token(), "").andExpect(jsonPath("$.data.canAdd").value(false));
+
+		// 확정된 동안은 방장도 올릴 수 없다
+		LocalDate date = LocalDate.now(TimeConfig.KOREA).plusDays(7);
+		dateVoteService.addDateOption(host.userId(), room.roomId(), date);
+		long dateOptionId = jdbcTemplate.queryForObject("SELECT max(id) FROM date_options", Long.class);
+		venueVoteService.addCandidate(host.userId(), room.roomId(),
+			new AddVenueCandidateRequest(gangnamGrill, null, null, null, null, null));
+		long venueId = jdbcTemplate.queryForObject("SELECT max(id) FROM venue_candidates", Long.class);
+		roomConfirmationService.confirm(host.userId(), room.roomId(), dateOptionId, venueId);
+		areaRestaurants(host.token(), gangnam2, "").andExpect(jsonPath("$.data.canAdd").value(false));
+		restaurantSearch(host.token(), "숯불").andExpect(jsonPath("$.data.canAdd").value(false));
+
+		// 번개: 누구나
+		CreateRoomResponse flash = roomService.create(noHome.userId(), new CreateRoomRequest(RoomType.FLASH, "번개",
+			TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, LocalTime.of(19, 0), RoomDuration.TWO_HOURS, null, null));
+		roomService.join(host.userId(), flash.code(),
+			new JoinRoomRequest(TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, null));
+		mockMvc.perform(get("/api/rooms/{roomId}/areas/{stationId}/restaurants", flash.roomId(), gangnam2)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + host.token()))
+			.andExpect(jsonPath("$.data.canAdd").value(true));
+	}
+
+	@Test
 	void 없는_역이나_잘못된_요청이면_오류다() throws Exception {
 		areaRestaurants(host.token(), 999_999L, "")
 			.andExpect(status().isNotFound())
@@ -297,6 +384,19 @@ class AreaControllerTest {
 			+ "VALUES (?, ?, ?, ?::numeric)", a, b, kind, minutes);
 		jdbcTemplate.update("INSERT INTO subway_edges (from_station_id, to_station_id, kind, minutes) "
 			+ "VALUES (?, ?, ?, ?::numeric)", b, a, kind, minutes);
+	}
+
+	/** 검색어를 param으로 보낸다 (주소에 직접 넣으면 %가 다시 인코딩된다) */
+	private ResultActions searchAround(String token, long stationId, String query) throws Exception {
+		return mockMvc.perform(get("/api/rooms/{roomId}/areas/{stationId}/restaurants", room.roomId(), stationId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+			.param("query", query));
+	}
+
+	private ResultActions restaurantSearch(String token, String query) throws Exception {
+		return mockMvc.perform(get("/api/rooms/{roomId}/restaurants", room.roomId())
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+			.param("query", query));
 	}
 
 	private ResultActions areas(String token) throws Exception {
