@@ -6,8 +6,10 @@ import com.hoesikday.backend.restaurant.dto.RestaurantSearchResponse;
 import com.hoesikday.backend.restaurant.repository.RestaurantRepository;
 import com.hoesikday.backend.restaurant.repository.RestaurantRepository.RestaurantSearchRow;
 import com.hoesikday.backend.room.entity.Room;
+import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.service.RoomAccess;
 import com.hoesikday.backend.vote.repository.VenueCandidateRepository;
+import com.hoesikday.backend.vote.service.VoteRules;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -38,10 +40,12 @@ public class RestaurantService {
 	 * @throws com.hoesikday.backend.room.exception.RoomException 참여 중이 아니면 404
 	 */
 	public RestaurantSearchResponse search(Long userId, Long roomId, String query, int page) {
-		Room room = roomAccess.activeMember(roomId, userId).getRoom();
+		RoomMember me = roomAccess.activeMember(roomId, userId);
+		Room room = me.getRoom();
+		boolean canAdd = VoteRules.canAddCandidatesNow(me);
 		String keyword = query == null ? "" : query.strip();
 		if (keyword.isEmpty()) {
-			return RestaurantSearchResponse.empty(page);
+			return RestaurantSearchResponse.empty(page, canAdd);
 		}
 
 		Point office = room.getOfficeLocation();
@@ -56,11 +60,11 @@ public class RestaurantService {
 			.limit(PAGE_SIZE)
 			.map(row -> RestaurantResponse.of(row, added.contains(row.getId())))
 			.toList();
-		return new RestaurantSearchResponse(page, hasNext, restaurants);
+		return new RestaurantSearchResponse(page, hasNext, canAdd, restaurants);
 	}
 
 	/** ILIKE 패턴 '%검색어%'. 사용자가 입력한 %, _, \는 글자 그대로 찾도록 이스케이프한다 */
-	static String likePattern(String keyword) {
+	public static String likePattern(String keyword) {
 		String escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 		return "%" + escaped + "%";
 	}

@@ -220,7 +220,7 @@ public class VenueVoteService {
 			.sorted(CANDIDATE_ORDER)
 			.toList();
 		boolean open = VoteRules.isOpen(room);
-		return new VenueCandidatesResponse(!open, open && VoteRules.canAddCandidates(me), open && me.isAttending(),
+		return new VenueCandidatesResponse(!open, VoteRules.canAddCandidatesNow(me), open && me.isAttending(),
 			voters.size(), candidates);
 	}
 
