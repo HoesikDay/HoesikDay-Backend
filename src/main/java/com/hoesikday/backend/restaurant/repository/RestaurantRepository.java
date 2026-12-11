@@ -55,6 +55,33 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, Long> {
 		@Param("limit") int limit, @Param("offset") int offset);
 
 	/**
+	 * {@link #searchNear}와 같지만, 두 글자 이하 검색어용이다. 정렬을 {@code location <-> 기준 좌표}(KNN)로 한다.
+	 * <p>
+	 * 두 글자 이하는 trigram(3글자 조각)이 나오지 않아 이름 인덱스를 못 타고 가게 전체를 읽는다.
+	 * KNN 정렬이면 위치 인덱스(idx_restaurants_location)로 가까운 가게부터 읽다가 한 페이지가 차면 멈춘다
+	 * (곱창: 약 99,000행 → 약 3,200행). 이름이 맞는 가게가 적다고 보이면 PostgreSQL이 전체 읽기를 고르는데,
+	 * 그때도 지금과 같은 계획이라 더 느려지지 않는다. 인덱스를 강제하면 결과가 없는 검색어가 인덱스를 끝까지 훑어 더 느리다.
+	 * <p>
+	 * 기준 좌표가 꼭 있어야 한다 (없으면 {@link #searchNear}로 이름순).
+	 * 세 글자 이상은 이름 인덱스가 더 빨라서(숯불갈비: 9.0ms vs 17.6ms) {@link #searchNear}를 쓴다.
+	 */
+	@Query(value = """
+		WITH page AS (
+		  SELECT r.id, r.display_name, r.category, r.road_address, r.location,
+		         ST_Distance(r.location, ST_SetSRID(ST_MakePoint(CAST(:longitude AS double precision),
+		           CAST(:latitude AS double precision)), 4326)::geography) AS distance
+		  FROM restaurants r
+		  WHERE r.closed_at IS NULL AND r.display_name ILIKE :pattern ESCAPE '\\'
+		  ORDER BY r.location <-> ST_SetSRID(ST_MakePoint(CAST(:longitude AS double precision),
+		           CAST(:latitude AS double precision)), 4326)::geography, r.display_name, r.id
+		  LIMIT :limit OFFSET :offset
+		)
+		""" + SELECT_PAGE_WITH_NEAREST_STATION, nativeQuery = true)
+	List<RestaurantSearchRow> searchNearByDistanceIndex(@Param("pattern") String pattern,
+		@Param("latitude") double latitude, @Param("longitude") double longitude,
+		@Param("stationMaxMeters") double stationMaxMeters, @Param("limit") int limit, @Param("offset") int offset);
+
+	/**
 	 * 한 역(같은 이름·지역 묶음) 둘레의 영업 중인 음식점을 역에서 가까운 순으로 한 페이지 찾고, 가게마다 가장 가까운 역을 붙인다.
 	 * <ul>
 	 *   <li>묶음의 어느 노선 역이든 radiusMeters 안이면 들어가고, 거리는 묶음 역 중 가장 가까운 역까지다

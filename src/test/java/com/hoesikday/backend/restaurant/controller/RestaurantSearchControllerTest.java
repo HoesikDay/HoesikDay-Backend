@@ -139,6 +139,46 @@ class RestaurantSearchControllerTest {
 	}
 
 	@Test
+	void 두_글자_이하_검색어도_가까운_순으로_찾는다() throws Exception {
+		// 두 글자 이하는 이름 인덱스 대신 위치 인덱스(KNN)로 찾는다. 결과는 세 글자 이상과 같은 가까운 순이다
+		search(host.token(), "갈비", 1)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("역삼 숯불갈비", "강남역 숯불갈비", "판교 숯불갈비")))
+			.andExpect(jsonPath("$.data.restaurants[0].distanceMeters").value(lessThan(100)))
+			.andExpect(jsonPath("$.data.restaurants[0].nearestStation.stationId").value(yeoksamStation));
+		search(host.token(), "노", 1)
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("을지로 노가리")));
+		searchNearAddress(TestAddresses.GANGNAM_KEY, "갈비", 1)
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("역삼 숯불갈비", "강남역 숯불갈비", "판교 숯불갈비")));
+	}
+
+	@Test
+	void 두_글자_검색어도_20건씩_나누고_페이지가_이어진다() throws Exception {
+		for (int i = 1; i <= 21; i++) {
+			PlaceFixtures.restaurant(jdbcTemplate, "체인 국밥 " + i + "호점", "KOREAN", null, 37.50 + i * 0.001, 127.04);
+		}
+
+		search(host.token(), "국밥", 1)
+			.andExpect(jsonPath("$.data.hasNext").value(true))
+			.andExpect(jsonPath("$.data.restaurants.length()").value(20))
+			.andExpect(jsonPath("$.data.restaurants[0].name").value("체인 국밥 1호점"))
+			.andExpect(jsonPath("$.data.restaurants[19].name").value("체인 국밥 20호점"));
+		search(host.token(), "국밥", 2)
+			.andExpect(jsonPath("$.data.hasNext").value(false))
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("체인 국밥 21호점")));
+	}
+
+	@Test
+	void 회사_좌표가_없는_예전_회식은_두_글자_검색어도_이름순이다() throws Exception {
+		jdbcTemplate.update("UPDATE rooms SET office_location = NULL WHERE id = ?", room.roomId());
+
+		search(host.token(), "갈비", 1)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.restaurants[*].name", contains("강남역 숯불갈비", "역삼 숯불갈비", "판교 숯불갈비")))
+			.andExpect(jsonPath("$.data.restaurants[0].distanceMeters").doesNotExist());
+	}
+
+	@Test
 	void 검색어의_퍼센트와_밑줄은_글자_그대로_찾는다() throws Exception {
 		PlaceFixtures.restaurant(jdbcTemplate, "100%_갈비", "MEAT", null, 37.5003, 127.0368);
 

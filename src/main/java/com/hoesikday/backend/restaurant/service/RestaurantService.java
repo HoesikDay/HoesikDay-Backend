@@ -33,6 +33,9 @@ public class RestaurantService {
 	/** 가게의 가까운 역으로 볼 최대 거리 (미터). 이보다 멀면 "OO역"으로 부르기 어려워 역을 붙이지 않는다 */
 	public static final double STATION_MAX_METERS = 2_000;
 
+	/** 이 글자 수 이하 검색어는 이름 인덱스 대신 위치 인덱스로 찾는다 ({@link #isShortKeyword}) */
+	static final int SHORT_KEYWORD_MAX_LENGTH = 2;
+
 	private final RoomAccess roomAccess;
 	private final RestaurantRepository restaurantRepository;
 	private final VenueCandidateRepository venueCandidateRepository;
@@ -88,10 +91,27 @@ public class RestaurantService {
 	/** 이름에 검색어가 들어간 가게를 base에서 가까운 순으로 한 페이지. base가 null이면 이름순 */
 	private SearchPage searchPage(String keyword, Point base, int page) {
 		// 다음 페이지가 있는지 알기 위해 한 건 더 읽는다 (전체 개수를 세는 쿼리를 따로 돌리지 않는다)
-		List<RestaurantSearchRow> rows = restaurantRepository.searchNear(likePattern(keyword),
-			base == null ? null : GeoPoints.latitude(base), base == null ? null : GeoPoints.longitude(base),
-			STATION_MAX_METERS, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE);
+		int limit = PAGE_SIZE + 1;
+		int offset = (page - 1) * PAGE_SIZE;
+		List<RestaurantSearchRow> rows;
+		if (base != null && isShortKeyword(keyword)) {
+			// 두 글자 이하는 이름 인덱스를 못 타므로 위치 인덱스로 가까운 가게부터 읽는다
+			rows = restaurantRepository.searchNearByDistanceIndex(likePattern(keyword), GeoPoints.latitude(base),
+				GeoPoints.longitude(base), STATION_MAX_METERS, limit, offset);
+		} else {
+			rows = restaurantRepository.searchNear(likePattern(keyword),
+				base == null ? null : GeoPoints.latitude(base), base == null ? null : GeoPoints.longitude(base),
+				STATION_MAX_METERS, limit, offset);
+		}
 		return new SearchPage(rows.stream().limit(PAGE_SIZE).toList(), rows.size() > PAGE_SIZE);
+	}
+
+	/**
+	 * 이름 trigram 인덱스를 못 타는 검색어인지. trigram은 3글자 조각이라 '%곱창%'처럼 두 글자 이하면 조각이 없다.
+	 * 글자 수는 코드 포인트로 센다 (한글 한 글자 = 1).
+	 */
+	static boolean isShortKeyword(String keyword) {
+		return keyword.codePointCount(0, keyword.length()) <= SHORT_KEYWORD_MAX_LENGTH;
 	}
 
 	/** 한 페이지의 가게와 다음 페이지가 있는지 */
