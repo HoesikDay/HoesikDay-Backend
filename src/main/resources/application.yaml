@@ -26,6 +26,14 @@ spring:
       # 기본값(embedded)은 내장 DB에서만 schema.sql을 실행하므로 PostgreSQL에서도 실행되게 한다
       mode: always
 
+  cache:
+    # 서버 한 대라 서버 메모리(Caffeine)에 둔다. 코드는 Spring Cache 인터페이스만 쓰므로 Redis로 옮길 때는 이 설정을 바꾼다
+    type: caffeine
+    cache-names: address-coord
+    caffeine:
+      # address-coord: 주소 식별값 → 위도·경도. 건물 좌표는 거의 안 바뀌어 하루 동안 다시 쓴다. 1만 개를 넘으면 덜 쓴 것부터 지운다
+      spec: maximumSize=10000,expireAfterWrite=1d
+
 juso:
   # 행정안전부 도로명주소 API (business.juso.go.kr). 승인키는 .env에 둔다
   base-url: https://business.juso.go.kr
