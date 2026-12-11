@@ -1,6 +1,7 @@
 package com.hoesikday.backend.vote.repository;
 
 import com.hoesikday.backend.room.entity.Room;
+import com.hoesikday.backend.vote.dto.VenueCandidatePreviewResponse;
 import com.hoesikday.backend.vote.entity.VenueCandidate;
 import java.util.List;
 import java.util.Set;
@@ -22,6 +23,18 @@ public interface VenueCandidateRepository extends JpaRepository<VenueCandidate, 
 		JOIN FETCH a.user
 		WHERE c.room = :room""")
 	List<VenueCandidate> findByRoom(@Param("room") Room room);
+
+	/**
+	 * 초대 미리보기용 장소 후보 (삭제한 후보 제외, 올린 순서). 이름·종류·역만 바로 DTO로 읽는다.
+	 * 엔티티로 읽으면 EAGER인 음식점과 올린 사람까지 읽게 되는데, 미리보기에는 필요 없다.
+	 */
+	@Query("""
+		SELECT new com.hoesikday.backend.vote.dto.VenueCandidatePreviewResponse(c.name, c.category, s.id, s.name)
+		FROM VenueCandidate c
+		LEFT JOIN c.station s
+		WHERE c.room = :room
+		ORDER BY c.id""")
+	List<VenueCandidatePreviewResponse> findPreviewsByRoom(@Param("room") Room room);
 
 	/**
 	 * 이 회식에 후보로 올린 음식점 ID (삭제한 후보 제외). 음식점 검색 결과의 "이미 올림" 표시에 쓴다.
