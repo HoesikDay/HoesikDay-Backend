@@ -11,10 +11,12 @@ import org.springframework.data.repository.query.Param;
 public interface SubwayStationRepository extends JpaRepository<SubwayStation, Long> {
 
 	/**
-	 * 이름에 keyword가 들어간 역 (name LIKE '%keyword%').
-	 * Spring Data가 keyword 안의 %, _를 이스케이프하므로 사용자가 입력한 기호가 와일드카드로 동작하지 않는다.
+	 * 이름이 정규식에 맞는 역 (대소문자 무시). 정규식은 {@link com.hoesikday.backend.global.text.HangulSearchPattern}이
+	 * 초성·덜 친 마지막 글자까지 찾도록 만들고, 사용자가 입력한 기호는 이스케이프한다.
+	 * 역은 수백 개라 인덱스 없이 전부 읽어도 빠르다 (한글 정규식은 trigram 인덱스를 못 탄다).
 	 */
-	List<SubwayStation> findByNameContaining(String keyword);
+	@Query(value = "SELECT * FROM subway_stations WHERE name ~* :regex", nativeQuery = true)
+	List<SubwayStation> findByNameMatching(@Param("regex") String regex);
 
 	/** 이름·지역이 같은 역들 (호선만 다른 같은 역, 강남 = 2호선 + 신분당선) */
 	List<SubwayStation> findByNameAndRegion(String name, StationRegion region);

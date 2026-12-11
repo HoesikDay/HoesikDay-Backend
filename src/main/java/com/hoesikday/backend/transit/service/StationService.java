@@ -1,6 +1,7 @@
 package com.hoesikday.backend.transit.service;
 
 import com.hoesikday.backend.global.geo.GeoPoints;
+import com.hoesikday.backend.global.text.HangulSearchPattern;
 import com.hoesikday.backend.transit.dto.StationSearchResponse;
 import com.hoesikday.backend.transit.entity.StationRegion;
 import com.hoesikday.backend.transit.entity.SubwayStation;
@@ -33,7 +34,9 @@ public class StationService {
 
 	/**
 	 * 이름으로 역을 찾는다. 같은 이름·같은 지역의 역은 호선과 상관없이 하나로 묶는다.
+	 * 초성(ㄱㄴ → 강남)과 덜 친 마지막 글자(가 → 강남, 간 → 가능)까지 찾는다 ({@link HangulSearchPattern}).
 	 * 순서: 이름이 검색어와 같은 역 → 검색어로 시작하는 역 → 검색어가 들어간 역, 같은 순위 안에서는 짧은 이름부터.
+	 * 초성으로 찾아도 같은 기준이다 (ㄱㄴ: 강남 → 강남구청 → 신강남…).
 	 * 검색어가 비어 있으면 빈 목록이다 (입력할 때마다 호출하는 화면에서 오류 없이 쓸 수 있게).
 	 */
 	public List<StationSearchResponse> search(String query) {
@@ -42,13 +45,14 @@ public class StationService {
 			return List.of();
 		}
 
-		Map<Group, List<SubwayStation>> groups = subwayStationRepository.findByNameContaining(keyword).stream()
+		HangulSearchPattern pattern = HangulSearchPattern.of(keyword);
+		Map<Group, List<SubwayStation>> groups = subwayStationRepository.findByNameMatching(pattern.regex()).stream()
 			.collect(Collectors.groupingBy(station -> new Group(station.getName(), station.getRegion()),
 				LinkedHashMap::new, Collectors.toList()));
 
 		return groups.values().stream()
 			.map(StationSearchResponse::of)
-			.sorted(Comparator.comparingInt((StationSearchResponse r) -> matchRank(r.name(), keyword))
+			.sorted(Comparator.comparingInt((StationSearchResponse r) -> matchRank(r.name(), pattern))
 				.thenComparingInt(r -> r.name().length())
 				.thenComparing(StationSearchResponse::name)
 				.thenComparing(StationSearchResponse::region))
@@ -117,11 +121,11 @@ public class StationService {
 	}
 
 	/** 0: 이름이 검색어와 같다, 1: 검색어로 시작한다, 2: 검색어가 들어 있다 */
-	private static int matchRank(String name, String keyword) {
-		if (name.equals(keyword)) {
+	private static int matchRank(String name, HangulSearchPattern pattern) {
+		if (pattern.matchesWhole(name)) {
 			return 0;
 		}
-		return name.startsWith(keyword) ? 1 : 2;
+		return pattern.matchesStart(name) ? 1 : 2;
 	}
 
 	private record Group(String name, StationRegion region) {
