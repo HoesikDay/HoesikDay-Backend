@@ -1,12 +1,15 @@
 package com.hoesikday.backend.room.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.global.config.TimeConfig;
+import com.hoesikday.backend.support.PlaceFixtures;
 import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
@@ -16,6 +19,7 @@ import com.hoesikday.backend.room.service.RoomService;
 import com.hoesikday.backend.user.dto.CreateUserRequest;
 import com.hoesikday.backend.user.dto.CreateUserResponse;
 import com.hoesikday.backend.user.service.UserService;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +41,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @Import(TestcontainersConfiguration.class)
 class InviteControllerTest {
 
+	private static final LocalDate TODAY = LocalDate.now(TimeConfig.KOREA);
 	private static final String HOST_OFFICE = "서울특별시 강남구 테헤란로 28";
 	private static final String JOIN_SAME_OFFICE = """
 		{"officeRoadAddress":"서울특별시 강남구 테헤란로 28","officeAddressKey":"1168010100-116803122010-0-152-0"}""";
@@ -59,7 +64,7 @@ class InviteControllerTest {
 
 	@BeforeEach
 	void setUp() {
-		jdbcTemplate.execute("TRUNCATE users, rooms CASCADE");
+		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
 		host = userService.create(new CreateUserRequest("박대리", null, null, null, null, null, null, null, null), "JUnit");
 		guest = userService.create(new CreateUserRequest("김팀장", null, null, null, null, null, null, null, null), "JUnit");
 		room = roomService.create(host.userId(), new CreateRoomRequest(RoomType.FLASH, "오늘 성수 번개", HOST_OFFICE, TestAddresses.GANGNAM_KEY,
@@ -114,6 +119,74 @@ class InviteControllerTest {
 		jdbcTemplate.update("UPDATE rooms SET confirmed_date_option_id = ? WHERE id = ?", dateOptionId, room.roomId());
 
 		preview(null).andExpect(jsonPath("$.data.confirmedDate").value("2026-11-26"));
+	}
+
+	@Test
+	void 확정_전이면_후보가_없을_때_빈_목록을_준다() throws Exception {
+		preview(null)
+			.andExpect(jsonPath("$.data.dateOptions").isArray())
+			.andExpect(jsonPath("$.data.dateOptions").isEmpty())
+			.andExpect(jsonPath("$.data.venueCandidates").isArray())
+			.andExpect(jsonPath("$.data.venueCandidates").isEmpty());
+	}
+
+	@Test
+	void 확정_전이면_토큰_없이도_날짜는_날짜순_장소는_올린_순서로_보여주고_사람_정보는_없다() throws Exception {
+		long yeoksam = PlaceFixtures.station(jdbcTemplate, "역삼", "2호선", 37.5006, 127.0364);
+		long grill = PlaceFixtures.restaurant(jdbcTemplate, "역삼 숯불갈비", "MEAT", "서울특별시 강남구 테헤란로 150",
+			37.5003, 127.0368);
+		// 2km 안에 역이 없는 가게 (제주)
+		long farAway = PlaceFixtures.restaurant(jdbcTemplate, "제주 흑돼지", "MEAT", null, 33.4996, 126.5312);
+		join(guest.token(), room.code(), JOIN_SAME_OFFICE).andExpect(status().isCreated());
+
+		addDateOption(host.token(), TODAY.plusDays(10));
+		addDateOption(guest.token(), TODAY.plusDays(3));
+		long deletedOption = addDateOption(host.token(), TODAY.plusDays(5));
+		addVenue(host.token(), "{\"restaurantId\":%d}".formatted(grill));
+		addVenue(guest.token(), """
+			{"name":"을지로 노가리","stationId":%d,"category":"PUB","pricePerPerson":28000}""".formatted(yeoksam));
+		addVenue(host.token(), "{\"restaurantId\":%d}".formatted(farAway));
+		jdbcTemplate.update("UPDATE date_options SET deleted_at = now() WHERE id = ?", deletedOption);
+		// 모두 투표해 둔다: 누가 어디에 투표했는지·표 수는 미리보기에 나오면 안 된다
+		jdbcTemplate.update("""
+			INSERT INTO venue_votes (venue_candidate_id, room_member_id, created_at)
+			SELECT c.id, m.id, now() FROM venue_candidates c JOIN room_members m ON m.room_id = c.room_id""");
+
+		preview(null)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.dateOptions",
+				contains(TODAY.plusDays(3).toString(), TODAY.plusDays(10).toString())))
+			.andExpect(jsonPath("$.data.venueCandidates.length()").value(3))
+			.andExpect(jsonPath("$.data.venueCandidates[0].name").value("역삼 숯불갈비"))
+			.andExpect(jsonPath("$.data.venueCandidates[0].category").value("MEAT"))
+			.andExpect(jsonPath("$.data.venueCandidates[0].station.stationId").value(yeoksam))
+			.andExpect(jsonPath("$.data.venueCandidates[0].station.name").value("역삼"))
+			// 직접 입력한 후보도 종류·역이 있다
+			.andExpect(jsonPath("$.data.venueCandidates[1].name").value("을지로 노가리"))
+			.andExpect(jsonPath("$.data.venueCandidates[1].category").value("PUB"))
+			.andExpect(jsonPath("$.data.venueCandidates[1].station.stationId").value(yeoksam))
+			.andExpect(jsonPath("$.data.venueCandidates[2].name").value("제주 흑돼지"))
+			.andExpect(jsonPath("$.data.venueCandidates[2].station").doesNotExist())
+			// 사람 정보·표 수·금액·주소는 넣지 않는다
+			.andExpect(jsonPath("$.data.venueCandidates[*].voteCount").isEmpty())
+			.andExpect(jsonPath("$.data.venueCandidates[*].voters").isEmpty())
+			.andExpect(jsonPath("$.data.venueCandidates[*].addedBy").isEmpty())
+			.andExpect(jsonPath("$.data.venueCandidates[*].pricePerPerson").isEmpty())
+			.andExpect(jsonPath("$.data.venueCandidates[*].roadAddress").isEmpty())
+			.andExpect(jsonPath("$.data.venueCandidates[*].candidateId").isEmpty())
+			.andExpect(jsonPath("$.data.members").doesNotExist());
+	}
+
+	@Test
+	void 확정된_회식이면_후보는_빈_목록이다() throws Exception {
+		long optionId = addDateOption(host.token(), TODAY.plusDays(3));
+		addDateOption(host.token(), TODAY.plusDays(4));
+		jdbcTemplate.update("UPDATE rooms SET confirmed_date_option_id = ? WHERE id = ?", optionId, room.roomId());
+
+		preview(null)
+			.andExpect(jsonPath("$.data.confirmedDate").value(TODAY.plusDays(3).toString()))
+			.andExpect(jsonPath("$.data.dateOptions").isEmpty())
+			.andExpect(jsonPath("$.data.venueCandidates").isEmpty());
 	}
 
 	@Test
@@ -239,6 +312,24 @@ class InviteControllerTest {
 			request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
 		}
 		return mockMvc.perform(request);
+	}
+
+	private long addDateOption(String token, LocalDate date) throws Exception {
+		mockMvc.perform(post("/api/rooms/{roomId}/date-options", room.roomId())
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"date\":\"%s\"}".formatted(date)))
+			.andExpect(status().isCreated());
+		return jdbcTemplate.queryForObject("SELECT id FROM date_options WHERE room_id = ? AND date = ? AND deleted_at IS NULL",
+			Long.class, room.roomId(), date);
+	}
+
+	private void addVenue(String token, String json) throws Exception {
+		mockMvc.perform(post("/api/rooms/{roomId}/venue-candidates", room.roomId())
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(json))
+			.andExpect(status().isCreated());
 	}
 
 	private ResultActions join(String token, String code, String json) throws Exception {
