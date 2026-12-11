@@ -1,5 +1,11 @@
 # 테스트 전용 설정. 테스트는 프로필을 켜지 않으므로 "default" 프로필로 이 파일이 application.yaml 위에 덮어써진다.
 # (src/test/resources에만 있어서 서버 실행에는 쓰이지 않는다)
+spring:
+  cache:
+    # 테스트는 기본으로 캐시를 끈다: "저장된 좌표를 다시 써서 행안부를 안 부른다" 같은 테스트가 캐시 덕분에 통과하지 않게.
+    # 캐시 자체는 AddressCoordCacheTest가 caffeine으로 켜서 확인한다
+    type: none
+
 holiday:
   sync:
     # 테스트 중에 실제 특일정보 API를 부르지 않는다 (.env에 키가 있어도)
