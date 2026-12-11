@@ -104,6 +104,36 @@ class StationControllerTest {
 	}
 
 	@Test
+	void 초성으로_찾는다() throws Exception {
+		search("ㄱㄴ").andExpect(jsonPath("$.data[*].name", contains("강남", "강남구청")));
+		search("강ㄴ").andExpect(jsonPath("$.data[*].name", contains("강남", "강남구청")));
+		search("강남ㄱ").andExpect(jsonPath("$.data[*].name", contains("강남구청")));
+	}
+
+	@Test
+	void 초성으로_찾아도_같은_이름_시작하는_이름_들어간_이름_순이다() throws Exception {
+		search("ㅅㅊ").andExpect(jsonPath("$.data[*].name", contains("시청", "시청·용인대", "수원시청", "하남시청")));
+	}
+
+	@Test
+	void 초성_한_글자는_그_초성으로_시작하는_역만_찾는다() throws Exception {
+		// ㅇ이 들어간 수원시청·시청·용인대는 나오지 않는다
+		search("ㅇ")
+			.andExpect(jsonPath("$.data[*].name", contains("양평", "양평", "역삼")))
+			.andExpect(jsonPath("$.data[*].region", contains("SEOUL", "GYEONGGI", "SEOUL")));
+	}
+
+	@Test
+	void 입력_중인_마지막_글자까지_찾는다() throws Exception {
+		// "강"을 치는 중 → 가
+		search("가").andExpect(jsonPath("$.data[*].name", contains("강남", "강남구청")));
+		// "하남"을 치는 중 → 하나
+		search("하나").andExpect(jsonPath("$.data[*].name", contains("하남시청")));
+		// "역삼"을 치는 중 → 역사 (사 + 받침 ㅁ)
+		search("역사").andExpect(jsonPath("$.data[*].name", contains("역삼")));
+	}
+
+	@Test
 	void 결과는_최대_20개다() throws Exception {
 		for (int i = 1; i <= 25; i++) {
 			station("테스트" + i, "1호선", "SEOUL");
