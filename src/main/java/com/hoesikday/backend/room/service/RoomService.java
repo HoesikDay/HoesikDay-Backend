@@ -25,6 +25,9 @@ import com.hoesikday.backend.user.entity.User;
 import com.hoesikday.backend.user.exception.UserErrorCode;
 import com.hoesikday.backend.user.exception.UserException;
 import com.hoesikday.backend.user.repository.UserRepository;
+import com.hoesikday.backend.vote.repository.DateOptionRepository;
+import com.hoesikday.backend.vote.repository.VenueCandidateRepository;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -42,6 +45,8 @@ public class RoomService {
 	private final RoomRepository roomRepository;
 	private final RoomMemberRepository roomMemberRepository;
 	private final UserRepository userRepository;
+	private final DateOptionRepository dateOptionRepository;
+	private final VenueCandidateRepository venueCandidateRepository;
 	private final RoomAccess roomAccess;
 	private final ApplicationEventPublisher eventPublisher;
 	private final AddressLocator addressLocator;
@@ -88,6 +93,7 @@ public class RoomService {
 
 	/**
 	 * 초대 코드로 회식 미리보기를 만든다. 토큰 없이 볼 수 있다.
+	 * 확정 전이면 날짜·장소 후보도 넣는다. 확정됐으면 확정된 날짜·장소로 충분하므로 후보는 읽지 않고 빈 목록으로 둔다.
 	 *
 	 * @param userId 토큰을 보냈으면 사용자 ID, 아니면 null. 있으면 이미 참여했는지 알려준다
 	 * @throws RoomException 없거나 삭제한 회식이면 404
@@ -96,7 +102,11 @@ public class RoomService {
 		Room room = findRoomByCode(code);
 		Boolean alreadyJoined = userId == null ? null
 			: roomMemberRepository.findByRoomAndUserId(room, userId).filter(member -> !member.isLeft()).isPresent();
-		return InvitePreviewResponse.of(room, roomMemberRepository.countByRoomAndLeftAtIsNull(room), alreadyJoined);
+		boolean confirmed = room.isConfirmed();
+		return InvitePreviewResponse.of(room, roomMemberRepository.countByRoomAndLeftAtIsNull(room),
+			confirmed ? List.of() : dateOptionRepository.findDatesByRoom(room),
+			confirmed ? List.of() : venueCandidateRepository.findPreviewsByRoom(room),
+			alreadyJoined);
 	}
 
 	/**
