@@ -37,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 장소 후보별 이동 시간 (장소 탭의 회사에서 / 내 귀가 / 귀가 평균 / 최장)과 내 막차·택시비.
  * <p>
  * 역 사이 지하철 시간만 계산한 추정치다 (도보·배차 간격·대기 시간 제외). 다익스트라 횟수는 후보 수와 상관없이
- * 회사 1번 + 귀가를 계산할 참석자 수만큼이다: 한 출발점에서 한 번 계산하면 모든 후보 역까지의 시간이 나온다.
+ * 내 출발 회사 1번 + 귀가를 계산할 참석자 수만큼이다: 한 출발점에서 한 번 계산하면 모든 후보 역까지의 시간이 나온다.
  * <p>
  * 다른 참석자의 개별 귀가 시간과 이름은 주지 않는다 (사는 곳을 짐작할 수 없게, 집 주소는 본인만 본다는 결정과 같은 이유).
  * 막차는 실제 열차 시각표로 내 집 하나에 대해 한 번 계산한다 ({@link LastTrainCalculator}). 택시비는 좌표로 계산한다.
@@ -69,7 +69,8 @@ public class VenueTravelTimeService {
 			return new VenueTravelTimesResponse(List.of());
 		}
 
-		Optional<Reach> fromOffice = stationService.nearestStationId(room.getOfficeLocation())
+		// 회사 → 장소는 내 출발 회사 기준이다 (멤버마다 이 회식에서 출발하는 회사가 다를 수 있다)
+		Optional<Reach> fromOffice = stationService.nearestStationId(me.departureOfficeLocation())
 			.map(subwayGraph::from);
 		Optional<Long> myHomeStationId = stationService.homeStationId(me.getUser());
 		Optional<Reach> myCommute = myHomeStationId.map(subwayGraph::to);
