@@ -38,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * 동네 = 지하철역 묶음이다. 시간은 장소 후보 이동 시간({@link com.hoesikday.backend.vote.service.VenueTravelTimeService})과
  * 같은 기준(역 사이 지하철 시간만, 같은 집 역)으로 계산해서, 추천 카드의 숫자와 그 동네 가게를 후보로 올린 뒤의 숫자가 같다.
- * 다익스트라는 회사 1번 + 참석자 수만큼이고, 그 뒤 후보 역(약 300개)마다 배열을 읽기만 한다.
+ * 다익스트라는 회식 회사 1번(내 출발 회사가 다른 역이면 1번 더) + 참석자 수만큼이고, 그 뒤 후보 역(약 300개)마다 배열을 읽기만 한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -61,13 +61,15 @@ public class AreaService {
 	private final VenueCandidateRepository venueCandidateRepository;
 
 	/**
-	 * 귀가 평균이 짧은 동네 (같으면 최장이 짧은 순). 회사에서 {@link #MAX_FROM_OFFICE_MINUTES}분 안이고 가게가 충분한 역만 본다.
+	 * 귀가 평균이 짧은 동네 (같으면 최장이 짧은 순). 회식 회사에서 {@link #MAX_FROM_OFFICE_MINUTES}분 안이고 가게가 충분한 역만 본다.
+	 * 고르는 조건과 순서는 회식 회사 기준이라 모든 멤버가 같은 목록을 보고, 보여주는 "회사에서 N분"만 내 출발 회사 기준이다.
 	 * 다른 참석자의 개별 귀가 시간과 이름은 주지 않는다.
 	 *
 	 * @throws com.hoesikday.backend.room.exception.RoomException 참여 중이 아니면 404
 	 */
 	public AreasResponse recommend(Long userId, Long roomId) {
-		Room room = roomAccess.activeMember(roomId, userId).getRoom();
+		RoomMember me = roomAccess.activeMember(roomId, userId);
+		Room room = me.getRoom();
 
 		// 귀가 평균: 지금 참석 중이고 집 역이 있는 멤버 (나간 멤버·불참 멤버 제외, 이동 시간 API와 같다)
 		List<Reach> commutes = new ArrayList<>();
@@ -80,9 +82,14 @@ public class AreaService {
 			return AreasResponse.empty();
 		}
 
-		// 회사 좌표가 없는 예전 회식은 회사 조건 없이 고른다
-		Optional<Reach> fromOffice = stationService.nearestStationId(room.getOfficeLocation())
-			.map(subwayGraph::from);
+		// 회사 조건(30분 안)과 순서는 회식 회사 기준이다. 회사 좌표가 없는 예전 회식은 회사 조건 없이 고른다
+		Optional<Long> roomOfficeStationId = stationService.nearestStationId(room.getOfficeLocation());
+		Optional<Reach> fromOffice = roomOfficeStationId.map(subwayGraph::from);
+		// 보여주는 시간은 내 출발 회사 기준이다. 회식 회사와 같은 역이면 다시 계산하지 않는다
+		Optional<Long> myOfficeStationId = stationService.nearestStationId(me.departureOfficeLocation());
+		Optional<Reach> fromMyOffice = myOfficeStationId.equals(roomOfficeStationId)
+			? fromOffice
+			: myOfficeStationId.map(subwayGraph::from);
 		List<AreaResponse> areas = areaStations.all().stream()
 			.map(area -> score(area, fromOffice, commutes))
 			.flatMap(Optional::stream)
@@ -91,7 +98,7 @@ public class AreaService {
 				.thenComparingDouble(Scored::fromOfficeOrZero)
 				.thenComparingLong(scored -> scored.area().stationId()))
 			.limit(MAX_AREAS)
-			.map(Scored::toResponse)
+			.map(scored -> scored.toResponse(fromMyOffice))
 			.toList();
 		return new AreasResponse(commutes.size(), areas);
 	}
@@ -159,16 +166,23 @@ public class AreaService {
 		return stripped.isEmpty() ? null : RestaurantService.likePattern(stripped);
 	}
 
-	/** 순위를 매기는 반올림 전 값 (fromOffice는 회사 좌표가 없으면 null) */
+	/** 순위를 매기는 반올림 전 값 (fromOffice는 회식 회사에서의 시간, 회사 좌표가 없으면 null) */
 	private record Scored(Area area, Double fromOffice, double average, double longest) {
 
 		double fromOfficeOrZero() {
 			return fromOffice == null ? 0 : fromOffice;
 		}
 
-		AreaResponse toResponse() {
+		/**
+		 * @param fromMyOffice 내 출발 회사의 가까운 역에서의 시간. 그 역이 없거나 이 역까지 지하철로 이어지지 않으면
+		 *                     fromOfficeMinutes는 null이다 (이 역은 회식 회사 기준으로 골랐으므로 나에게선 이어지지 않을 수 있다)
+		 */
+		AreaResponse toResponse(Optional<Reach> fromMyOffice) {
+			OptionalDouble myOfficeMinutes = fromMyOffice
+				.map(reach -> reach.minutes(area.stationId()))
+				.orElse(OptionalDouble.empty());
 			return new AreaResponse(area.stationId(), area.name(),
-				fromOffice == null ? null : (int) Math.round(fromOffice),
+				myOfficeMinutes.isPresent() ? (int) Math.round(myOfficeMinutes.getAsDouble()) : null,
 				(int) Math.round(average), (int) Math.round(longest));
 		}
 	}

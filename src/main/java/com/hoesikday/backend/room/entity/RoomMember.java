@@ -144,6 +144,14 @@ public class RoomMember {
 		return LocatedAddress.stored(officeRoadAddress, officeAddressKey, officeLocation);
 	}
 
+	/**
+	 * 이 회식에서 출발하는 회사 좌표. 예전 데이터라 내 좌표가 없으면 회식 회사 좌표를 쓴다 (둘 다 없으면 null).
+	 * "회사에서 N분"을 사람마다 자기 출발 회사 기준으로 보여줄 때 쓴다.
+	 */
+	public Point departureOfficeLocation() {
+		return officeLocation != null ? officeLocation : room.getOfficeLocation();
+	}
+
 	/** 필수 멤버로 지정하거나 해제한다 (방장이 공식 회식에서) */
 	public void changeRequired(boolean required) {
 		this.required = required;

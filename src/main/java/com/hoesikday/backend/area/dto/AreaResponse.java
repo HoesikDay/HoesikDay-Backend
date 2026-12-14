@@ -10,7 +10,8 @@ public record AreaResponse(
 	@Schema(description = "역 이름. 화면에서 동네 이름으로 보여준다", example = "역삼")
 	String name,
 
-	@Schema(description = "회식 회사의 가까운 역에서 이 역까지 (분, 반올림). 회식에 회사 좌표가 없으면 null",
+	@Schema(description = "내 출발 회사(이 회식에서 고른 회사, 좌표가 없으면 회식 회사)의 가까운 역에서 이 역까지 (분, 반올림). "
+		+ "회사 좌표나 가까운 역이 없거나 지하철로 이어지지 않으면 null",
 		example = "11", nullable = true)
 	Integer fromOfficeMinutes,
 

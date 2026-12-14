@@ -12,7 +12,8 @@ public record VenueTravelTimeResponse(
 	@Schema(description = "장소 후보 ID (장소 후보 목록의 candidateId)", example = "31")
 	Long candidateId,
 
-	@Schema(description = "회사에서: 회식 회사 위치의 가까운 역 → 장소 역. 회사 위치가 없거나, 근처에 역이 없거나, "
+	@Schema(description = "회사에서: 내 출발 회사(이 회식에서 고른 회사, 좌표가 없으면 회식 회사) 위치의 가까운 역 → 장소 역. "
+		+ "회사 위치가 없거나, 근처에 역이 없거나, "
 		+ "지하철로 이어지지 않으면 null", example = "11", nullable = true)
 	Integer fromOfficeMinutes,
 
