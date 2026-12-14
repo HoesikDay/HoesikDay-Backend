@@ -90,6 +90,7 @@ class AreaControllerTest {
 	private long gwanggyo;
 
 	private CreateUserResponse host;
+	private CreateUserResponse pangyoHome;
 	private CreateUserResponse noHome;
 	private CreateRoomResponse room;
 	private long gangnamGrill;
@@ -130,7 +131,7 @@ class AreaControllerTest {
 		areaStations.reload();
 
 		host = createUser("박대리", gyodae, null, null);
-		CreateUserResponse pangyoHome = createUser("김팀장", null, TestAddresses.PANGYO, TestAddresses.PANGYO_KEY);
+		pangyoHome = createUser("김팀장", null, TestAddresses.PANGYO, TestAddresses.PANGYO_KEY);
 		noHome = createUser("이과장", null, null, null);
 		CreateUserResponse declined = createUser("최사원", yangjae, null, null);
 
@@ -199,12 +200,50 @@ class AreaControllerTest {
 			.andExpect(jsonPath("$.data.areas[3].stationId").value(gyodae))
 			.andExpect(jsonPath("$.data.areas[4].stationId").value(yeoksam));
 
-		// 회사 좌표가 없는 예전 회식은 회사 조건 없이 고르고 회사에서 시간은 null이다
+		// 회사 좌표가 없는 예전 회식은 회사 조건 없이 고르고 회사에서 시간은 null이다 (멤버 회사 좌표도 없는 예전 데이터)
 		jdbcTemplate.update("UPDATE rooms SET office_location = NULL WHERE id = ?", room.roomId());
+		jdbcTemplate.update("UPDATE room_members SET office_location = NULL WHERE room_id = ?", room.roomId());
 		areas(host.token())
 			.andExpect(jsonPath("$.data.areas[3].stationId").value(gwanggyo))
 			.andExpect(jsonPath("$.data.areas[3].fromOfficeMinutes").isEmpty())
 			.andExpect(jsonPath("$.data.areas[3].averageCommuteMinutes").value(16));
+	}
+
+	@Test
+	void 회사에서_시간만_내_출발_회사_기준이고_고르는_조건과_순서는_회식_회사_기준이다() throws Exception {
+		// 김팀장이 이 회식의 출발 회사를 판교로 바꾼다 (회식 회사는 강남 그대로)
+		roomService.updateMyMembership(pangyoHome.userId(), room.roomId(),
+			new UpdateMyMembershipRequest(TestAddresses.PANGYO, TestAddresses.PANGYO_KEY, null, null));
+		// 판교에서 광교는 15분이지만 회식 회사(역삼)에서 33.5분이라 김팀장에게도 나오지 않는다
+		join(createUser("정주임", gwanggyo, null, null));
+
+		// 목록·순서는 방장과 같고, 회사에서 시간만 판교 기준이다
+		// 판교 → 판교 0, 양재 10, 교대 10 + 3 + 환승 4 + 2 = 19, 역삼 10 + 3 + 4 + 1.5 = 18.5분
+		areas(pangyoHome.token())
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.areas.length()").value(5))
+			.andExpect(jsonPath("$.data.areas[0].stationId").value(pangyo))
+			.andExpect(jsonPath("$.data.areas[0].fromOfficeMinutes").value(0))
+			.andExpect(jsonPath("$.data.areas[1].stationId").value(gangnam2))
+			.andExpect(jsonPath("$.data.areas[2].stationId").value(yangjae))
+			.andExpect(jsonPath("$.data.areas[2].fromOfficeMinutes").value(10))
+			.andExpect(jsonPath("$.data.areas[3].stationId").value(gyodae))
+			.andExpect(jsonPath("$.data.areas[3].fromOfficeMinutes").value(19))
+			.andExpect(jsonPath("$.data.areas[4].stationId").value(yeoksam))
+			.andExpect(jsonPath("$.data.areas[4].fromOfficeMinutes").value(19));
+
+		// 방장은 강남(역삼) 기준 그대로다
+		areas(host.token())
+			.andExpect(jsonPath("$.data.areas[0].stationId").value(pangyo))
+			.andExpect(jsonPath("$.data.areas[0].fromOfficeMinutes").value(19))
+			.andExpect(jsonPath("$.data.areas[2].fromOfficeMinutes").value(9));
+
+		// 예전 데이터라 내 회사 좌표가 없으면 회식 회사(역삼) 기준이다
+		jdbcTemplate.update("UPDATE room_members SET office_location = NULL WHERE room_id = ? AND user_id = ?",
+			room.roomId(), pangyoHome.userId());
+		areas(pangyoHome.token())
+			.andExpect(jsonPath("$.data.areas[0].fromOfficeMinutes").value(19))
+			.andExpect(jsonPath("$.data.areas[2].fromOfficeMinutes").value(9));
 	}
 
 	@Test

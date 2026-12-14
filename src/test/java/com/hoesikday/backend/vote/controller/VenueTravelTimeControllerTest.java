@@ -196,6 +196,33 @@ class VenueTravelTimeControllerTest {
 	}
 
 	@Test
+	void 회사에서_시간은_내가_이_회식에서_고른_출발_회사_기준이다() throws Exception {
+		// 김팀장이 이 회식의 출발 회사를 판교로 바꾼다 (회식 회사는 강남 그대로)
+		roomService.updateMyMembership(pangyoHome.userId(), room.roomId(),
+			new UpdateMyMembershipRequest(TestAddresses.PANGYO, TestAddresses.PANGYO_KEY, null, null));
+
+		// 판교 → 역삼: 10 + 3 + 환승 4 + 1.5 = 18.5분, 판교 → 양재: 10분
+		travelTimes(pangyoHome.token())
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.candidates[0].fromOfficeMinutes").value(19))
+			.andExpect(jsonPath("$.data.candidates[1].fromOfficeMinutes").value(10))
+			// 귀가 평균·최장은 출발 회사와 상관없다
+			.andExpect(jsonPath("$.data.candidates[0].averageCommuteMinutes").value(11));
+
+		// 다른 멤버는 자기 출발 회사(강남, 가까운 역 역삼) 기준 그대로다
+		travelTimes(host.token())
+			.andExpect(jsonPath("$.data.candidates[0].fromOfficeMinutes").value(0))
+			.andExpect(jsonPath("$.data.candidates[1].fromOfficeMinutes").value(9));
+
+		// 예전 데이터라 내 회사 좌표가 없으면 회식 회사(역삼) 기준이다
+		jdbcTemplate.update("UPDATE room_members SET office_location = NULL WHERE room_id = ? AND user_id = ?",
+			room.roomId(), pangyoHome.userId());
+		travelTimes(pangyoHome.token())
+			.andExpect(jsonPath("$.data.candidates[0].fromOfficeMinutes").value(0))
+			.andExpect(jsonPath("$.data.candidates[1].fromOfficeMinutes").value(9));
+	}
+
+	@Test
 	void 내_막차와_택시비를_후보마다_준다() throws Exception {
 		travelTimes(host.token())
 			.andExpect(status().isOk())
