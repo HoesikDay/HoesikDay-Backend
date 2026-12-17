@@ -15,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -65,6 +66,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@Override
 	protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
 		HttpStatusCode statusCode, WebRequest request) {
+		// 응답이 이미 나가기 시작했으면(예: SSE 스트림) 상태 코드도 본문도 바꿀 수 없다. 부모 구현처럼 무시한다
+		if (request instanceof ServletWebRequest servletRequest && servletRequest.getResponse() != null
+			&& servletRequest.getResponse().isCommitted()) {
+			log.warn("응답이 이미 나가 오류 응답을 쓰지 않습니다: {}", ex.toString());
+			return null;
+		}
 		if (statusCode.is5xxServerError()) {
 			log.error("Spring MVC 처리 중 서버 오류", ex);
 		}

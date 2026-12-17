@@ -47,7 +47,12 @@ public class RoomEventHub {
 		Subscriber subscriber = new Subscriber(userId, emitter);
 		rooms.computeIfAbsent(roomId, id -> ConcurrentHashMap.newKeySet()).add(subscriber);
 		emitter.onCompletion(() -> remove(roomId, subscriber));
-		emitter.onTimeout(() -> remove(roomId, subscriber));
+		// 타임아웃에 complete()를 부르지 않으면 Spring MVC가 AsyncRequestTimeoutException을 던져 서버 오류로 처리한다.
+		// 탭을 닫거나 새로고침한 연결도 서버는 바로 알 수 없어 결국 여기로 정리된다
+		emitter.onTimeout(() -> {
+			remove(roomId, subscriber);
+			emitter.complete();
+		});
 		emitter.onError(error -> remove(roomId, subscriber));
 
 		// 응답 헤더와 첫 이벤트를 바로 보내 연결을 연다 (이벤트가 올 때까지 기다리면 프록시가 응답을 붙잡고 있을 수 있다)
