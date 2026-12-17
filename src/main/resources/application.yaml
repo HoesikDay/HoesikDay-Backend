@@ -34,6 +34,21 @@ spring:
       # address-coord: 주소 식별값 → 위도·경도. 건물 좌표는 거의 안 바뀌어 하루 동안 다시 쓴다. 1만 개를 넘으면 덜 쓴 것부터 지운다
       spec: maximumSize=10000,expireAfterWrite=1d
 
+hoesikday:
+  cache:
+    # transit-route: 출발·도착 좌표 → 카카오 대중교통 경로. 카카오 운영정책상 캐시는 사용자 편의 목적이고 최신 상태를 유지해야 해서
+    # 10분만 둔다 (같은 회사 → 같은 식당을 여러 명이 보거나, 한 사람이 화면을 여러 번 열 때 다시 부르지 않게)
+    transit-route-spec: maximumSize=1000,expireAfterWrite=10m
+
+kakao-map:
+  # 카카오맵 REST API (대중교통 경로 조회). REST API 키는 .env에 둔다 (어드민 키 아님).
+  # 카카오 디벨로퍼스 앱 관리의 [카카오맵] > [사용 설정]을 켜야 한다
+  base-url: https://dapi.kakao.com
+  rest-api-key: ${KAKAO_REST_API_KEY:}
+  connect-timeout: 2s
+  # 사용자가 화면을 열 때 부르므로 짧게 둔다
+  read-timeout: 5s
+
 juso:
   # 행정안전부 도로명주소 API (business.juso.go.kr). 승인키는 .env에 둔다
   base-url: https://business.juso.go.kr
