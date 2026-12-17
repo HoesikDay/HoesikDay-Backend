@@ -1,5 +1,6 @@
 package com.hoesikday.backend.transit.service;
 
+import com.hoesikday.backend.global.geo.GeoPoints;
 import java.time.LocalTime;
 import org.locationtech.jts.geom.Point;
 
@@ -21,8 +22,6 @@ public final class TaxiFare {
 	static final int BASE_METERS = 1_600;
 	static final int METERS_PER_UNIT = 131;
 	static final int UNIT_FARE = 100;
-
-	private static final double EARTH_RADIUS_METERS = 6_371_000;
 
 	private TaxiFare() {
 	}
@@ -57,12 +56,8 @@ public final class TaxiFare {
 		return 1.0;
 	}
 
-	/** 하버사인 공식으로 두 위도·경도 사이 직선거리 (m) */
+	/** 두 위도·경도 사이 직선거리 (m). 계산은 길찾기와 함께 쓰는 {@link GeoPoints#distanceMeters}에 있다 */
 	static double distanceMeters(double lat1, double lng1, double lat2, double lng2) {
-		double dLat = Math.toRadians(lat2 - lat1);
-		double dLng = Math.toRadians(lng2 - lng1);
-		double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-			+ Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-		return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(a));
+		return GeoPoints.distanceMeters(lat1, lng1, lat2, lng2);
 	}
 }

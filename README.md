@@ -12,6 +12,7 @@ docker compose up -d
 - 국가철도공단 철도산업정보센터 서비스 키(data.kric.go.kr, 도시철도 전체노선정보·열차별 운행시각표·역사별 환승정보 활용신청, 세 API가 같은 키): `KRIC_API_KEY`. 지하철 구간을 적재할 때만 씁니다. 키에 `$`가 들어 있어 docker compose가 `variable is not set` 경고를 내지만, compose는 DB 변수만 쓰므로 무시해도 됩니다(`$$`로 바꾸면 Spring이 키를 잘못 읽습니다).
 - 공공데이터포털 일반 인증키(data.go.kr, "한국천문연구원_특일 정보" 활용신청): `DATA_GO_KR_SERVICE_KEY`. Encoding 키·Decoding 키 어느 쪽이든 됩니다. 서버가 뜬 직후와 매일 새벽 4시(한국 시간)에 올해·내년 공휴일을 받아 `holidays` 테이블을 갱신합니다(키가 없거나 API가 실패하면 기존 데이터를 그대로 둡니다). 테스트와 데이터 적재 전용 실행에서는 갱신하지 않습니다(`holiday.sync.enabled=false`).
 - 웹 푸시 VAPID 키: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`(base64url), `VAPID_SUBJECT`(예: `mailto:team@example.com`). `npx web-push generate-vapid-keys`로 만듭니다. 셋 중 하나라도 없으면 알림을 보내지 않고 로그만 남기며, 공개키 API는 `publicKey: null`을 줍니다. 키를 바꾸면 기존 브라우저 구독이 모두 무효가 되므로 바꾸지 않습니다. 테스트는 `src/test/resources/application-default.yaml`의 테스트 전용 키를 씁니다.
+- 카카오 REST API 키(developers.kakao.com, 앱 키의 **REST API 키**, 어드민 키 아님): `KAKAO_REST_API_KEY`. 확정 탭 가는 길(대중교통 경로 조회)에 씁니다. 앱 관리의 **[카카오맵] > [사용 설정]**을 켜야 합니다(무료 하루 1,000건, 넘으면 건당 10원). 키가 없으면 가는 길 API가 503을 줍니다. 테스트는 카카오를 가짜로 대신하므로 키 없이도 통과합니다.
 - PostGIS 이미지(`postgis/postgis:17-3.5`)를 쓰고, 처음 볼륨을 만들 때 `docker/db/init/01-extensions.sql`이 `postgis`, `pg_trgm` 확장을 설치합니다.
 - 초기화 스크립트는 **볼륨을 처음 만들 때만** 실행됩니다. 확장이 없다는 오류(`type "geography" does not exist`)가 나면 볼륨을 다시 만드세요. 로컬 DB 데이터는 모두 지워집니다.
   ```bash
@@ -48,7 +49,7 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 | 날짜 후보 달력 | `GET /api/holidays?from=2026-12-01&to=2027-01-31`(공휴일, 최대 366일, 토큰 없이) |
 | 일정 탭 (날짜 투표) | `GET /api/rooms/{roomId}/date-options`(후보 + 현황), `POST`·`DELETE .../date-options/{id}`(후보 추가·삭제), `PUT`·`DELETE .../date-options/{id}/votes/me`(내 응답 저장·취소), `GET .../date-options/{id}/non-voters`(미응답 멤버) |
 | 장소 탭 (장소 투표) | `GET /api/rooms/{roomId}/restaurants?query=`(음식점 검색, 회식 회사에서 가까운 순, `canAdd`), `GET /api/rooms/{roomId}/venue-candidates`(후보 + 현황), `POST`·`DELETE .../venue-candidates/{id}`(후보 추가·삭제), `PUT`·`DELETE .../venue-candidates/{id}/votes/me`(투표·취소), `GET .../venue-candidates/travel-times`(후보별 회사에서·내 귀가·귀가 평균·최장·내 막차·택시비), `GET /api/rooms/{roomId}/areas`(추천 동네, 최대 5곳), `GET .../areas/{stationId}/restaurants?category=`(동네 음식점, 역에서 가까운 순) |
-| 확정 탭 | `PUT /api/rooms/{roomId}/confirmation`(날짜·장소 확정·바꾸기, 방장만), `DELETE /api/rooms/{roomId}/confirmation`(확정 취소, 방장만) |
+| 확정 탭 | `PUT /api/rooms/{roomId}/confirmation`(날짜·장소 확정·바꾸기, 방장만), `DELETE /api/rooms/{roomId}/confirmation`(확정 취소, 방장만), `GET /api/rooms/{roomId}/routes?to=PLACE\|HOME`(가는 길: 내 출발 회사 → 확정 장소, 확정 장소 → 내 집) |
 | 회식방 실시간 | `GET /api/rooms/{roomId}/events`(SSE, 바뀐 종류만 보냄) |
 | 알림 | `GET /api/push/public-key`(VAPID 공개키), `PUT /api/push/subscription`(알림 켜기), `DELETE /api/push/subscription`(알림 끄기) |
 
@@ -93,6 +94,14 @@ API 설명은 컨트롤러의 `@Operation`, `@Parameter`와 DTO의 `@Schema`로 
 - 장소 투표는 좋아요 방식이라 여러 후보에 투표할 수 있고, 표 많은 순 → 먼저 올린 순으로 보여 줍니다. 불참·나가기 규칙은 날짜 투표와 같습니다(불참 중 투표 불가·집계 제외, 나가면 투표 삭제).
 - 확정·확정 취소는 공식·번개 모두 방장만 하고, 날짜 후보 하나와 장소 후보 하나를 함께 확정합니다. 지난 날짜(한국 날짜 기준)는 확정할 수 없고(400 `ROOM_400_2`), 확정된 회식을 다시 확정하면 새 날짜·장소로 바뀝니다.
 - 확정된 동안은 날짜·장소 후보 추가·삭제와 투표가 잠깁니다(409 `VOTE_409_6`, 목록의 `roomConfirmed: true`). 방장이 확정을 취소하면 다시 열리고 그동안의 투표는 남아 있습니다.
+- **가는 길**(`GET /api/rooms/{roomId}/routes?to=PLACE|HOME`, 확정 탭)은 카카오맵 대중교통 경로 조회 결과입니다. `PLACE`는 내 출발 회사(좌표가 없으면 회식 회사) → 확정 장소, `HOME`은 확정 장소 → 내 집(근처역이면 역 좌표)이고, 장소 좌표는 검색한 가게면 가게, 직접 입력이면 고른 역입니다.
+  - 백엔드가 카카오를 대신 부릅니다. 집 좌표를 브라우저로 내보내지 않고, REST 키를 프론트에 두지 않기 위해서입니다.
+  - 카카오가 준 경로(지하철·버스·버스+지하철)를 **모두** 주고 **총 시간이 짧은 순**(같으면 환승이 적은 순)으로 정렬합니다. 카카오 순서는 시간순이 아닙니다.
+  - 출발 시각을 지정할 수 없어 **부르는 시점 기준** 경로입니다. 출발·도착 시각은 화면이 회식 시간으로 계산하고, 막차는 장소 후보 이동 시간의 `myLastTrain`을 씁니다.
+  - 카카오는 출발지 → 첫 정거장, 마지막 정거장 → 도착지 걷는 구간을 따로 주지 않고 총 시간에만 넣습니다. 그 차이를 두 직선거리의 비율로 나눠 앞뒤 걷기 구간을 만들고, 분은 누적 시간으로 반올림해 구간 합 = 총 시간이 되게 합니다. 기다리는 시간은 들어 있지 않습니다.
+  - 노선 색과 종착역 방향은 응답에 없습니다. 화면은 `lineName`·`lineType`으로 색을 정합니다.
+  - 같은 출발·도착 좌표(소수 다섯째 자리)의 결과는 10분 동안 캐시합니다(`transit-route`, 카카오 운영정책상 사용자 편의 목적이고 최신 상태를 유지해야 해서 짧게 둠). 같은 회사 → 같은 장소인 멤버들은 카카오를 한 번만 부릅니다. 카카오 장애는 캐시하지 않고, 경로 없음(빈 목록)은 캐시합니다. 카카오를 기다리는 동안 DB 연결을 잡지 않도록 위치를 읽는 트랜잭션은 카카오 호출 전에 끝냅니다.
+  - 오류: 확정 전 409 `ROUTE_409`, `HOME`인데 집 정보 없음 400 `ROUTE_400_1`, 회사·장소 위치를 모름 400 `ROUTE_400_2`, 카카오 장애·키 없음·한도 초과 503 `ROUTE_503`.
 - 진행 상태(`progress`: 진행 중·확정·완료)는 저장하지 않고 확정 날짜와 오늘 날짜로 계산합니다.
 - 후보별 이동 시간·택시비·추천 동네는 아직 없습니다(지하철 구간 데이터가 필요해 이동 시간 이슈에서 추가).
 
