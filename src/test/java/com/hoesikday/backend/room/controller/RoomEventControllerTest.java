@@ -2,6 +2,7 @@ package com.hoesikday.backend.room.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
@@ -30,6 +31,8 @@ import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
 import com.hoesikday.backend.vote.entity.VoteAnswer;
 import com.hoesikday.backend.vote.service.DateVoteService;
 import com.hoesikday.backend.vote.service.VenueVoteService;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.regex.Matcher;
@@ -37,13 +40,17 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockAsyncContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -233,6 +240,29 @@ class RoomEventControllerTest {
 		assertThat(hostTab.getResponse().getContentAsString()).contains(":heartbeat");
 		assertThat(events(hostTab)).containsExactly("CONNECTED", "ROOM_UPDATED");
 		assertThat(roomEventHub.connectionCount(room.roomId())).isEqualTo(1);
+	}
+
+	/**
+	 * 연결 시간이 다 되면 연결을 정상으로 닫는다. 서버 오류(ERROR 로그)로 끝나지 않는다.
+	 * 탭을 닫거나 새로고침한 연결도 서버는 바로 알 수 없어 결국 이 타임아웃으로 정리된다
+	 */
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void 연결_시간이_다_되면_오류_없이_연결을_닫고_목록에서_뺀다(CapturedOutput output) throws Exception {
+		MvcResult hostTab = subscribe(host, room);
+		assertThat(roomEventHub.connectionCount(room.roomId())).isEqualTo(1);
+
+		// 서블릿 컨테이너(Tomcat)가 타임아웃을 알리는 것과 같다
+		MockAsyncContext asyncContext = (MockAsyncContext) hostTab.getRequest().getAsyncContext();
+		for (AsyncListener listener : asyncContext.getListeners()) {
+			listener.onTimeout(new AsyncEvent(asyncContext));
+		}
+		mockMvc.perform(asyncDispatch(hostTab)).andExpect(status().isOk());
+
+		assertThat(roomEventHub.connectionCount(room.roomId())).isZero();
+		assertThat(events(hostTab)).containsExactly("CONNECTED");
+		assertThat(output).doesNotContain("AsyncRequestTimeoutException");
+		assertThat(output).doesNotContain("Spring MVC 처리 중 서버 오류");
 	}
 
 	private MvcResult subscribe(CreateUserResponse user, CreateRoomResponse target) throws Exception {
