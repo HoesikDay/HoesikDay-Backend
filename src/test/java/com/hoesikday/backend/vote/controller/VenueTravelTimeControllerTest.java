@@ -58,7 +58,7 @@ import org.springframework.test.web.servlet.ResultActions;
  * <p>
  * 막차(평일): 역삼 00:10 → 강남 00:12 → 교대 00:15가 마지막 열차다. 양재 00:06 → 강남 00:09는 환승 4분이면 00:13이라
  * 강남 00:12 열차를 놓친다. 그래서 양재에서 교대 가는 막차는 양재 23:30 → 강남 23:33 → (환승) 강남 00:12다.
- * 휴일: 역삼 22:50 → 강남 → 교대 22:55뿐이다. 회식은 19시 시작 2시간이라 21시에 끝난다 (택시 할증 없음).
+ * 휴일: 역삼 22:50 → 강남 → 교대 22:55뿐이다. 회식은 19시 시작 2시간이라 21시에 끝난다.
  * <p>
  * 확정 전 회식은 카카오로 계산하므로, 우리 추정(지하철 그래프)을 확인하는 테스트는 가짜 카카오가 늘 실패하게 둔다
  * (카카오로 계산하지 못하면 추정으로 보여준다). 카카오로 계산하는 테스트는 그 안에서 가짜 카카오를 다시 정한다.
@@ -246,7 +246,7 @@ class VenueTravelTimeControllerTest {
 	}
 
 	@Test
-	void 내_막차와_택시비를_후보마다_준다() throws Exception {
+	void 내_막차를_후보마다_주고_택시비는_주지_않는다() throws Exception {
 		travelTimes(host.token())
 			.andExpect(status().isOk())
 			// 자정을 넘긴 막차
@@ -254,20 +254,15 @@ class VenueTravelTimeControllerTest {
 			// 양재역의 마지막 열차(00:06)가 아니라 강남에서 갈아탈 열차까지 이어지는 23:30
 			.andExpect(jsonPath("$.data.candidates[1].myLastTrain").value("23:30"))
 			.andExpect(jsonPath("$.data.candidates[2].myLastTrain").isEmpty())
-			// 택시: 역삼 숯불갈비 → 교대역 직선 2,153m × 1.3 → 5,800원, 양재역 → 교대역 2,033m × 1.3 → 5,600원
-			.andExpect(jsonPath("$.data.candidates[0].myTaxiFare").value(5_800))
-			.andExpect(jsonPath("$.data.candidates[1].myTaxiFare").value(5_600))
-			// 역이 없는 가게도 택시비는 가게 좌표로 계산한다
-			.andExpect(jsonPath("$.data.candidates[2].myTaxiFare").isNumber());
+			// 택시비는 확정 탭 가는 길에서만 준다
+			.andExpect(jsonPath("$.data.candidates[0].myTaxiFare").doesNotExist());
 
-		// 판교 집: 시각표로 이어지지 않아 막차는 모르지만 택시비는 준다
+		// 판교 집: 시각표로 이어지지 않아 막차를 모른다
 		travelTimes(pangyoHome.token())
-			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").isEmpty())
-			.andExpect(jsonPath("$.data.candidates[0].myTaxiFare").isNumber());
-		// 집 정보가 없으면 둘 다 null
+			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").isEmpty());
+		// 집 정보가 없으면 null
 		travelTimes(noHome.token())
-			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").isEmpty())
-			.andExpect(jsonPath("$.data.candidates[0].myTaxiFare").isEmpty());
+			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").isEmpty());
 		// 장소와 집이 같은 역이면 막차가 없다
 		travelTimes(declined.token())
 			.andExpect(jsonPath("$.data.candidates[1].myLastTrain").isEmpty());
@@ -317,9 +312,8 @@ class VenueTravelTimeControllerTest {
 			.andExpect(jsonPath("$.data.candidates[0].longestCommuteMinutes").value(50))
 			// 집 정보가 없는 이과장, 불참한 최사원은 그대로 빠진다
 			.andExpect(jsonPath("$.data.candidates[0].commuteMemberCount").value(2))
-			// 막차·택시비는 카카오와 상관없이 같다
+			// 막차는 카카오와 상관없이 같다
 			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").value("00:10"))
-			.andExpect(jsonPath("$.data.candidates[0].myTaxiFare").isNumber())
 			// 제주 가게: 대중교통 경로가 없고 멀어서 null
 			.andExpect(jsonPath("$.data.candidates[2].fromOfficeMinutes").isEmpty())
 			.andExpect(jsonPath("$.data.candidates[2].averageCommuteMinutes").isEmpty())
