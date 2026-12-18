@@ -226,6 +226,25 @@ class RouteControllerTest {
 	}
 
 	@Test
+	void 회식_날짜가_지났으면_409이고_카카오를_부르지_않는다() throws Exception {
+		// 지난 날짜로는 확정할 수 없어 확정된 날짜를 직접 어제로 바꾼다
+		jdbcTemplate.update("UPDATE date_options SET date = ? WHERE id = ?", LocalDate.now().minusDays(1),
+			dateOptionId);
+
+		routes(host.token(), "HOME")
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("ROUTE_409_2"));
+		assertThat(kakao.calls()).isEmpty();
+	}
+
+	@Test
+	void 회식_당일에는_가는_길을_볼_수_있다() throws Exception {
+		jdbcTemplate.update("UPDATE date_options SET date = ? WHERE id = ?", LocalDate.now(), dateOptionId);
+
+		routes(host.token(), "HOME").andExpect(status().isOk());
+	}
+
+	@Test
 	void 카카오_장애면_503이다() throws Exception {
 		kakao.failNext();
 

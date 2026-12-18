@@ -17,3 +17,10 @@ web-push:
   public-key: BD3VMaMIHE-kp__X49H9hAzXdLWaU4kM525-AwSQ86z2vVLAsKWV_UFBF8dlp-YmjAI50Vt0KIADduYPRBTZ9m8
   private-key: CfyryKTQtVOPAkasxLhUn2nwOeRpPlxwigGg-7JXkcE
   subject: mailto:test@example.com
+
+kakao-map:
+  daily-limit:
+    # 하루 한도 카운터는 테스트끼리 공유되므로(같은 스프링 컨텍스트) 테스트 중에 닿지 않게 크게 둔다.
+    # 한도에 닿았을 때는 KakaoTransitQuotaTest·KakaoTravelTimesTest가 확인한다
+    travel-time: 100000
+    route: 100000
