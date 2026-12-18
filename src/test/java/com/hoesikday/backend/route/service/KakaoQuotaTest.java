@@ -3,20 +3,20 @@ package com.hoesikday.backend.route.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.hoesikday.backend.global.config.TimeConfig;
-import com.hoesikday.backend.route.config.KakaoTransitLimitProperties;
-import com.hoesikday.backend.route.service.KakaoTransitQuota.Use;
+import com.hoesikday.backend.route.config.KakaoDailyLimitProperties;
+import com.hoesikday.backend.route.service.KakaoQuota.Use;
 import com.hoesikday.backend.support.MutableClock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 
-class KakaoTransitQuotaTest {
+class KakaoQuotaTest {
 
 	/** 2026-12-18 23:50 (한국 시간) */
 	private final MutableClock clock = new MutableClock(
 		LocalDateTime.of(2026, 12, 18, 23, 50).atZone(TimeConfig.KOREA).toInstant(), TimeConfig.KOREA);
 
-	private final KakaoTransitQuota quota = new KakaoTransitQuota(new KakaoTransitLimitProperties(10, 3), clock);
+	private final KakaoQuota quota = new KakaoQuota(new KakaoDailyLimitProperties(10, 3, 0), clock);
 
 	@Test
 	void 상한까지는_가져가고_넘으면_막는다() {

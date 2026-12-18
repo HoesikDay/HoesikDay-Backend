@@ -12,6 +12,10 @@ public record RoutesResponse(
 	String mapUrl,
 
 	@Schema(description = "경로. 총 시간이 짧은 순 (첫 번째가 최적). 경로가 없으면 빈 목록")
-	List<RouteResponse> routes
+	List<RouteResponse> routes,
+
+	@Schema(description = "확정 장소 → 내 집 택시비. 집에 가는 길(to=HOME)에만 있고, 회사에서 가는 길(PLACE)은 null",
+		nullable = true)
+	TaxiFareResponse taxi
 ) {
 }

@@ -2,12 +2,14 @@ package com.hoesikday.backend.route.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
+import com.hoesikday.backend.global.config.TimeConfig;
 import com.hoesikday.backend.restaurant.entity.RestaurantCategory;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
@@ -26,6 +28,8 @@ import com.hoesikday.backend.route.client.KakaoTransitApiResponse.StepProperties
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
 import com.hoesikday.backend.route.client.LatLng;
+import com.hoesikday.backend.support.FakeKakaoTaxiFareConfiguration;
+import com.hoesikday.backend.support.FakeKakaoTaxiFareConfiguration.FakeKakaoTaxiFareClient;
 import com.hoesikday.backend.support.FakeKakaoTransitConfiguration.Call;
 import com.hoesikday.backend.support.FakeKakaoTransitConfiguration.FakeKakaoTransitClient;
 import com.hoesikday.backend.support.PlaceFixtures;
@@ -90,6 +94,9 @@ class RouteControllerTest {
 	@Autowired
 	private FakeKakaoTransitClient kakao;
 
+	@Autowired
+	private FakeKakaoTaxiFareClient taxi;
+
 	/** 방장: 집 = 교대(근처역) */
 	private CreateUserResponse host;
 	/** 집 = 판교 주소 */
@@ -106,6 +113,7 @@ class RouteControllerTest {
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
 		kakao.reset();
+		taxi.reset();
 		long gyodae = PlaceFixtures.station(jdbcTemplate, "교대", "2호선", 37.4934, 127.0140);
 
 		host = createUser("박대리", gyodae, null, null);
@@ -130,6 +138,7 @@ class RouteControllerTest {
 	void tearDown() {
 		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
 		kakao.reset();
+		taxi.reset();
 	}
 
 	@Test
@@ -272,6 +281,77 @@ class RouteControllerTest {
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("ROOM_404"));
 		assertThat(kakao.calls()).isEmpty();
+	}
+
+	@Test
+	void 집에_가기는_회식이_끝나는_시각의_카카오_택시비를_준다() throws Exception {
+		routes(host.token(), "HOME")
+			.andExpect(status().isOk())
+			// 19시 시작 2시간 → 21시 출발이라 할증 없음
+			.andExpect(jsonPath("$.data.taxi.fare").value(FakeKakaoTaxiFareConfiguration.DEFAULT_FARE))
+			.andExpect(jsonPath("$.data.taxi.source").value("KAKAO"));
+
+		assertThat(taxi.calls()).hasSize(1);
+		FakeKakaoTaxiFareConfiguration.Call call = taxi.calls().getFirst();
+		assertNear(call.from(), GRILL_LAT, GRILL_LNG);
+		assertNear(call.to(), 37.4934, 127.0140);
+		assertThat(call.departure()).isEqualTo(LocalDate.now().plusDays(7).atTime(21, 0));
+	}
+
+	@Test
+	void 자정을_넘겨_끝나면_다음_날_출발로_부르고_심야_할증을_붙인다() throws Exception {
+		jdbcTemplate.update("UPDATE rooms SET time_start = '22:00', duration = 'THREE_HOURS' WHERE id = ?",
+			room.roomId());
+
+		// 18,600 × 1.4 = 26,040 → 26,000
+		routes(host.token(), "HOME")
+			.andExpect(jsonPath("$.data.taxi.fare").value(26_000))
+			.andExpect(jsonPath("$.data.taxi.source").value("KAKAO"));
+		assertThat(taxi.calls().getFirst().departure()).isEqualTo(LocalDate.now().plusDays(8).atTime(1, 0));
+	}
+
+	@Test
+	void 카카오_택시비를_받지_못하면_추정으로_주고_경로는_그대로_준다() throws Exception {
+		taxi.failAlways();
+
+		// 역삼 숯불갈비 → 교대역 직선 2,153m × 1.3 → 5,800원 (21시, 할증 없음)
+		routes(host.token(), "HOME")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.routes").isArray())
+			.andExpect(jsonPath("$.data.taxi.fare").value(5_800))
+			.andExpect(jsonPath("$.data.taxi.source").value("ESTIMATE"));
+	}
+
+	@Test
+	void 시작_시간이_없으면_카카오를_부르지_않고_할증_없이_추정한다() throws Exception {
+		jdbcTemplate.update("UPDATE rooms SET time_start = NULL WHERE id = ?", room.roomId());
+
+		routes(host.token(), "HOME")
+			.andExpect(jsonPath("$.data.taxi.fare").value(5_800))
+			.andExpect(jsonPath("$.data.taxi.source").value("ESTIMATE"));
+		assertThat(taxi.calls()).isEmpty();
+	}
+
+	@Test
+	void 회식이_이미_끝났으면_카카오를_부르지_않는다() throws Exception {
+		// 오늘 0시 시작 2시간 → 2시에 끝남. 카카오는 지난 출발 시각을 받지 않는다
+		assumeTrue(LocalTime.now(TimeConfig.KOREA).isAfter(LocalTime.of(2, 1)), "새벽 2시 전에는 아직 안 끝났다");
+		jdbcTemplate.update("UPDATE date_options SET date = ? WHERE id = ?", LocalDate.now(TimeConfig.KOREA),
+			dateOptionId);
+		jdbcTemplate.update("UPDATE rooms SET time_start = '00:00' WHERE id = ?", room.roomId());
+
+		routes(host.token(), "HOME")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.taxi.source").value("ESTIMATE"));
+		assertThat(taxi.calls()).isEmpty();
+	}
+
+	@Test
+	void 회사에서_가기에는_택시비가_없다() throws Exception {
+		routes(host.token(), "PLACE")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.taxi").isEmpty());
+		assertThat(taxi.calls()).isEmpty();
 	}
 
 	private Call onlyCall() {

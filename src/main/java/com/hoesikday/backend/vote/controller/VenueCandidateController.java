@@ -40,7 +40,7 @@ public class VenueCandidateController {
 			- 순서: 표 많은 순 → 먼저 올린 순
 			- 한 사람이 여러 후보에 투표할 수 있습니다.
 			- 집계에는 **지금 참석 중인 멤버**의 표만 셉니다. 불참으로 바꾼 멤버의 표는 보관만 하고 다시 참석하면 다시 셉니다.
-			- 이동 시간·내 막차·택시비는 `GET /api/rooms/{roomId}/venue-candidates/travel-times`로 따로 받아 `candidateId`로
+			- 이동 시간·내 막차는 `GET /api/rooms/{roomId}/venue-candidates/travel-times`로 따로 받아 `candidateId`로
 			  합칩니다. 추천 동네는 `GET /api/rooms/{roomId}/areas`입니다.
 			- 확정된 회식이면 `roomConfirmed: true`이고, 후보 추가·삭제와 투표가 잠겨 `canAdd`·`canVote`·`canDelete`가 false입니다.
 			- 참여 중이 아니면 404 `ROOM_404`입니다.
@@ -52,9 +52,9 @@ public class VenueCandidateController {
 	}
 
 	@Operation(
-		summary = "장소 후보별 이동 시간·내 막차·택시비",
+		summary = "장소 후보별 이동 시간·내 막차",
 		description = """
-			장소 탭의 후보마다 **회사에서 / 내 귀가 / 귀가 평균 / 최장** 시간(분)과 **내 막차·택시비**를 봅니다.
+			장소 탭의 후보마다 **회사에서 / 내 귀가 / 귀가 평균 / 최장** 시간(분)과 **내 막차**를 봅니다.
 
 			시간은 `source`에 따라 계산 방법이 다릅니다. 한 응답의 후보는 모두 같은 방법입니다 (섞이면 후보끼리 비교가 틀어집니다).
 
@@ -80,11 +80,9 @@ public class VenueCandidateController {
 			  확정 날짜가 있으면 그 날의 시각표(토·일·공휴일은 휴일), 확정 전이면 평일 시각표입니다.
 			  집 정보가 없거나, 장소와 집이 같은 역이거나, 그날 안에 갈 수 없으면 null입니다.
 			  여유·임박·끊김은 회식이 끝나는 시각(시작 + 소요 시간)과 비교해 화면에서 정합니다.
-			- `myTaxiFare`: 장소 → 내 집 택시비(원) 추정치입니다. 서울 중형택시 요금(기본 4,800원·1.6km, 131m당 100원),
-			  거리는 직선거리 × 1.3, 회식이 끝나는 시각 기준 심야 할증(22~23시·02~04시 20%, 23~02시 40%), 100원 단위입니다.
-			  집 정보가 없으면 null입니다.
 			- 가까운 역이 없는 음식점 후보는 막차가 null입니다. `ESTIMATE`면 시간도 모두 null입니다
-			  (`KAKAO`면 가게 좌표로 계산합니다. 택시비는 항상 가게 좌표로 계산합니다).
+			  (`KAKAO`면 가게 좌표로 계산합니다).
+			- 택시비는 이 응답에 없습니다. 확정 탭에서 가는 길 API(`to=HOME`)의 `taxi`로 봅니다.
 			- 순서는 `candidateId` 순입니다. "귀가 편한 순"은 `averageCommuteMinutes`로 정렬하세요.
 			- 참여 중이 아니면 404 `ROOM_404`입니다.
 			""")

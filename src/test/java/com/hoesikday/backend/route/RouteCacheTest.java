@@ -1,12 +1,14 @@
 package com.hoesikday.backend.route;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hoesikday.backend.TestcontainersConfiguration;
 import com.hoesikday.backend.global.config.CacheConfig;
+import com.hoesikday.backend.global.config.TimeConfig;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
 import com.hoesikday.backend.room.dto.JoinRoomRequest;
@@ -22,6 +24,7 @@ import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Step;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.StepProperties;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
+import com.hoesikday.backend.support.FakeKakaoTaxiFareConfiguration.FakeKakaoTaxiFareClient;
 import com.hoesikday.backend.support.FakeKakaoTransitConfiguration.FakeKakaoTransitClient;
 import com.hoesikday.backend.support.PlaceFixtures;
 import com.hoesikday.backend.support.TestAddresses;
@@ -33,6 +36,7 @@ import com.hoesikday.backend.vote.service.DateVoteService;
 import com.hoesikday.backend.vote.service.VenueVoteService;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,6 +85,9 @@ class RouteCacheTest {
 	private FakeKakaoTransitClient kakao;
 
 	@Autowired
+	private FakeKakaoTaxiFareClient taxi;
+
+	@Autowired
 	private CacheManager cacheManager;
 
 	/** 집 = 교대(근처역) */
@@ -93,7 +100,9 @@ class RouteCacheTest {
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
 		cacheManager.getCache(CacheConfig.TRANSIT_ROUTE).clear();
+		cacheManager.getCache(CacheConfig.TAXI_FARE).clear();
 		kakao.reset();
+		taxi.reset();
 		kakao.respondWith(List.of(new Route(new RouteProperties("SUBWAY", 5000, 600, 0, new Fare(1500, null, null)),
 			List.of(new Step(new StepProperties("SUBWAY", 5000, 600, null, List.of(new Stop("역삼"), new Stop("강남")),
 				List.of(new Vehicle("2호선", "일반"))), new Path(List.of()))))));
@@ -120,6 +129,7 @@ class RouteCacheTest {
 	void tearDown() {
 		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
 		kakao.reset();
+		taxi.reset();
 	}
 
 	@Test
@@ -149,6 +159,48 @@ class RouteCacheTest {
 		routes(host.token(), "HOME").andExpect(status().isOk());
 
 		assertThat(kakao.calls()).hasSize(2);
+	}
+
+	@Test
+	void 택시비는_같은_장소_집_출발_시각이면_하루_동안_다시_부르지_않는다() throws Exception {
+		routes(host.token(), "HOME").andExpect(jsonPath("$.data.taxi.source").value("KAKAO"));
+		routes(host.token(), "HOME").andExpect(jsonPath("$.data.taxi.source").value("KAKAO"));
+		routes(member.token(), "HOME").andExpect(jsonPath("$.data.taxi.source").value("KAKAO"));
+
+		// 방장 집 1번, 김팀장 집 1번
+		assertThat(taxi.calls()).hasSize(2);
+	}
+
+	@Test
+	void 회식이_끝난_뒤에는_끝나기_전에_받아_둔_택시비를_쓴다() throws Exception {
+		// 오늘 0시 시작 2시간 → 2시에 끝남. 카카오는 지난 출발 시각을 받지 않아 새로 부를 수 없다
+		assumeTrue(LocalTime.now(TimeConfig.KOREA).isAfter(LocalTime.of(2, 1)), "새벽 2시 전에는 아직 안 끝났다");
+		LocalDate today = LocalDate.now(TimeConfig.KOREA);
+		jdbcTemplate.update("UPDATE date_options SET date = ? WHERE id = "
+			+ "(SELECT confirmed_date_option_id FROM rooms WHERE id = ?)", today, room.roomId());
+		jdbcTemplate.update("UPDATE rooms SET time_start = '00:00' WHERE id = ?", room.roomId());
+
+		// 받아 둔 요금이 없으면 추정
+		routes(host.token(), "HOME").andExpect(jsonPath("$.data.taxi.source").value("ESTIMATE"));
+
+		// 끝나기 전에 받아 둔 요금(역삼 숯불갈비 → 교대, 오늘 02:00 출발)이 있으면 그것을 쓴다
+		cacheManager.getCache(CacheConfig.TAXI_FARE).put(
+			"37.50030,127.03680>37.49340,127.01400@" + today.format(DateTimeFormatter.BASIC_ISO_DATE) + "0200", 20_000);
+		routes(host.token(), "HOME")
+			// 02시 출발이라 20% 할증: 20,000 × 1.2 = 24,000
+			.andExpect(jsonPath("$.data.taxi.fare").value(24_000))
+			.andExpect(jsonPath("$.data.taxi.source").value("KAKAO"));
+		assertThat(taxi.calls()).isEmpty();
+	}
+
+	@Test
+	void 택시비_실패는_캐시에_남기지_않고_다음에_다시_부른다() throws Exception {
+		taxi.failAlways();
+		routes(host.token(), "HOME").andExpect(jsonPath("$.data.taxi.source").value("ESTIMATE"));
+
+		taxi.reset();
+		routes(host.token(), "HOME").andExpect(jsonPath("$.data.taxi.source").value("KAKAO"));
+		assertThat(taxi.calls()).hasSize(1);
 	}
 
 	@Test

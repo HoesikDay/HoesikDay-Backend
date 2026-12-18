@@ -22,7 +22,7 @@ record TravelPlan(boolean kakaoAllowed, LatLng myOffice, LatLng myHome, List<Lat
 	}
 
 	/**
-	 * @param estimate 우리 추정으로 계산한 응답 (막차·택시비는 카카오로 계산해도 이 값을 쓴다)
+	 * @param estimate 우리 추정으로 계산한 응답 (막차는 카카오로 계산해도 이 값을 쓴다)
 	 * @param venue 장소 좌표. 모르면 null
 	 */
 	record Candidate(VenueTravelTimeResponse estimate, LatLng venue) {

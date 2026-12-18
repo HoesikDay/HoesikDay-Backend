@@ -22,6 +22,9 @@ public class CacheConfig {
 	/** 출발·도착 좌표 → 카카오 대중교통 경로 (확정 탭 가는 길, 장소 탭 이동 시간) */
 	public static final String TRANSIT_ROUTE = "transit-route";
 
+	/** 확정 장소·내 집 좌표·출발 시각 → 카카오모빌리티 택시 요금 (확정 탭 택시비) */
+	public static final String TAXI_FARE = "taxi-fare";
+
 	/**
 	 * 대중교통 캐시는 좌표 캐시와 크기가 달라 따로 등록한다. spring.cache.caffeine.spec은 모든 캐시에 같은 값이 들어간다.
 	 * Caffeine을 쓸 때만 적용된다: 캐시를 끈 테스트(type: none)나 나중에 Redis로 바꾸면 이 설정은 쓰이지 않는다.

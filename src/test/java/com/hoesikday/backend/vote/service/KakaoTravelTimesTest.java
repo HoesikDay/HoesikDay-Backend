@@ -13,9 +13,9 @@ import com.hoesikday.backend.route.client.KakaoTransitApiResponse.StepProperties
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
 import com.hoesikday.backend.route.client.LatLng;
-import com.hoesikday.backend.route.config.KakaoTransitLimitProperties;
-import com.hoesikday.backend.route.service.KakaoTransitQuota;
-import com.hoesikday.backend.route.service.KakaoTransitQuota.Use;
+import com.hoesikday.backend.route.config.KakaoDailyLimitProperties;
+import com.hoesikday.backend.route.service.KakaoQuota;
+import com.hoesikday.backend.route.service.KakaoQuota.Use;
 import com.hoesikday.backend.route.service.TransitRoutes;
 import com.hoesikday.backend.support.FakeKakaoTransitConfiguration.FakeKakaoTransitClient;
 import com.hoesikday.backend.support.MutableClock;
@@ -38,7 +38,7 @@ class KakaoTravelTimesTest {
 	private static final LatLng OTHER_HOME = new LatLng(37.3948, 127.1112);
 
 	private static final VenueTravelTimeResponse ESTIMATE =
-		new VenueTravelTimeResponse(31L, 5, 6, 7, 8, 2, "23:40", 9800);
+		new VenueTravelTimeResponse(31L, 5, 6, 7, 8, 2, "23:40");
 
 	private final MutableClock clock = new MutableClock(Instant.parse("2026-12-18T09:00:00Z"), TimeConfig.KOREA);
 	private final FakeKakaoTransitClient kakao = new FakeKakaoTransitClient();
@@ -52,7 +52,7 @@ class KakaoTravelTimesTest {
 	}
 
 	@Test
-	void 카카오_최단_시간으로_계산하고_막차와_택시비는_추정_값을_쓴다() {
+	void 카카오_최단_시간으로_계산하고_막차는_추정_값을_쓴다() {
 		respondInMinutes(Map.of(VENUE, 20, MY_HOME, 30, OTHER_HOME, 50));
 
 		VenueTravelTimeResponse response = kakaoTravelTimes.calculate(plan()).orElseThrow().getFirst();
@@ -64,14 +64,13 @@ class KakaoTravelTimesTest {
 		assertThat(response.longestCommuteMinutes()).isEqualTo(50);
 		assertThat(response.commuteMemberCount()).isEqualTo(2);
 		assertThat(response.myLastTrain()).isEqualTo("23:40");
-		assertThat(response.myTaxiFare()).isEqualTo(9800);
 		// 회사 → 장소, 장소 → 내 집(참석자인 나와 같은 경로라 한 번), 장소 → 다른 집
 		assertThat(kakao.calls()).hasSize(3);
 	}
 
 	@Test
 	void 이미_받은_경로는_다시_부르지_않고_한도도_쓰지_않는다() {
-		KakaoTransitQuota quota = new KakaoTransitQuota(new KakaoTransitLimitProperties(100, 0), clock);
+		KakaoQuota quota = new KakaoQuota(new KakaoDailyLimitProperties(100, 0, 0), clock);
 		kakaoTravelTimes.shutdown();
 		kakaoTravelTimes = new KakaoTravelTimes(transitRoutes, quota);
 		respondInMinutes(Map.of(VENUE, 20, MY_HOME, 30, OTHER_HOME, 50));
@@ -149,7 +148,7 @@ class KakaoTravelTimesTest {
 
 	private KakaoTravelTimes withLimit(int travelTimeLimit) {
 		return new KakaoTravelTimes(transitRoutes,
-			new KakaoTransitQuota(new KakaoTransitLimitProperties(travelTimeLimit, 0), clock));
+			new KakaoQuota(new KakaoDailyLimitProperties(travelTimeLimit, 0, 0), clock));
 	}
 
 	/** 도착(회사 → 장소는 장소, 장소 → 집은 집) 좌표마다 걸리는 분. 없는 도착은 경로 없음 */
