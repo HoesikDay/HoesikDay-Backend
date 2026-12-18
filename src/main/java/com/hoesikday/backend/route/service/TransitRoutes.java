@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  * 같은 출발·도착 좌표면 한 번 받은 결과를 두 기능이 나눠 쓴다: 가는 길에서 막 받은 "식당 → 내 집"을 장소 탭이 다시 부르지 않고,
  * 그 반대도 같다. 얼마나 지난 결과까지 쓸지(maxAge)는 부르는 쪽이 정한다. 캐시 자체의 만료는 가장 긴 maxAge(1일)에 맞춘다.
  * <p>
- * 하루 한도는 여기서 세지 않는다: 이동 시간은 한 화면에 필요한 건수를 미리 한꺼번에 확보해야 해서, 부르는 쪽이 {@link KakaoTransitQuota}로 센다.
+ * 하루 한도는 여기서 세지 않는다: 이동 시간은 한 화면에 필요한 건수를 미리 한꺼번에 확보해야 해서, 부르는 쪽이 {@link KakaoQuota}로 센다.
  */
 @Component
 public class TransitRoutes {

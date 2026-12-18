@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * 장소 후보별 이동 시간 (장소 탭의 회사에서 / 내 귀가 / 귀가 평균 / 최장)과 내 막차·택시비.
+ * 장소 후보별 이동 시간 (장소 탭의 회사에서 / 내 귀가 / 귀가 평균 / 최장)과 내 막차.
  * <ul>
  *   <li>확정 전: 카카오 대중교통 가장 빠른 경로 ({@link KakaoTravelTimes})</li>
  *   <li>확정 후(완료 포함): 우리 추정 ({@link VenueTravelEstimator}). 더 고를 일이 없어 카카오 한도를 쓰지 않는다</li>

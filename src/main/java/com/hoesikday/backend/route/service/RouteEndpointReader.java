@@ -14,6 +14,7 @@ import com.hoesikday.backend.user.entity.User;
 import com.hoesikday.backend.vote.entity.VenueCandidate;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.locationtech.jts.geom.Point;
@@ -36,8 +37,12 @@ public class RouteEndpointReader {
 	private final RoomAccess roomAccess;
 	private final Clock clock;
 
-	/** 가는 길 양 끝. 이름은 카카오맵 링크에 출발·도착 이름으로 넣는다 */
-	public record Ends(LatLng from, String fromName, LatLng to, String toName) {
+	/**
+	 * 가는 길 양 끝. 이름은 카카오맵 링크에 출발·도착 이름으로 넣는다.
+	 *
+	 * @param homeDeparture 집에 가는 길일 때 택시를 타는 시각 = 회식이 끝나는 일시. 회사에서 가는 길이거나 시작 시간이 없으면 null
+	 */
+	public record Ends(LatLng from, String fromName, LatLng to, String toName, LocalDateTime homeDeparture) {
 	}
 
 	/**
@@ -65,11 +70,11 @@ public class RouteEndpointReader {
 			if (office == null) {
 				throw new RouteException(RouteErrorCode.LOCATION_UNKNOWN);
 			}
-			return new Ends(LatLng.of(office), OFFICE_NAME, place, venue.getName());
+			return new Ends(LatLng.of(office), OFFICE_NAME, place, venue.getName(), null);
 		}
 		LatLng home = homeLocation(me.getUser())
 			.orElseThrow(() -> new RouteException(RouteErrorCode.HOME_REQUIRED));
-		return new Ends(place, venue.getName(), home, HOME_NAME);
+		return new Ends(place, venue.getName(), home, HOME_NAME, room.confirmedEndAt());
 	}
 
 	/** 장소 좌표: 검색한 가게면 가게 좌표, 직접 입력이거나 가게가 폐업해 없으면 고른 역 좌표 */

@@ -3,10 +3,10 @@ package com.hoesikday.backend.vote.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * 장소 후보 하나의 이동 시간과 내 막차·택시비. 시간은 응답의 source에 따라 카카오 최단 경로 또는 우리 추정이다.
+ * 장소 후보 하나의 이동 시간과 내 막차. 시간은 응답의 source에 따라 카카오 최단 경로 또는 우리 추정이다.
  * 분은 반올림한 정수다.
  */
-@Schema(description = "장소 후보 하나의 이동 시간 (분 단위 반올림, 계산 방법은 source)과 내 막차·택시비")
+@Schema(description = "장소 후보 하나의 이동 시간 (분 단위 반올림, 계산 방법은 source)과 내 막차")
 public record VenueTravelTimeResponse(
 
 	@Schema(description = "장소 후보 ID (장소 후보 목록의 candidateId)", example = "31")
@@ -35,10 +35,6 @@ public record VenueTravelTimeResponse(
 		+ "시각표로 환승까지 계산). 확정 날짜의 요일(토·일·공휴일은 휴일 시각표), 확정 전이면 평일 기준. "
 		+ "집 정보가 없거나, 장소와 집이 같은 역이거나, 그날 안에 갈 수 없거나, 시각표가 없는 역이면 null",
 		example = "23:42", nullable = true)
-	String myLastTrain,
-
-	@Schema(description = "내 택시비: 장소 → 내 집 예상 요금(원). 서울 중형택시 요금, 직선거리 × 1.3, 회식이 끝나는 "
-		+ "시각 기준 심야 할증, 100원 단위. 집 정보가 없으면 null", example = "9800", nullable = true)
-	Integer myTaxiFare
+	String myLastTrain
 ) {
 }

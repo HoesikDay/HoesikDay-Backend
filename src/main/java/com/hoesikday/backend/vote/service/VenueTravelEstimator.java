@@ -12,7 +12,6 @@ import com.hoesikday.backend.transit.service.LastTrainCalculator;
 import com.hoesikday.backend.transit.service.StationService;
 import com.hoesikday.backend.transit.service.SubwayGraph;
 import com.hoesikday.backend.transit.service.SubwayGraph.Reach;
-import com.hoesikday.backend.transit.service.TaxiFare;
 import com.hoesikday.backend.user.entity.HomeType;
 import com.hoesikday.backend.user.entity.User;
 import com.hoesikday.backend.vote.dto.VenueTravelTimeResponse;
@@ -20,7 +19,6 @@ import com.hoesikday.backend.vote.entity.VenueCandidate;
 import com.hoesikday.backend.vote.repository.VenueCandidateRepository;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -34,13 +32,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 장소 후보별 이동 시간의 우리 추정치와 내 막차·택시비를 계산하고, 카카오로 다시 계산할 때 쓸 좌표를 DB에서 읽는다.
+ * 장소 후보별 이동 시간의 우리 추정치와 내 막차를 계산하고, 카카오로 다시 계산할 때 쓸 좌표를 DB에서 읽는다.
  * <p>
  * 추정치는 역 사이 지하철 시간만 계산한 값이다 (도보·배차 간격·대기 시간 제외). 다익스트라 횟수는 후보 수와 상관없이
  * 내 출발 회사 1번 + 귀가를 계산할 참석자 수만큼이다: 한 출발점에서 한 번 계산하면 모든 후보 역까지의 시간이 나온다.
  * 카카오로 계산하지 못할 때(확정 후, 오늘 한도 초과, 카카오 장애) 이 값을 그대로 보여준다.
  * <p>
- * 막차는 실제 열차 시각표로 내 집 하나에 대해 한 번 계산한다 ({@link LastTrainCalculator}). 택시비는 좌표로 계산한다.
+ * 막차는 실제 열차 시각표로 내 집 하나에 대해 한 번 계산한다 ({@link LastTrainCalculator}).
  * 좌표는 엔티티의 Point가 아니라 숫자({@link LatLng})로 복사해 돌려준다: 카카오는 이 트랜잭션이 끝난 뒤에 부른다
  * (카카오 응답을 기다리는 동안 DB 연결을 잡고 있지 않게).
  */
@@ -87,7 +85,6 @@ public class VenueTravelEstimator {
 			.map(home -> lastTrainCalculator.lastDepartures(home, dayType, candidateStationIds))
 			.orElse(Map.of());
 		Point myHome = homeLocation(me.getUser());
-		LocalTime endTime = room.endTime();
 		// 귀가 평균·최장: 지금 참석 중인 멤버 (나간 멤버·불참 멤버 제외). 나는 이미 계산했으면 다시 계산하지 않는다
 		List<Reach> commutes = new ArrayList<>();
 		// 카카오용: 참석 중인 멤버의 집 좌표 (같은 좌표인 사람도 한 명씩 평균에 들어간다)
@@ -105,8 +102,7 @@ public class VenueTravelEstimator {
 
 		List<TravelPlan.Candidate> planned = candidates.stream()
 			.map(candidate -> new TravelPlan.Candidate(
-				toResponse(candidate, fromOffice, myCommute, commutes, myLastTrains,
-					taxiFare(candidate, myHome, endTime)),
+				toResponse(candidate, fromOffice, myCommute, commutes, myLastTrains),
 				Optional.ofNullable(venueLocation(candidate)).map(LatLng::of).orElse(null)))
 			.toList();
 		return new TravelPlan(kakaoAllowed,
@@ -116,11 +112,11 @@ public class VenueTravelEstimator {
 	}
 
 	private static VenueTravelTimeResponse toResponse(VenueCandidate candidate, Optional<Reach> fromOffice,
-		Optional<Reach> myCommute, List<Reach> commutes, Map<Long, Integer> myLastTrains, Integer myTaxiFare) {
+		Optional<Reach> myCommute, List<Reach> commutes, Map<Long, Integer> myLastTrains) {
 		SubwayStation station = candidate.getStation();
 		if (station == null) {
 			// 가까운 역이 없는 음식점 후보: 지하철로 계산할 수 없다
-			return new VenueTravelTimeResponse(candidate.getId(), null, null, null, null, 0, null, myTaxiFare);
+			return new VenueTravelTimeResponse(candidate.getId(), null, null, null, null, 0, null);
 		}
 		// 역은 ID만 쓴다 (프록시를 초기화하지 않는다)
 		long stationId = station.getId();
@@ -139,8 +135,7 @@ public class VenueTravelEstimator {
 			round(average),
 			round(longest),
 			commuteMinutes.size(),
-			clock(myLastTrains.get(stationId)),
-			myTaxiFare);
+			clock(myLastTrains.get(stationId)));
 	}
 
 	/** 시각표 요일 구분: 확정 날짜가 토·일·공휴일이면 휴일, 평일이거나 확정 전이면 평일 */
@@ -150,15 +145,6 @@ public class VenueTravelEstimator {
 		}
 		boolean weekend = date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY;
 		return weekend || holidayRepository.existsById(date) ? DayType.HOLIDAY : DayType.WEEKDAY;
-	}
-
-	/** 장소 → 내 집 택시비. 장소 좌표는 검색한 가게면 가게 좌표, 직접 입력이면 고른 역 좌표다 */
-	private static Integer taxiFare(VenueCandidate candidate, Point home, LocalTime boarding) {
-		Point venue = venueLocation(candidate);
-		if (home == null || venue == null) {
-			return null;
-		}
-		return TaxiFare.estimate(venue, home, boarding);
 	}
 
 	/** 장소 좌표: 검색한 가게면 가게 좌표, 직접 입력이면 고른 역 좌표 (가는 길과 같다) */

@@ -3,13 +3,19 @@ package com.hoesikday.backend.route.service;
 import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.route.dto.RouteDirection;
 import com.hoesikday.backend.route.dto.RoutesResponse;
+import com.hoesikday.backend.route.dto.TaxiFareResponse;
+import com.hoesikday.backend.route.dto.TaxiFareSource;
 import com.hoesikday.backend.route.exception.RouteErrorCode;
 import com.hoesikday.backend.route.exception.RouteException;
-import com.hoesikday.backend.route.service.KakaoTransitQuota.Use;
+import com.hoesikday.backend.route.service.KakaoQuota.Use;
 import com.hoesikday.backend.route.service.RouteEndpointReader.Ends;
+import com.hoesikday.backend.transit.service.TaxiFare;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +28,9 @@ import org.springframework.stereotype.Service;
  * <p>
  * 같은 출발·도착 좌표의 경로는 1시간 안에 받은 것이면 다시 쓴다 ({@link TransitRoutes}, 장소 탭 이동 시간과 같은 캐시).
  * 가는 길은 출발할 때·집에 갈 때 보는 화면이라 그 사이에 한 번씩 새로 받으면 된다. 새로 부를 때는 가는 길 몫의 하루 한도에서 센다.
+ * <p>
+ * 집에 가는 길에는 확정 장소 → 내 집 택시비를 함께 준다. 회식이 끝나는 시각에 탄다고 보고 카카오모빌리티 요금에 심야 할증을 곱한다
+ * ({@link KakaoTaxiFares}). 카카오로 받지 못하면(오늘 한도 초과, 장애, 끝나는 시각이 이미 지남, 시작 시간 없음) 직선거리로 어림한다.
  * 이 서비스에는 트랜잭션을 걸지 않는다 ({@link RouteEndpointReader}).
  */
 @Service
@@ -35,7 +44,9 @@ public class RouteService {
 
 	private final RouteEndpointReader endpointReader;
 	private final TransitRoutes transitRoutes;
-	private final KakaoTransitQuota quota;
+	private final KakaoQuota quota;
+	private final KakaoTaxiFares kakaoTaxiFares;
+	private final Clock clock;
 
 	/**
 	 * @throws com.hoesikday.backend.room.exception.RoomException 참여 중이 아니면 404
@@ -44,7 +55,8 @@ public class RouteService {
 	public RoutesResponse getRoutes(Long userId, Long roomId, RouteDirection direction) {
 		Ends ends = endpointReader.read(userId, roomId, direction);
 		CachedRoutes routes = routes(ends.from(), ends.to());
-		return new RoutesResponse(mapUrl(ends), routes.routes());
+		TaxiFareResponse taxi = direction == RouteDirection.HOME ? taxi(ends) : null;
+		return new RoutesResponse(mapUrl(ends), routes.routes(), taxi);
 	}
 
 	private CachedRoutes routes(LatLng from, LatLng to) {
@@ -56,6 +68,30 @@ public class RouteService {
 			throw new RouteException(RouteErrorCode.ROUTE_UNAVAILABLE);
 		}
 		return transitRoutes.fetch(from, to, MAX_AGE);
+	}
+
+	/**
+	 * 장소 → 집 택시비. 카카오모빌리티는 지금보다 뒤 시각만 받으므로, 끝나는 시각이 1분도 안 남았으면 새로 부르지 않고
+	 * 끝나기 전에 받아 둔 요금만 쓴다 (막차를 놓쳐 택시비를 보는 때가 회식이 끝난 뒤다).
+	 */
+	private TaxiFareResponse taxi(Ends ends) {
+		LocalDateTime departure = ends.homeDeparture();
+		LocalTime boarding = departure == null ? null : departure.toLocalTime();
+		if (departure != null && departure.isAfter(LocalDateTime.now(clock).plusMinutes(1))) {
+			try {
+				int fare = kakaoTaxiFares.fare(ends.from(), ends.to(), departure);
+				return new TaxiFareResponse(TaxiFare.withSurcharge(fare, boarding), TaxiFareSource.KAKAO);
+			} catch (RouteException ignored) {
+				// 원인은 클라이언트·한도 카운터가 이미 남겼다. 택시비 때문에 가는 길 전체를 실패시키지 않는다
+			}
+		} else if (departure != null) {
+			Optional<Integer> cached = kakaoTaxiFares.cached(ends.from(), ends.to(), departure);
+			if (cached.isPresent()) {
+				return new TaxiFareResponse(TaxiFare.withSurcharge(cached.get(), boarding), TaxiFareSource.KAKAO);
+			}
+		}
+		double meters = ends.from().distanceMetersTo(ends.to().latitude(), ends.to().longitude());
+		return new TaxiFareResponse(TaxiFare.estimate(meters, boarding), TaxiFareSource.ESTIMATE);
 	}
 
 	/**

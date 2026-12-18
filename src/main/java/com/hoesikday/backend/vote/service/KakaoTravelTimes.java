@@ -2,8 +2,8 @@ package com.hoesikday.backend.vote.service;
 
 import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.route.service.CachedRoutes;
-import com.hoesikday.backend.route.service.KakaoTransitQuota;
-import com.hoesikday.backend.route.service.KakaoTransitQuota.Use;
+import com.hoesikday.backend.route.service.KakaoQuota;
+import com.hoesikday.backend.route.service.KakaoQuota.Use;
 import com.hoesikday.backend.route.service.TransitRoutes;
 import com.hoesikday.backend.vote.dto.VenueTravelTimeResponse;
 import jakarta.annotation.PreDestroy;
@@ -61,10 +61,10 @@ public class KakaoTravelTimes {
 	private static final double WALK_METERS_PER_MINUTE = 67;
 
 	private final TransitRoutes transitRoutes;
-	private final KakaoTransitQuota quota;
+	private final KakaoQuota quota;
 	private final ExecutorService executor;
 
-	public KakaoTravelTimes(TransitRoutes transitRoutes, KakaoTransitQuota quota) {
+	public KakaoTravelTimes(TransitRoutes transitRoutes, KakaoQuota quota) {
 		this.transitRoutes = transitRoutes;
 		this.quota = quota;
 		this.executor = Executors.newFixedThreadPool(PARALLEL,
@@ -173,9 +173,9 @@ public class KakaoTravelTimes {
 			? null
 			: (int) Math.round(commutes.stream().mapToInt(Integer::intValue).average().orElseThrow());
 		Integer longest = commutes.stream().max(Integer::compare).orElse(null);
-		// 막차(우리 시각표)·택시비는 카카오와 상관없이 추정 값을 그대로 쓴다
+		// 막차(우리 시각표)는 카카오와 상관없이 추정 값을 그대로 쓴다
 		return new VenueTravelTimeResponse(estimate.candidateId(), fromOffice, myCommute, average, longest,
-			commutes.size(), estimate.myLastTrain(), estimate.myTaxiFare());
+			commutes.size(), estimate.myLastTrain());
 	}
 
 	/** 가장 빠른 경로의 분. 대중교통 경로가 없으면 걸어갈 만한 거리일 때 걷는 시간, 아니면 null */

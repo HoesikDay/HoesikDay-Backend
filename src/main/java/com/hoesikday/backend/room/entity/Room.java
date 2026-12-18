@@ -221,6 +221,12 @@ public class Room extends BaseTimeEntity {
 		return date == null || timeStart == null ? null : date.atTime(timeStart);
 	}
 
+	/** 확정된 회식이 끝나는 일시 = 시작 + 소요 시간 (자정을 넘기면 다음 날). 확정 전이거나 시작 시간이 없으면 null */
+	public LocalDateTime confirmedEndAt() {
+		LocalDateTime start = confirmedStartAt();
+		return start == null ? null : start.plusMinutes(duration.getMinutes());
+	}
+
 	/** 날짜·장소가 확정됐는지. 확정은 둘을 함께 저장하지만, 한쪽만 남은 데이터도 확정으로 보고 잠근다 */
 	public boolean isConfirmed() {
 		return confirmedDateOption != null || confirmedVenue != null;
