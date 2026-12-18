@@ -1,5 +1,6 @@
 package com.hoesikday.backend.vote.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,6 +14,16 @@ import com.hoesikday.backend.room.dto.UpdateMyMembershipRequest;
 import com.hoesikday.backend.room.entity.RoomDuration;
 import com.hoesikday.backend.room.entity.RoomType;
 import com.hoesikday.backend.room.service.RoomService;
+import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Fare;
+import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Path;
+import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Route;
+import com.hoesikday.backend.route.client.KakaoTransitApiResponse.RouteProperties;
+import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Step;
+import com.hoesikday.backend.route.client.KakaoTransitApiResponse.StepProperties;
+import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
+import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
+import com.hoesikday.backend.route.client.LatLng;
+import com.hoesikday.backend.support.FakeKakaoTransitConfiguration.FakeKakaoTransitClient;
 import com.hoesikday.backend.support.PlaceFixtures;
 import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.transit.service.LastTrainCalculator;
@@ -26,6 +37,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +59,9 @@ import org.springframework.test.web.servlet.ResultActions;
  * 막차(평일): 역삼 00:10 → 강남 00:12 → 교대 00:15가 마지막 열차다. 양재 00:06 → 강남 00:09는 환승 4분이면 00:13이라
  * 강남 00:12 열차를 놓친다. 그래서 양재에서 교대 가는 막차는 양재 23:30 → 강남 23:33 → (환승) 강남 00:12다.
  * 휴일: 역삼 22:50 → 강남 → 교대 22:55뿐이다. 회식은 19시 시작 2시간이라 21시에 끝난다 (택시 할증 없음).
+ * <p>
+ * 확정 전 회식은 카카오로 계산하므로, 우리 추정(지하철 그래프)을 확인하는 테스트는 가짜 카카오가 늘 실패하게 둔다
+ * (카카오로 계산하지 못하면 추정으로 보여준다). 카카오로 계산하는 테스트는 그 안에서 가짜 카카오를 다시 정한다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -74,6 +89,9 @@ class VenueTravelTimeControllerTest {
 	@Autowired
 	private LastTrainCalculator lastTrainCalculator;
 
+	@Autowired
+	private FakeKakaoTransitClient kakao;
+
 	private long gyodae;
 	private long yangjae;
 
@@ -94,6 +112,8 @@ class VenueTravelTimeControllerTest {
 	@BeforeEach
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
+		kakao.reset();
+		kakao.failAlways();
 		long yeoksam = PlaceFixtures.station(jdbcTemplate, "역삼", "2호선", 37.5006, 127.0364);
 		long gangnam2 = PlaceFixtures.station(jdbcTemplate, "강남", "2호선", 37.4979, 127.0276);
 		long gangnamSinbundang = PlaceFixtures.station(jdbcTemplate, "강남", "신분당선", 37.4966, 127.0283);
@@ -140,6 +160,7 @@ class VenueTravelTimeControllerTest {
 	@AfterEach
 	void tearDown() {
 		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
+		kakao.reset();
 		jdbcTemplate.update("DELETE FROM holidays WHERE name = '테스트 공휴일'");
 		subwayGraph.reload();
 		lastTrainCalculator.reload();
@@ -149,6 +170,8 @@ class VenueTravelTimeControllerTest {
 	void 후보마다_회사에서_내_귀가_귀가_평균_최장을_준다() throws Exception {
 		travelTimes(host.token())
 			.andExpect(status().isOk())
+			// 카카오로 계산하지 못해 우리 추정이다
+			.andExpect(jsonPath("$.data.source").value("ESTIMATE"))
 			.andExpect(jsonPath("$.data.candidates.length()").value(3))
 			// 역삼: 회사(역삼)에서 0분. 귀가는 방장(교대) 3.5분, 판교 주소 1.5 + 환승 4 + 3 + 10 = 18.5분
 			.andExpect(jsonPath("$.data.candidates[0].candidateId").value(yeoksamCandidate))
@@ -280,6 +303,60 @@ class VenueTravelTimeControllerTest {
 	}
 
 	@Test
+	void 확정_전이면_카카오_가장_빠른_경로로_계산하고_막차는_우리_시각표다() throws Exception {
+		kakao.reset();
+		respondFromKakao();
+
+		travelTimes(host.token())
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.source").value("KAKAO"))
+			// 역삼 숯불갈비: 회사에서 20분, 내 집(교대) 30분, 판교 50분
+			.andExpect(jsonPath("$.data.candidates[0].fromOfficeMinutes").value(20))
+			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").value(30))
+			.andExpect(jsonPath("$.data.candidates[0].averageCommuteMinutes").value(40))
+			.andExpect(jsonPath("$.data.candidates[0].longestCommuteMinutes").value(50))
+			// 집 정보가 없는 이과장, 불참한 최사원은 그대로 빠진다
+			.andExpect(jsonPath("$.data.candidates[0].commuteMemberCount").value(2))
+			// 막차·택시비는 카카오와 상관없이 같다
+			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").value("00:10"))
+			.andExpect(jsonPath("$.data.candidates[0].myTaxiFare").isNumber())
+			// 제주 가게: 대중교통 경로가 없고 멀어서 null
+			.andExpect(jsonPath("$.data.candidates[2].fromOfficeMinutes").isEmpty())
+			.andExpect(jsonPath("$.data.candidates[2].averageCommuteMinutes").isEmpty())
+			.andExpect(jsonPath("$.data.candidates[2].commuteMemberCount").value(0));
+
+		// 후보 3곳 × (회사 → 장소, 장소 → 방장 집, 장소 → 판교 집). 내 귀가는 방장 귀가와 같은 경로라 한 번만 부른다
+		assertThat(kakao.calls()).hasSize(9);
+	}
+
+	@Test
+	void 카카오로_하나라도_못_받으면_모든_후보를_우리_추정으로_보여준다() throws Exception {
+		kakao.reset();
+		respondFromKakao();
+		kakao.failNext();
+
+		travelTimes(host.token())
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.source").value("ESTIMATE"))
+			.andExpect(jsonPath("$.data.candidates[0].fromOfficeMinutes").value(0))
+			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").value(4));
+	}
+
+	@Test
+	void 확정된_회식은_카카오를_부르지_않고_우리_추정이다() throws Exception {
+		kakao.reset();
+		respondFromKakao();
+		confirmDate(LocalDate.now().plusDays(7));
+
+		travelTimes(host.token())
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.source").value("ESTIMATE"))
+			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").value(4));
+
+		assertThat(kakao.calls()).isEmpty();
+	}
+
+	@Test
 	void 후보가_없으면_빈_목록이고_참여하지_않은_회식은_404다() throws Exception {
 		jdbcTemplate.update("UPDATE venue_candidates SET deleted_at = now()");
 		travelTimes(host.token())
@@ -290,6 +367,31 @@ class VenueTravelTimeControllerTest {
 		travelTimes(stranger.token())
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("ROOM_404"));
+	}
+
+	/**
+	 * 가짜 카카오: 제주 가게가 끼면 경로 없음, 방장 집(교대역)까지 30분, 장소까지(회사 → 장소) 20분, 나머지(장소 → 판교 집) 50분.
+	 * 시간은 카카오 경로의 총 시간(초)이고, 응답에는 분으로 반올림해 나온다.
+	 */
+	private void respondFromKakao() {
+		LatLng gyodaeStation = new LatLng(37.4934, 127.0140);
+		List<LatLng> venues = List.of(new LatLng(37.5003, 127.0368), new LatLng(37.4846, 127.0342));
+		kakao.respondWith(call -> {
+			if (call.from().latitude() < 34 || call.to().latitude() < 34) {
+				return List.of();
+			}
+			if (call.to().equals(gyodaeStation)) {
+				return List.of(subway(30));
+			}
+			return List.of(subway(venues.contains(call.to()) ? 20 : 50));
+		});
+	}
+
+	private static Route subway(int minutes) {
+		int seconds = minutes * 60;
+		return new Route(new RouteProperties("SUBWAY", 5000, seconds, 0, new Fare(1500, null, null)),
+			List.of(new Step(new StepProperties("SUBWAY", 5000, seconds, null, List.of(new Stop("역삼"), new Stop("교대")),
+				List.of(new Vehicle("2호선", "일반"))), new Path(List.of()))));
 	}
 
 	/** 확정 날짜만 바꾼다 (막차 요일 구분 확인용) */

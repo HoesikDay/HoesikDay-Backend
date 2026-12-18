@@ -3,21 +3,21 @@ package com.hoesikday.backend.vote.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * 장소 후보 하나의 이동 시간 (지하철 역 사이 시간만, 도보·배차 간격 제외한 추정치)과 내 막차·택시비.
+ * 장소 후보 하나의 이동 시간과 내 막차·택시비. 시간은 응답의 source에 따라 카카오 최단 경로 또는 우리 추정이다.
  * 분은 반올림한 정수다.
  */
-@Schema(description = "장소 후보 하나의 이동 시간 (역 사이 지하철 시간 추정치, 분 단위 반올림)과 내 막차·택시비")
+@Schema(description = "장소 후보 하나의 이동 시간 (분 단위 반올림, 계산 방법은 source)과 내 막차·택시비")
 public record VenueTravelTimeResponse(
 
 	@Schema(description = "장소 후보 ID (장소 후보 목록의 candidateId)", example = "31")
 	Long candidateId,
 
-	@Schema(description = "회사에서: 내 출발 회사(이 회식에서 고른 회사, 좌표가 없으면 회식 회사) 위치의 가까운 역 → 장소 역. "
-		+ "회사 위치가 없거나, 근처에 역이 없거나, "
-		+ "지하철로 이어지지 않으면 null", example = "11", nullable = true)
+	@Schema(description = "회사에서: 내 출발 회사(이 회식에서 고른 회사, 좌표가 없으면 회식 회사) → 장소. "
+		+ "회사 위치를 모르거나 경로가 없으면 (ESTIMATE면 근처에 역이 없거나 "
+		+ "지하철로 이어지지 않아도) null", example = "11", nullable = true)
 	Integer fromOfficeMinutes,
 
-	@Schema(description = "내 귀가: 장소 역 → 내 집 역. 집 정보가 없거나 근처에 역이 없으면 null", example = "25",
+	@Schema(description = "내 귀가: 장소 → 내 집. 집 정보가 없거나 경로가 없으면 null", example = "25",
 		nullable = true)
 	Integer myCommuteMinutes,
 

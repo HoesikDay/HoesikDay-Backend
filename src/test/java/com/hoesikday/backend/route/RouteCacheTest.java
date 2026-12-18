@@ -173,6 +173,40 @@ class RouteCacheTest {
 		assertThat(kakao.calls()).hasSize(1);
 	}
 
+	@Test
+	void 확정_전_장소_탭에서_받은_경로를_확정_후_가는_길이_다시_쓴다() throws Exception {
+		roomConfirmationService.cancel(host.userId(), room.roomId());
+		mockMvc.perform(get("/api/rooms/{roomId}/venue-candidates/travel-times", room.roomId())
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + host.token()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.source").value("KAKAO"));
+		int afterTravelTimes = kakao.calls().size();
+
+		long candidate = jdbcTemplate.queryForObject("SELECT max(id) FROM venue_candidates", Long.class);
+		long dateOption = jdbcTemplate.queryForObject("SELECT max(id) FROM date_options", Long.class);
+		roomConfirmationService.confirm(host.userId(), room.roomId(), dateOption, candidate);
+		routes(host.token(), "PLACE").andExpect(status().isOk());
+		routes(host.token(), "HOME").andExpect(status().isOk());
+
+		// 회사 → 장소, 장소 → 방장 집, 장소 → 김팀장 집
+		assertThat(afterTravelTimes).isEqualTo(3);
+		assertThat(kakao.calls()).hasSize(afterTravelTimes);
+	}
+
+	@Test
+	void 장소_탭을_다시_열면_카카오를_다시_부르지_않는다() throws Exception {
+		roomConfirmationService.cancel(host.userId(), room.roomId());
+
+		for (int i = 0; i < 2; i++) {
+			mockMvc.perform(get("/api/rooms/{roomId}/venue-candidates/travel-times", room.roomId())
+					.header(HttpHeaders.AUTHORIZATION, "Bearer " + member.token()))
+				.andExpect(jsonPath("$.data.source").value("KAKAO"))
+				.andExpect(jsonPath("$.data.candidates[0].averageCommuteMinutes").value(10));
+		}
+
+		assertThat(kakao.calls()).hasSize(3);
+	}
+
 	private ResultActions routes(String token, String to) throws Exception {
 		return mockMvc.perform(get("/api/rooms/{roomId}/routes", room.roomId())
 			.param("to", to)
