@@ -36,8 +36,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 추천 동네 ("여기서 모이면 공평해요")와 동네 음식점 목록.
  * <p>
- * 동네 = 지하철역 묶음이다. 시간은 장소 후보 이동 시간({@link com.hoesikday.backend.vote.service.VenueTravelTimeService})과
- * 같은 기준(역 사이 지하철 시간만, 같은 집 역)으로 계산해서, 추천 카드의 숫자와 그 동네 가게를 후보로 올린 뒤의 숫자가 같다.
+ * 동네 = 지하철역 묶음이다. 시간은 장소 후보 이동 시간의 우리 추정({@link com.hoesikday.backend.vote.service.VenueTravelEstimator})과
+ * 같은 기준(역 사이 지하철 시간만, 같은 집 역)으로 계산한다. 확정 전 장소 후보는 카카오 시간(걷기·버스 포함)을 보여주므로
+ * 후보로 올린 뒤의 숫자와는 다르다: 추천 카드의 숫자는 동네끼리 비교하는 추정치다 (#68 검증에서 순서는 카카오와 97% 일치).
+ * 동네마다 참석자 수만큼 카카오를 부르면 하루 한도를 넘어 카카오로 바꾸지 않는다.
  * 다익스트라는 회식 회사 1번(내 출발 회사가 다른 역이면 1번 더) + 참석자 수만큼이고, 그 뒤 후보 역(약 300개)마다 배열을 읽기만 한다.
  */
 @Service

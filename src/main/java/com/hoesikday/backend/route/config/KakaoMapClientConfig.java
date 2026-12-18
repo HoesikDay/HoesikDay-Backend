@@ -7,7 +7,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 @Configuration
-@EnableConfigurationProperties(KakaoMapProperties.class)
+@EnableConfigurationProperties({KakaoMapProperties.class, KakaoTransitLimitProperties.class})
 public class KakaoMapClientConfig {
 
 	/**

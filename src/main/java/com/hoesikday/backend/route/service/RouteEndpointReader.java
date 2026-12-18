@@ -2,6 +2,7 @@ package com.hoesikday.backend.route.service;
 
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
+import com.hoesikday.backend.room.entity.RoomProgress;
 import com.hoesikday.backend.room.service.RoomAccess;
 import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.route.dto.RouteDirection;
@@ -11,6 +12,8 @@ import com.hoesikday.backend.transit.entity.SubwayStation;
 import com.hoesikday.backend.user.entity.HomeType;
 import com.hoesikday.backend.user.entity.User;
 import com.hoesikday.backend.vote.entity.VenueCandidate;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.locationtech.jts.geom.Point;
@@ -31,6 +34,7 @@ public class RouteEndpointReader {
 	static final String HOME_NAME = "집";
 
 	private final RoomAccess roomAccess;
+	private final Clock clock;
 
 	/** 가는 길 양 끝. 이름은 카카오맵 링크에 출발·도착 이름으로 넣는다 */
 	public record Ends(LatLng from, String fromName, LatLng to, String toName) {
@@ -38,7 +42,7 @@ public class RouteEndpointReader {
 
 	/**
 	 * @throws com.hoesikday.backend.room.exception.RoomException 참여 중이 아니면 404
-	 * @throws RouteException 확정 전이면 409, 집 정보가 없으면 400 ROUTE_400_1, 회사·장소 위치를 모르면 400 ROUTE_400_2
+	 * @throws RouteException 확정 전이면 409 ROUTE_409, 회식 날짜가 지났으면 409 ROUTE_409_2, 집 정보가 없으면 400 ROUTE_400_1, 회사·장소 위치를 모르면 400 ROUTE_400_2
 	 */
 	@Transactional(readOnly = true)
 	public Ends read(Long userId, Long roomId, RouteDirection direction) {
@@ -47,6 +51,10 @@ public class RouteEndpointReader {
 		VenueCandidate venue = room.getConfirmedVenue();
 		if (venue == null) {
 			throw new RouteException(RouteErrorCode.NOT_CONFIRMED);
+		}
+		// 지난 회식은 길을 볼 일이 없어 카카오 한도를 쓰지 않는다
+		if (RoomProgress.of(room.confirmedDate(), LocalDate.now(clock)) == RoomProgress.DONE) {
+			throw new RouteException(RouteErrorCode.ROOM_DONE);
 		}
 		LatLng place = venueLocation(venue)
 			.orElseThrow(() -> new RouteException(RouteErrorCode.LOCATION_UNKNOWN));
