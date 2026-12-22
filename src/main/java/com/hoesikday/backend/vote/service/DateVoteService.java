@@ -148,7 +148,7 @@ public class DateVoteService {
 		return roomMemberRepository.findActiveMembersWithUser(me.getRoom()).stream()
 			.filter(RoomMember::isAttending)
 			.filter(member -> !voterIds.contains(member.getId()))
-			.sorted(VoteRules.MEMBER_ORDER)
+			.sorted(RoomMember.DISPLAY_ORDER)
 			.map(member -> VoterResponse.of(member, me.getId()))
 			.toList();
 	}
@@ -172,7 +172,7 @@ public class DateVoteService {
 		boolean anonymous = isAnonymous(room);
 		List<RoomMember> voters = roomMemberRepository.findActiveMembersWithUser(room).stream()
 			.filter(RoomMember::isAttending)
-			.sorted(VoteRules.MEMBER_ORDER)
+			.sorted(RoomMember.DISPLAY_ORDER)
 			.toList();
 		Map<Long, RoomMember> votersById = voters.stream()
 			.collect(Collectors.toMap(RoomMember::getId, Function.identity()));

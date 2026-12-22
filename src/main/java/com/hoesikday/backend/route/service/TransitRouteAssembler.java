@@ -1,12 +1,12 @@
 package com.hoesikday.backend.route.service;
 
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Fare;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Step;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.StepProperties;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
-import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.route.dto.RouteFareResponse;
 import com.hoesikday.backend.route.dto.RouteLegKind;
 import com.hoesikday.backend.route.dto.RouteLegResponse;
@@ -86,10 +86,10 @@ final class TransitRouteAssembler {
 			return;
 		}
 		double startMeters = firstPoint(steps.getFirst())
-			.map(point -> from.distanceMetersTo(point.latitude(), point.longitude()))
+			.map(from::distanceMetersTo)
 			.orElse(0.0);
 		double endMeters = lastPoint(steps.getLast())
-			.map(point -> to.distanceMetersTo(point.latitude(), point.longitude()))
+			.map(to::distanceMetersTo)
 			.orElse(0.0);
 		double share = startMeters + endMeters > 0 ? startMeters / (startMeters + endMeters) : 0.5;
 		int startSeconds = (int) Math.round(gap * share);

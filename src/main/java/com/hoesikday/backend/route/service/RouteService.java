@@ -1,6 +1,6 @@
 package com.hoesikday.backend.route.service;
 
-import com.hoesikday.backend.route.client.LatLng;
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.route.dto.RouteDirection;
 import com.hoesikday.backend.route.dto.RoutesResponse;
 import com.hoesikday.backend.route.dto.TaxiFareResponse;
@@ -90,7 +90,7 @@ public class RouteService {
 				return new TaxiFareResponse(TaxiFare.withSurcharge(cached.get(), boarding), TaxiFareSource.KAKAO);
 			}
 		}
-		double meters = ends.from().distanceMetersTo(ends.to().latitude(), ends.to().longitude());
+		double meters = ends.from().distanceMetersTo(ends.to());
 		return new TaxiFareResponse(TaxiFare.estimate(meters, boarding), TaxiFareSource.ESTIMATE);
 	}
 

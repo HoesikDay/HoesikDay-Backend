@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
  * <p>
  * DB에는 enum 이름(코드)이 저장되고, 화면에는 {@link #label}을 보여준다.
  * "없어요"는 값이 아니라 빈 목록으로 표현한다.
- * 목록은 프론트 시안 기준이라 바뀔 수 있다. 값을 지우거나 이름을 바꾸면 저장된 데이터를 함께 옮겨야 한다.
+ * 목록은 바뀔 수 있다. 값을 지우거나 이름을 바꾸면 저장된 데이터를 함께 옮겨야 한다.
  */
 @Getter
 @RequiredArgsConstructor

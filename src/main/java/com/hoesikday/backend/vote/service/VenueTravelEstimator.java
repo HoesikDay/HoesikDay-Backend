@@ -1,11 +1,11 @@
 package com.hoesikday.backend.vote.service;
 
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.holiday.repository.HolidayRepository;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.repository.RoomMemberRepository;
 import com.hoesikday.backend.room.service.RoomAccess;
-import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.transit.entity.DayType;
 import com.hoesikday.backend.transit.entity.SubwayStation;
 import com.hoesikday.backend.transit.service.LastTrainCalculator;

@@ -1,10 +1,10 @@
 package com.hoesikday.backend.route.service;
 
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.entity.RoomProgress;
 import com.hoesikday.backend.room.service.RoomAccess;
-import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.route.dto.RouteDirection;
 import com.hoesikday.backend.route.exception.RouteErrorCode;
 import com.hoesikday.backend.route.exception.RouteException;

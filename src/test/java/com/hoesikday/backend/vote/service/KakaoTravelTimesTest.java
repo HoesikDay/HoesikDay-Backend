@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.hoesikday.backend.global.config.CacheConfig;
 import com.hoesikday.backend.global.config.TimeConfig;
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Fare;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Path;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Route;
@@ -12,7 +13,6 @@ import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Step;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.StepProperties;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
-import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.route.config.KakaoDailyLimitProperties;
 import com.hoesikday.backend.route.service.KakaoQuota;
 import com.hoesikday.backend.route.service.KakaoQuota.Use;

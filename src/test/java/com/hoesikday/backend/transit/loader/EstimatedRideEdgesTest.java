@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
-import com.hoesikday.backend.transit.loader.EstimatedRideEdges.Coordinate;
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.transit.loader.RideEdgeBuilder.RideEdge;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -17,26 +17,26 @@ import org.junit.jupiter.api.Test;
 class EstimatedRideEdgesTest {
 
 	/** 2호선 지선 10개 역 + 본선 2개 역 (실제 좌표) */
-	private static final Map<String, Coordinate> COORDINATES = Map.ofEntries(
-		Map.entry("성수", new Coordinate(37.5446280, 127.0559830)),
-		Map.entry("용답", new Coordinate(37.5620660, 127.0508786)),
-		Map.entry("신답", new Coordinate(37.5698470, 127.0470480)),
-		Map.entry("용두", new Coordinate(37.5740120, 127.0381100)),
-		Map.entry("신설동", new Coordinate(37.5746530, 127.0251580)),
-		Map.entry("신도림", new Coordinate(37.5088150, 126.8912220)),
-		Map.entry("도림천", new Coordinate(37.5145589, 126.8825860)),
-		Map.entry("양천구청", new Coordinate(37.5123294, 126.8655930)),
-		Map.entry("신정네거리", new Coordinate(37.5202180, 126.8528490)),
-		Map.entry("까치산", new Coordinate(37.5322000, 126.8464500)),
-		Map.entry("뚝섬", new Coordinate(37.5474020, 127.0473700)),
-		Map.entry("한양대", new Coordinate(37.5556850, 127.0436480)));
+	private static final Map<String, LatLng> COORDINATES = Map.ofEntries(
+		Map.entry("성수", new LatLng(37.5446280, 127.0559830)),
+		Map.entry("용답", new LatLng(37.5620660, 127.0508786)),
+		Map.entry("신답", new LatLng(37.5698470, 127.0470480)),
+		Map.entry("용두", new LatLng(37.5740120, 127.0381100)),
+		Map.entry("신설동", new LatLng(37.5746530, 127.0251580)),
+		Map.entry("신도림", new LatLng(37.5088150, 126.8912220)),
+		Map.entry("도림천", new LatLng(37.5145589, 126.8825860)),
+		Map.entry("양천구청", new LatLng(37.5123294, 126.8655930)),
+		Map.entry("신정네거리", new LatLng(37.5202180, 126.8528490)),
+		Map.entry("까치산", new LatLng(37.5322000, 126.8464500)),
+		Map.entry("뚝섬", new LatLng(37.5474020, 127.0473700)),
+		Map.entry("한양대", new LatLng(37.5556850, 127.0436480)));
 
 	private final Map<String, Long> stationIds = new HashMap<>();
-	private final Map<Long, Coordinate> coordinates = new HashMap<>();
+	private final Map<Long, LatLng> coordinates = new HashMap<>();
 
 	EstimatedRideEdgesTest() {
 		long id = 1;
-		for (Map.Entry<String, Coordinate> entry : COORDINATES.entrySet()) {
+		for (Map.Entry<String, LatLng> entry : COORDINATES.entrySet()) {
 			stationIds.put(entry.getKey(), id);
 			coordinates.put(id, entry.getValue());
 			id++;
@@ -56,7 +56,7 @@ class EstimatedRideEdgesTest {
 
 	@Test
 	void 지선_구간을_양방향으로_만들고_시간은_본선_평균_속도로_잰_거리다() {
-		double mainMeters = EstimatedRideEdges.distance(COORDINATES.get("뚝섬"), COORDINATES.get("한양대"));
+		double mainMeters = COORDINATES.get("뚝섬").distanceMetersTo(COORDINATES.get("한양대"));
 		List<RideEdge> estimated = EstimatedRideEdges.estimate("2호선", mainLine(new BigDecimal("2.00")), stationIds,
 			coordinates);
 
@@ -66,7 +66,7 @@ class EstimatedRideEdgesTest {
 		RideEdge seongsuToYongdap = estimated.stream()
 			.filter(edge -> edge.fromStationId() == id("성수") && edge.toStationId() == id("용답"))
 			.findFirst().orElseThrow();
-		double expected = EstimatedRideEdges.distance(COORDINATES.get("성수"), COORDINATES.get("용답"))
+		double expected = COORDINATES.get("성수").distanceMetersTo(COORDINATES.get("용답"))
 			/ (mainMeters / 2.0);
 		assertThat(seongsuToYongdap.minutes().doubleValue()).isCloseTo(expected, within(0.01));
 		assertThat(estimated).anySatisfy(edge -> {
@@ -102,12 +102,5 @@ class EstimatedRideEdgesTest {
 			coordinates))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("2호선 용두");
-	}
-
-	@Test
-	void 직선거리는_하버사인으로_잰다() {
-		// 위도 0.01도 ≈ 1,112m
-		double meters = EstimatedRideEdges.distance(new Coordinate(37.50, 127.0), new Coordinate(37.51, 127.0));
-		assertThat(meters).isCloseTo(1112, within(2.0));
 	}
 }

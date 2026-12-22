@@ -1,6 +1,6 @@
 package com.hoesikday.backend.vote.service;
 
-import com.hoesikday.backend.route.client.LatLng;
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.vote.dto.VenueTravelTimeResponse;
 import java.util.List;
 

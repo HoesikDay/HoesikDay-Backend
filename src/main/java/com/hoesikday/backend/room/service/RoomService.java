@@ -72,7 +72,7 @@ public class RoomService {
 			.officeLocation(office.location())
 			.timeStart(request.startTime())
 			.duration(request.duration())
-			// 예산은 공식 회식만 정한다 (시안: 번개는 예산 칸이 없다)
+			// 예산은 공식 회식만 정한다. 번개는 예산을 정하지 않는다
 			.budgetPerPerson(request.type() == RoomType.OFFICIAL ? request.budgetPerPerson() : null)
 			.build());
 

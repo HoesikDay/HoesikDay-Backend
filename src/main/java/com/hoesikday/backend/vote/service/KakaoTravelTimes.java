@@ -1,6 +1,6 @@
 package com.hoesikday.backend.vote.service;
 
-import com.hoesikday.backend.route.client.LatLng;
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.route.service.CachedRoutes;
 import com.hoesikday.backend.route.service.KakaoQuota;
 import com.hoesikday.backend.route.service.KakaoQuota.Use;
@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 /**
  * 장소 탭 이동 시간을 카카오 대중교통 길찾기의 가장 빠른 경로로 계산한다 (회사에서, 내 귀가, 귀가 평균·최장).
  * <p>
- * #68 검증에서 우리 추정은 카카오 대비 ±7분 안이 67%였다 (버스·GTX-A·급행을 다루지 못한다). 사람들이 실제로 보는 숫자라 카카오로 바꾼다.
+ * 우리 추정은 지하철만 계산해 버스·GTX-A·급행을 다루지 못하고 실제와 차이가 크다. 사람들이 실제로 보는 숫자라 카카오로 계산한다.
  * 호출 수는 후보 × (내 출발 회사 1 + 참석자 수)이고, 같은 출발·도착은 한 번만 부른다. 하루 안에 받은 결과는 다시 쓴다.
  * <p>
  * <b>전부 아니면 전무</b>: 한 화면에 필요한 경로 중 하나라도 못 받으면(오늘 한도 부족, 카카오 장애, 시간 초과) 빈 값을 돌려주고
@@ -54,7 +54,7 @@ public class KakaoTravelTimes {
 
 	/**
 	 * 카카오가 대중교통 경로를 주지 않을 때(너무 가깝거나 근처에 정거장이 없음) 걸어서 갈 만한 거리면 걷는 시간으로 본다.
-	 * 걷기는 직선거리 × 1.3을 분속 67m(시속 4km)로 나눈다 (#68 검증 도구와 같은 값).
+	 * 걷기는 직선거리 × 1.3을 분속 67m(시속 4km)로 나눈다.
 	 */
 	static final double WALK_ONLY_MAX_METERS = 2_000;
 	private static final double WALK_DETOUR = 1.3;
@@ -184,7 +184,7 @@ public class KakaoTravelTimes {
 		if (fastest.isPresent()) {
 			return fastest.getAsInt();
 		}
-		double meters = leg.from().distanceMetersTo(leg.to().latitude(), leg.to().longitude());
+		double meters = leg.from().distanceMetersTo(leg.to());
 		return meters <= WALK_ONLY_MAX_METERS ? (int) Math.round(meters * WALK_DETOUR / WALK_METERS_PER_MINUTE) : null;
 	}
 }

@@ -205,7 +205,7 @@ public class VenueVoteService {
 		Room room = me.getRoom();
 		List<RoomMember> voters = roomMemberRepository.findActiveMembersWithUser(room).stream()
 			.filter(RoomMember::isAttending)
-			.sorted(VoteRules.MEMBER_ORDER)
+			.sorted(RoomMember.DISPLAY_ORDER)
 			.toList();
 		Set<Long> voterIds = voters.stream().map(RoomMember::getId).collect(Collectors.toSet());
 		// 후보 ID → 표를 준 멤버 ID. 지금 투표할 수 있는 멤버의 표만 남긴다

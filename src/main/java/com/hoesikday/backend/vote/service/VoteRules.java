@@ -7,19 +7,12 @@ import com.hoesikday.backend.room.exception.RoomErrorCode;
 import com.hoesikday.backend.room.exception.RoomException;
 import com.hoesikday.backend.vote.exception.VoteErrorCode;
 import com.hoesikday.backend.vote.exception.VoteException;
-import java.util.Comparator;
 
 /**
  * 날짜 투표와 장소 투표가 같이 쓰는 규칙.
  * 후보를 올리는 다른 화면(음식점 검색, 동네 가게)도 같은 권한을 보여 주도록 {@link #canAddCandidatesNow}만 밖에 연다.
  */
 public final class VoteRules {
-
-	/** 멤버 목록 순서: 방장 먼저, 그다음 참여한 순서 (회식 상세와 같다) */
-	static final Comparator<RoomMember> MEMBER_ORDER = Comparator
-		.comparing((RoomMember member) -> !member.isHost())
-		.thenComparing(RoomMember::getJoinedAt)
-		.thenComparing(RoomMember::getId);
 
 	private VoteRules() {
 	}

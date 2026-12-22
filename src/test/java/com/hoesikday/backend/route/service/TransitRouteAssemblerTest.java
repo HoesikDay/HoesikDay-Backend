@@ -3,6 +3,7 @@ package com.hoesikday.backend.route.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Fare;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Path;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Route;
@@ -11,7 +12,6 @@ import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Step;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.StepProperties;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
-import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.route.dto.RouteFareResponse;
 import com.hoesikday.backend.route.dto.RouteLegKind;
 import com.hoesikday.backend.route.dto.RouteLegResponse;

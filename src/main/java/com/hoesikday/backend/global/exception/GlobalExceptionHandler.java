@@ -42,7 +42,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	/**
 	 * 쿼리 파라미터를 UTF-8로 디코딩하지 못함 (예: CP949로 인코딩한 한글 `?query=%B0%AD%B3%B2`).
 	 * Tomcat은 파라미터를 처음 읽을 때(`@RequestParam` 바인딩) 디코딩하고 실패하면 이 예외를 던진다.
-	 * 처리하지 않으면 아래 {@code Exception} 처리로 떨어져 500이 된다 (#32).
+	 * 처리하지 않으면 아래 {@code Exception} 처리로 떨어져 500이 된다.
 	 * 클라이언트가 고칠 오류라서 다른 400처럼 ERROR로 남기지 않는다.
 	 */
 	@ExceptionHandler(InvalidParameterException.class)

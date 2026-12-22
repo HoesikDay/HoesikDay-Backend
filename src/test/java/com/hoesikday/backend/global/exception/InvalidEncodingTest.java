@@ -15,7 +15,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 
 /**
- * 잘못된 인코딩의 쿼리 파라미터가 500이 아니라 400으로 나오는지 확인한다 (#32).
+ * 잘못된 인코딩의 쿼리 파라미터가 500이 아니라 400으로 나오는지 확인한다.
  * <p>
  * 쿼리 파라미터 디코딩은 Tomcat이 하므로 MockMvc로는 재현되지 않는다. 실제 서버를 띄우고 HTTP로 보낸다.
  * 토큰 없이 부를 수 있고 외부 API를 부르지 않는 역 검색({@code GET /api/stations})으로 확인한다.

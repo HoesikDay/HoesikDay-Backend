@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.hoesikday.backend.TestcontainersConfiguration;
 import com.hoesikday.backend.global.config.TimeConfig;
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.restaurant.entity.RestaurantCategory;
 import com.hoesikday.backend.room.dto.CreateRoomRequest;
 import com.hoesikday.backend.room.dto.CreateRoomResponse;
@@ -27,7 +28,6 @@ import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Step;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.StepProperties;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
-import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.support.FakeKakaoTaxiFareConfiguration;
 import com.hoesikday.backend.support.FakeKakaoTaxiFareConfiguration.FakeKakaoTaxiFareClient;
 import com.hoesikday.backend.support.FakeKakaoTransitConfiguration.Call;

@@ -1,7 +1,7 @@
 package com.hoesikday.backend.support;
 
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.route.client.KakaoTaxiFareClient;
-import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.route.config.KakaoMapProperties;
 import com.hoesikday.backend.route.exception.RouteErrorCode;
 import com.hoesikday.backend.route.exception.RouteException;
