@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.route.config.KakaoMapProperties;
 import com.hoesikday.backend.route.exception.RouteErrorCode;
 import com.hoesikday.backend.route.exception.RouteException;
