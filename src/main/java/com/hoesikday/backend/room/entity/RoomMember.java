@@ -21,6 +21,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -51,6 +52,12 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @EntityListeners(AuditingEntityListener.class)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RoomMember {
+
+	/** 멤버 목록 순서: 방장 먼저, 그다음 참여한 순서. 회식 상세·날짜 투표·장소 투표가 같은 순서로 보여준다 */
+	public static final Comparator<RoomMember> DISPLAY_ORDER = Comparator
+		.comparing((RoomMember member) -> !member.isHost())
+		.thenComparing(RoomMember::getJoinedAt)
+		.thenComparing(RoomMember::getId);
 
 	/** 참여 ID */
 	@Id

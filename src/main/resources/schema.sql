@@ -12,7 +12,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_venue_candidates_room_id_restaurant_id
     ON venue_candidates (room_id, restaurant_id)
     WHERE deleted_at IS NULL AND restaurant_id IS NOT NULL;
 
--- 회식 진행 상태(진행 중·확정·완료)는 확정 날짜로 계산하므로(RoomProgress) 쓰지 않던 rooms.status 컬럼을 지운다 (#28).
+-- 회식 진행 상태(진행 중·확정·완료)는 확정 날짜로 계산하므로(RoomProgress) 쓰지 않던 rooms.status 컬럼을 지운다.
 -- ddl-auto: update는 엔티티에서 뺀 컬럼을 지우지 않는다. NOT NULL 기본값 컬럼이라 남겨 둬도 저장은 되지만 헷갈리지 않게 정리한다.
 ALTER TABLE rooms DROP COLUMN IF EXISTS status;
 
@@ -30,6 +30,6 @@ CREATE INDEX IF NOT EXISTS idx_subway_stations_location
 CREATE INDEX IF NOT EXISTS idx_restaurants_display_name_trgm
     ON restaurants USING GIN (display_name gin_trgm_ops);
 
--- 쓰지 않던 막차 테이블(방향·행선지별 막차 시각)을 지운다 (#40). 막차는 열차 연결(train_connections)로 계산한다.
+-- 쓰지 않던 막차 테이블(방향·행선지별 막차 시각)을 지운다. 막차는 열차 연결(train_connections)로 계산한다.
 -- ddl-auto: update는 엔티티에서 뺀 테이블을 지우지 않는다.
 DROP TABLE IF EXISTS last_trains;

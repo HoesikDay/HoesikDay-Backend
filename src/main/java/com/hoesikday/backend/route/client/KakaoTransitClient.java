@@ -1,5 +1,6 @@
 package com.hoesikday.backend.route.client;
 
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.route.config.KakaoMapProperties;
 import com.hoesikday.backend.route.exception.RouteErrorCode;
 import com.hoesikday.backend.route.exception.RouteException;

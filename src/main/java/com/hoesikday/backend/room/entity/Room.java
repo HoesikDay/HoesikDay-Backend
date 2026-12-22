@@ -53,7 +53,7 @@ import org.locationtech.jts.geom.Point;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Room extends BaseTimeEntity {
 
-	/** 회식 이름 최대 길이 (시안 입력 칸과 같다. 컬럼은 40자) */
+	/** 회식 이름 최대 길이 (컬럼은 40자) */
 	public static final int TITLE_MAX_LENGTH = 30;
 
 	/** 회식 ID */

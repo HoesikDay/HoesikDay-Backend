@@ -1,8 +1,8 @@
 package com.hoesikday.backend.route.service;
 
 import com.hoesikday.backend.global.config.CacheConfig;
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.route.client.KakaoTaxiFareClient;
-import com.hoesikday.backend.route.client.LatLng;
 import com.hoesikday.backend.route.exception.RouteErrorCode;
 import com.hoesikday.backend.route.exception.RouteException;
 import com.hoesikday.backend.route.service.KakaoQuota.Use;

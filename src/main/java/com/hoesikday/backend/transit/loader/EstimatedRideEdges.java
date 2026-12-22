@@ -1,5 +1,6 @@
 package com.hoesikday.backend.transit.loader;
 
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.transit.loader.RideEdgeBuilder.RideEdge;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -28,8 +29,6 @@ final class EstimatedRideEdges {
 			List.of("신도림", "도림천", "양천구청", "신정네거리", "까치산"))
 	);
 
-	private static final double EARTH_RADIUS_METERS = 6_371_000;
-
 	private EstimatedRideEdges() {
 	}
 
@@ -41,7 +40,7 @@ final class EstimatedRideEdges {
 	 * @return 추정한 구간 (양방향, 열차 수 0)
 	 */
 	static List<RideEdge> estimate(String line, List<RideEdge> timetableEdges, Map<String, Long> stationIds,
-		Map<Long, Coordinate> coordinates) {
+		Map<Long, LatLng> coordinates) {
 		List<List<String>> sections = NO_TIMETABLE.getOrDefault(line, List.of());
 		if (sections.isEmpty()) {
 			return List.of();
@@ -55,8 +54,8 @@ final class EstimatedRideEdges {
 			for (int i = 0; i + 1 < section.size(); i++) {
 				long a = stationId(line, section.get(i), stationIds);
 				long b = stationId(line, section.get(i + 1), stationIds);
-				BigDecimal minutes = BigDecimal.valueOf(distance(coordinates.get(a), coordinates.get(b)) / metersPerMinute)
-					.setScale(2, RoundingMode.HALF_UP);
+				double meters = coordinates.get(a).distanceMetersTo(coordinates.get(b));
+				BigDecimal minutes = BigDecimal.valueOf(meters / metersPerMinute).setScale(2, RoundingMode.HALF_UP);
 				if (!existing.contains(a + ">" + b)) {
 					estimated.add(new RideEdge(a, b, minutes, 0));
 				}
@@ -69,11 +68,11 @@ final class EstimatedRideEdges {
 	}
 
 	/** 시각표 구간들의 직선거리 합 ÷ 시간 합 (미터/분) */
-	static double averageSpeed(String line, List<RideEdge> edges, Map<Long, Coordinate> coordinates) {
+	static double averageSpeed(String line, List<RideEdge> edges, Map<Long, LatLng> coordinates) {
 		double meters = 0;
 		double minutes = 0;
 		for (RideEdge edge : edges) {
-			meters += distance(coordinates.get(edge.fromStationId()), coordinates.get(edge.toStationId()));
+			meters += coordinates.get(edge.fromStationId()).distanceMetersTo(coordinates.get(edge.toStationId()));
 			minutes += edge.minutes().doubleValue();
 		}
 		if (minutes <= 0) {
@@ -88,20 +87,5 @@ final class EstimatedRideEdges {
 			throw new IllegalStateException("시각표 없는 구간을 추정할 역이 없습니다: " + line + " " + name);
 		}
 		return id;
-	}
-
-	/** 두 좌표의 지구 위 직선거리 (미터, 하버사인) */
-	static double distance(Coordinate from, Coordinate to) {
-		double lat1 = Math.toRadians(from.latitude());
-		double lat2 = Math.toRadians(to.latitude());
-		double dLat = lat2 - lat1;
-		double dLng = Math.toRadians(to.longitude() - from.longitude());
-		double h = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-			+ Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-		return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(h));
-	}
-
-	/** 역 좌표 (WGS84) */
-	record Coordinate(double latitude, double longitude) {
 	}
 }

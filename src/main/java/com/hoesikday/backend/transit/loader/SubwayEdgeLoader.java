@@ -1,11 +1,11 @@
 package com.hoesikday.backend.transit.loader;
 
+import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.transit.entity.DayType;
 import com.hoesikday.backend.transit.entity.EdgeKind;
 import com.hoesikday.backend.transit.kric.KricClient;
 import com.hoesikday.backend.transit.kric.KricRouteStation;
 import com.hoesikday.backend.transit.kric.KricStop;
-import com.hoesikday.backend.transit.loader.EstimatedRideEdges.Coordinate;
 import com.hoesikday.backend.transit.loader.KricStationMatcher.StationRow;
 import com.hoesikday.backend.transit.loader.KricTimetableStore.LineTimetable;
 import com.hoesikday.backend.transit.loader.KricTimetableStore.StationTimetable;
@@ -100,11 +100,11 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 	public void run(ApplicationArguments args) {
 		long startedAt = System.nanoTime();
 		List<StationRow> stations = new ArrayList<>();
-		Map<Long, Coordinate> coordinates = new HashMap<>();
+		Map<Long, LatLng> coordinates = new HashMap<>();
 		jdbcTemplate.query(STATIONS_SQL, rs -> {
 			long id = rs.getLong("id");
 			stations.add(new StationRow(id, rs.getString("name"), rs.getString("line"), rs.getString("region")));
-			coordinates.put(id, new Coordinate(rs.getDouble("latitude"), rs.getDouble("longitude")));
+			coordinates.put(id, new LatLng(rs.getDouble("latitude"), rs.getDouble("longitude")));
 		});
 		if (stations.isEmpty()) {
 			throw new IllegalStateException("지하철역이 없습니다. 역을 먼저 적재하세요 (load-stations profile).");

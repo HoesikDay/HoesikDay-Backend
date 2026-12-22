@@ -73,10 +73,7 @@ public class RoomQueryService {
 			.orElseThrow(() -> new RoomException(RoomErrorCode.ROOM_NOT_FOUND));
 
 		List<RoomMemberResponse> memberResponses = members.stream()
-			// 방장 먼저, 그다음 참여한 순서 (Figma 06-01)
-			.sorted(Comparator.comparing((RoomMember member) -> !member.isHost())
-				.thenComparing(RoomMember::getJoinedAt)
-				.thenComparing(RoomMember::getId))
+			.sorted(RoomMember.DISPLAY_ORDER)
 			.map(member -> RoomMemberResponse.of(member, userId))
 			.toList();
 		RoomProgress progress = RoomProgress.of(room.confirmedDate(), LocalDate.now(clock));
