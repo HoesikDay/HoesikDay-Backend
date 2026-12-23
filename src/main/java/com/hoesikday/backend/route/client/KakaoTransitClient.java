@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -61,7 +62,8 @@ public class KakaoTransitClient {
 				.body(KakaoTransitApiResponse.class);
 		} catch (RestClientResponseException e) {
 			// 401 키 문제, 400 한도 초과(code -10) 등. 응답 본문에 키가 없어 앞부분만 기록
-			log.warn("카카오 대중교통 API 오류 응답: {} {}", e.getStatusCode().value(), abbreviate(e.getResponseBodyAsString()));
+			log.warn("카카오 대중교통 API 오류 응답: {} {}", e.getStatusCode().value(),
+				StringUtils.truncate(e.getResponseBodyAsString(), MAX_LOGGED_BODY));
 			throw unavailable();
 		} catch (RestClientException e) {
 			// 예외 메시지·스택에 요청 정보가 들어갈 수 있어 종류만 기록
@@ -87,12 +89,5 @@ public class KakaoTransitClient {
 
 	private static RouteException unavailable() {
 		return new RouteException(RouteErrorCode.ROUTE_UNAVAILABLE);
-	}
-
-	private static String abbreviate(String body) {
-		if (body == null) {
-			return "";
-		}
-		return body.length() <= MAX_LOGGED_BODY ? body : body.substring(0, MAX_LOGGED_BODY) + "...";
 	}
 }
