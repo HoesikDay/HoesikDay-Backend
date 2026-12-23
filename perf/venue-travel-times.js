@@ -1,6 +1,6 @@
 // 장소 후보별 이동 시간 API 부하 테스트 (동기 계산 기준값)
 //
-// 준비: 로컬 DB에 역·음식점·지하철 구간을 적재하고 서버를 켠다 (README '부하 테스트').
+// 준비: 로컬 DB에 역·음식점·지하철 구간을 적재하고 서버를 켠다 (docs/load-test.md).
 // 실행 (k6를 설치하지 않았으면 Docker):
 //   docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6 run - < perf/venue-travel-times.js
 //

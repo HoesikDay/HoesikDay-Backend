@@ -11,4 +11,4 @@ assignees: suyeonnii
 - [ ]
 ### 대상 문서
 - [ ] README.md
-- [ ] DECISIONS.md
+- [ ] docs/
