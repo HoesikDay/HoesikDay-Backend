@@ -4,7 +4,6 @@ import com.hoesikday.backend.address.config.JusoProperties;
 import com.hoesikday.backend.address.exception.AddressErrorCode;
 import com.hoesikday.backend.address.exception.AddressException;
 import java.util.Optional;
-import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.MediaType;
@@ -24,14 +23,6 @@ import org.springframework.web.client.RestClientException;
 public class JusoCoordClient {
 
 	static final String COORD_PATH = "/addrlink/addrCoordApi.do";
-
-	private static final String OK = "0";
-
-	/** 승인키 문제: E0001 승인되지 않은 키, E0014 개발 승인키 기간 만료 */
-	private static final Set<String> KEY_ERRORS = Set.of("E0001", "E0014");
-
-	/** 입력값 문제 오류 코드의 접두사 (승인키 문제 제외). 시스템 오류는 -999 등 */
-	private static final String INPUT_ERROR_PREFIX = "E";
 
 	private final RestClient restClient;
 	private final JusoProperties properties;
@@ -82,12 +73,12 @@ public class JusoCoordClient {
 	private static Optional<UtmkPoint> toPoint(JusoCoordApiResponse.Results results, BuildingKey key) {
 		JusoCoordApiResponse.Common common = results.common();
 		String errorCode = common.errorCode();
-		if (!OK.equals(errorCode)) {
-			if (KEY_ERRORS.contains(errorCode)) {
+		if (!JusoErrorCodes.isOk(errorCode)) {
+			if (JusoErrorCodes.isKeyError(errorCode)) {
 				log.error("좌표제공 API 승인키 문제: {} {}", errorCode, common.errorMessage());
 				throw unavailable();
 			}
-			if (errorCode != null && errorCode.startsWith(INPUT_ERROR_PREFIX)) {
+			if (JusoErrorCodes.isInputError(errorCode)) {
 				log.info("좌표제공 API가 식별값 {}를 받지 않았습니다: {} {}", key.value(), errorCode, common.errorMessage());
 				return Optional.empty();
 			}

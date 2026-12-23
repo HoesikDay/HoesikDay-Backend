@@ -6,7 +6,6 @@ import com.hoesikday.backend.address.config.JusoProperties;
 import com.hoesikday.backend.address.exception.AddressErrorCode;
 import com.hoesikday.backend.address.exception.AddressException;
 import java.util.List;
-import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.MediaType;
@@ -26,14 +25,6 @@ import org.springframework.web.client.RestClientException;
 public class JusoClient {
 
 	static final String SEARCH_PATH = "/addrlink/addrLinkApi.do";
-
-	private static final String OK = "0";
-
-	/** 승인키 문제: E0001 승인되지 않은 키, E0014 개발 승인키 기간 만료 */
-	private static final Set<String> KEY_ERRORS = Set.of("E0001", "E0014");
-
-	/** 검색어 문제 오류 코드의 접두사 (승인키 문제 제외). 시스템 오류는 -999 등 */
-	private static final String INPUT_ERROR_PREFIX = "E";
 
 	private final RestClient restClient;
 	private final JusoProperties properties;
@@ -81,12 +72,12 @@ public class JusoClient {
 	private static JusoSearchResult toResult(JusoSearchApiResponse.Results results) {
 		Common common = results.common();
 		String errorCode = common.errorCode();
-		if (!OK.equals(errorCode)) {
-			if (KEY_ERRORS.contains(errorCode)) {
+		if (!JusoErrorCodes.isOk(errorCode)) {
+			if (JusoErrorCodes.isKeyError(errorCode)) {
 				log.error("주소 검색 API 승인키 문제: {} {}", errorCode, common.errorMessage());
 				throw new AddressException(AddressErrorCode.ADDRESS_SEARCH_UNAVAILABLE);
 			}
-			if (errorCode != null && errorCode.startsWith(INPUT_ERROR_PREFIX)) {
+			if (JusoErrorCodes.isInputError(errorCode)) {
 				return JusoSearchResult.guide(common.errorMessage());
 			}
 			log.warn("주소 검색 API 오류: {} {}", errorCode, common.errorMessage());
