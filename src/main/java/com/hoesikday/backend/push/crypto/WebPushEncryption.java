@@ -15,15 +15,9 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * 푸시 본문 암호화 (RFC 8291 Message Encryption for Web Push, RFC 8188 {@code aes128gcm}).
- * <p>
- * 푸시 서버(브라우저 회사)는 본문을 읽을 수 없고, 구독한 브라우저만 풀 수 있다.
- * <ol>
- *   <li>보낼 때마다 새 P-256 키 쌍을 만들고, 브라우저 공개키(p256dh)와 ECDH로 공유 비밀을 만든다</li>
- *   <li>공유 비밀과 구독의 auth 비밀로 HKDF를 두 번 돌려 AES-128-GCM 키와 nonce를 만든다</li>
- *   <li>본문 + 마지막 레코드 표시(0x02)를 암호화하고, 앞에 salt·레코드 크기·내 공개키를 붙인다</li>
- * </ol>
- * 본문이 4KB 안쪽이라 레코드는 하나만 쓴다.
+ * 구독한 브라우저만 풀 수 있는 푸시 본문 암호화 (RFC 8291, RFC 8188 aes128gcm).
+ * 전송마다 새 키 쌍으로 브라우저 공개키와 ECDH 공유 비밀을 만들고, HKDF로 AES-128-GCM 키와 nonce 생성.
+ * 본문이 4KB 이내라 레코드는 하나만 사용
  */
 public final class WebPushEncryption {
 
@@ -36,18 +30,14 @@ public final class WebPushEncryption {
 	private WebPushEncryption() {
 	}
 
-	/**
-	 * @param userAgentPublicKey 구독의 p256dh (65바이트)
-	 * @param authSecret         구독의 auth (16바이트)
-	 * @return 요청 본문 ({@code Content-Encoding: aes128gcm})
-	 */
+	/** userAgentPublicKey는 구독의 p256dh(65바이트), authSecret은 구독의 auth(16바이트) */
 	public static byte[] encrypt(byte[] userAgentPublicKey, byte[] authSecret, byte[] plaintext) {
 		byte[] salt = new byte[SALT_LENGTH];
 		RANDOM.nextBytes(salt);
 		return encrypt(userAgentPublicKey, authSecret, plaintext, EcKeys.generate(), salt);
 	}
 
-	/** 키 쌍과 salt를 정해 암호화한다 (테스트에서 결과를 고정하려고 연다) */
+	/** 테스트에서 결과를 고정할 수 있도록 키 쌍과 salt를 받는 메서드 */
 	static byte[] encrypt(byte[] userAgentPublicKey, byte[] authSecret, byte[] plaintext, KeyPair serverKeys,
 		byte[] salt) {
 		if (plaintext.length > RECORD_SIZE - 17 - 86) {
@@ -87,7 +77,7 @@ public final class WebPushEncryption {
 		}
 	}
 
-	/** HKDF-SHA256 (RFC 5869). 결과가 32바이트 이하라 expand는 한 블록이면 된다 */
+	/** HKDF-SHA256 (RFC 5869). 결과가 32바이트 이하라 expand는 한 블록만 사용 */
 	static byte[] hkdf(byte[] salt, byte[] ikm, byte[] info, int length) throws GeneralSecurityException {
 		byte[] prk = hmac(salt, ikm);
 		byte[] okm = hmac(prk, concat(info, new byte[] {0x01}));

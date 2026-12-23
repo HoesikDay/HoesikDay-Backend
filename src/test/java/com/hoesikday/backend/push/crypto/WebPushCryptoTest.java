@@ -28,7 +28,7 @@ class WebPushCryptoTest {
 		// salt(16) + rs(4) + idlen(1) + keyid(65) + 본문 + 0x02 + tag(16)
 		assertThat(body).hasSize(86 + plaintext.length + 1 + 16);
 		assertThat(WebPushDecryption.decrypt(body, browser, AUTH)).isEqualTo(plaintext);
-		// 보낼 때마다 키와 salt가 새로 정해진다
+		// 보낼 때마다 키와 salt를 새로 생성
 		assertThat(WebPushEncryption.encrypt(browserPublicKey, AUTH, plaintext)).isNotEqualTo(body);
 	}
 

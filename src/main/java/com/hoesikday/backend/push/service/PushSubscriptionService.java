@@ -22,9 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class PushSubscriptionService {
 
 	/**
-	 * 알림을 보낼 수 있는 푸시 서버 (브라우저 회사). 서버가 사용자가 보낸 주소로 요청을 보내므로,
-	 * 아무 주소나 받으면 내부망 주소로 요청을 보내게 만들 수 있다(SSRF). 그래서 https와 이 호스트들만 받는다.
-	 * 앞이 점이면 하위 도메인 모두.
+	 * 허용하는 푸시 서버. 사용자가 보낸 주소로 서버가 요청하므로 내부망 호출(SSRF)을 막기 위해 https와 이 호스트만 허용.
+	 * 앞이 점이면 모든 하위 도메인 허용
 	 */
 	static final List<String> PUSH_SERVICE_HOSTS = List.of(
 		"fcm.googleapis.com",               // Chrome, 삼성 인터넷 등 Chromium 계열 (안드로이드 포함)
@@ -42,11 +41,8 @@ public class PushSubscriptionService {
 	}
 
 	/**
-	 * 이 사용자의 구독을 저장한다. 이미 있으면 새 값으로 바꾼다 (사용자마다 하나).
-	 * 같은 브라우저 주소가 다른 사용자에게 저장돼 있으면 그 구독은 지운다:
-	 * 기기 토큰을 잃어 새 사용자가 된 브라우저에 이전 사용자의 알림이 가지 않게 한다.
-	 *
-	 * @throws PushException 지원하지 않는 푸시 서버면 400 {@code PUSH_400_2}, 키 형식이 틀리면 400 {@code PUSH_400_1}
+	 * 사용자마다 하나만 저장, 이미 있으면 새 값으로 변경.
+	 * 토큰을 잃어 새 사용자가 된 브라우저에 이전 사용자의 알림이 가지 않도록, 같은 주소를 쓰는 다른 사용자의 구독은 삭제
 	 */
 	@Transactional
 	public void subscribe(Long userId, PushSubscriptionRequest request) {
@@ -60,7 +56,7 @@ public class PushSubscriptionService {
 			.filter(existing -> !existing.getUser().getId().equals(userId))
 			.ifPresent(existing -> {
 				pushSubscriptionRepository.delete(existing);
-				// 아래에서 같은 주소로 저장·수정하기 전에 DELETE를 먼저 보내 유니크 제약에 걸리지 않게 한다
+				// 같은 주소를 저장하기 전에 DELETE를 먼저 실행해 유니크 제약 위반 방지
 				pushSubscriptionRepository.flush();
 			});
 		pushSubscriptionRepository.findByUserId(userId).ifPresentOrElse(
@@ -73,7 +69,7 @@ public class PushSubscriptionService {
 				.build()));
 	}
 
-	/** 이 사용자의 알림을 끈다. 구독이 없어도 성공으로 본다 */
+	/** 구독이 없어도 성공 처리 */
 	@Transactional
 	public void unsubscribe(Long userId) {
 		pushSubscriptionRepository.deleteByUserId(userId);
@@ -98,7 +94,7 @@ public class PushSubscriptionService {
 
 	private static void requireValidKeys(String p256dh, String auth) {
 		try {
-			// 곡선 위의 점인지까지 확인한다 (보낼 때 암호화가 실패하지 않게)
+			// 보낼 때 암호화가 실패하지 않도록 곡선 위의 점인지까지 확인
 			EcKeys.publicKey(EcKeys.decodeBase64Url(p256dh));
 			if (EcKeys.decodeBase64Url(auth).length != 16) {
 				throw new PushException(PushErrorCode.INVALID_SUBSCRIPTION);

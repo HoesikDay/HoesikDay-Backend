@@ -20,7 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** 가짜 푸시 서버(JDK HttpServer)로 요청 형식(RFC 8030·8291·8292)을 확인한다 */
+/** 가짜 푸시 서버(JDK HttpServer)로 요청 형식(RFC 8030·8291·8292) 확인 */
 class WebPushClientTest {
 
 	private static final byte[] AUTH = "0123456789abcdef".getBytes(StandardCharsets.US_ASCII);
