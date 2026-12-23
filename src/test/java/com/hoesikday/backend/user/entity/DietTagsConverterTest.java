@@ -42,7 +42,7 @@ class DietTagsConverterTest {
 
 	@Test
 	void 모르는_값이_저장되어_있으면_예외가_난다() {
-		// 태그를 지우거나 이름을 바꾸면서 데이터를 옮기지 않은 경우: 조용히 버리지 않고 드러낸다
+		// 태그를 지우거나 이름을 바꾸면서 데이터를 옮기지 않은 경우: 무시하지 않고 예외 발생
 		assertThatThrownBy(() -> converter.convertToEntityAttribute("SEAFOOD,NO_SUCH_TAG"))
 			.isInstanceOf(IllegalArgumentException.class);
 	}

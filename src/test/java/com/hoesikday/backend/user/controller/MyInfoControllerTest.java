@@ -27,7 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 내 정보 조회·수정 API를 실제 PostgreSQL 컨테이너와 함께 확인한다. */
+/** 내 정보 조회·수정 API를 실제 PostgreSQL 컨테이너로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -99,11 +99,11 @@ class MyInfoControllerTest {
 
 	@Test
 	void 보내지_않은_항목은_그대로_둔다() throws Exception {
-		// 술 여부만 바꾼다 (화면의 토글)
+		// 술 여부만 변경 (화면의 토글)
 		updateMyInfo("""
 			{"drinks":false}""").andExpect(status().isOk());
 
-		// 다른 항목만 바꾼다: 앞에서 바꾼 술 여부가 기본값으로 돌아가면 안 된다
+		// 다른 항목만 변경: 앞에서 바꾼 술 여부가 기본값으로 돌아가지 않는지 확인
 		updateMyInfo("""
 			{"homeStationId":%d,"dietTags":["VEGAN"],"dietNote":"오이"}""".formatted(yeoksam))
 			.andExpect(status().isOk());
@@ -131,7 +131,7 @@ class MyInfoControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.homeStation.stationId").value(gangnam2));
 
-		// 응답은 어느 호선 ID든 묶음의 대표 ID를 보여주므로, 저장된 값을 직접 확인한다
+		// 응답은 어느 호선 ID든 묶음의 대표 ID라 저장된 값을 직접 확인
 		assertThat(jdbcTemplate.queryForObject("SELECT home_station_id FROM users WHERE id = ?", Long.class,
 			user.userId())).isEqualTo(gangnam2);
 	}
@@ -185,7 +185,7 @@ class MyInfoControllerTest {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("이름은 20자 이하로 입력하세요."));
 
-		// null은 보내지 않은 것과 같다
+		// null은 보내지 않은 것과 동일
 		updateMyInfo("""
 			{"name":null}""").andExpect(status().isOk());
 		getMyInfo().andExpect(jsonPath("$.data.name").value("박대리"));
@@ -218,7 +218,7 @@ class MyInfoControllerTest {
 			.andExpect(jsonPath("$.data.officeAddressKey").value(TestAddresses.JEONGJA_KEY));
 
 		getMyInfo().andExpect(jsonPath("$.data.officeRoadAddress").value("경기도 성남시 분당구 정자일로 74"));
-		// 예전 주소(강남, 위도 37.50)의 좌표가 남지 않고 정자동(위도 37.3대) 좌표로 바뀐다
+		// 예전 주소(강남, 위도 37.50)의 좌표가 남지 않고 정자동(위도 37.3대) 좌표로 변경
 		Map<String, Object> row = jdbcTemplate.queryForMap("""
 			SELECT office_address_key, ST_Y(office_location::geometry) AS lat FROM users WHERE id = ?""",
 			user.userId());

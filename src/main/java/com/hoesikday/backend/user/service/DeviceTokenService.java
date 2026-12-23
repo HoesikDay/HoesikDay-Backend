@@ -13,16 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DeviceTokenService {
 
-	/** 마지막 사용 일시를 다시 기록하는 간격. 요청마다 UPDATE하지 않기 위해 둔다 */
+	/** 마지막 사용 일시의 기록 간격 (요청마다 UPDATE 방지) */
 	static final Duration LAST_SEEN_INTERVAL = Duration.ofHours(1);
 
 	private final DeviceTokenRepository deviceTokenRepository;
 
-	/**
-	 * 토큰 원문으로 사용자를 찾는다.
-	 *
-	 * @return 사용자 ID. 없는 토큰, 무효화된 토큰, 삭제된 사용자의 토큰이면 empty
-	 */
+	/** 토큰의 사용자 ID. 없거나 무효화된 토큰, 삭제된 사용자의 토큰이면 empty */
 	@Transactional
 	public Optional<Long> authenticate(String token) {
 		return deviceTokenRepository.findActiveByTokenHash(DeviceTokens.hash(token))
