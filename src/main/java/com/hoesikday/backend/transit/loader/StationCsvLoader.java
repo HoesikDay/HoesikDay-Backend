@@ -32,16 +32,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 정제 CSV로 subway_stations 테이블을 동기화한다.
- * <ul>
- *   <li>(역 이름, 호선)이 같으면 같은 역으로 본다. 새 역은 추가하고, 이미 있는 역은 지역·좌표·역 코드가 바뀐 경우에만 갱신한다
- *       (역 ID가 유지되어 집 근처역·구간·막차가 가리키는 역이 바뀌지 않는다)</li>
- *   <li>CSV에 없는 역은 지우지 않고 경고만 남긴다. 사용자 집 근처역, 구간, 막차가 역을 참조하고 있어
- *       지우면 그 데이터가 깨진다. 역 이름이 바뀐 경우(예: 당고개 → 불암산)는 확인 후 직접 정리한다</li>
- *   <li>여러 적재가 동시에 실행되면 먼저 시작한 하나만 진행한다</li>
- * </ul>
- * 음식점 적재와 달리 실행 이력 테이블은 두지 않는다: 역 데이터는 1년에 한두 번 손으로 적재하고 770개 정도라 로그로 충분하다.
- * load-stations profile로 실행할 때만 빈으로 등록되므로 평소 서버 실행에는 영향이 없다.
+ * 정제 CSV로 subway_stations 동기화 (load-stations profile 전용).
+ * (역 이름, 호선)이 같으면 같은 역으로 보고 바뀐 값만 갱신해 역 ID 유지.
+ * CSV에 없는 역은 집 근처역·구간·막차가 참조할 수 있어 삭제하지 않고 경고만 기록
  */
 @Slf4j
 @Component
@@ -56,8 +49,8 @@ public class StationCsvLoader implements ApplicationRunner {
 		List.of("name", "line", "region", "longitude", "latitude", "source_code");
 
 	/**
-	 * 동시 실행을 막는 PostgreSQL advisory lock 키 (이 적재 작업 전용으로 정한 임의의 값, 음식점 적재와 다르다).
-	 * 트랜잭션 단위 잠금이라 커밋·롤백 때 자동으로 풀린다. (테스트에서 잠금을 재현하려고 package-private)
+	 * 동시 실행을 막는 PostgreSQL advisory lock 키 (이 적재 전용 임의의 값).
+	 * 트랜잭션 단위 잠금이라 커밋·롤백 때 자동 해제
 	 */
 	static final long LOAD_LOCK_KEY = 0x5354_4154_494FL;
 
@@ -67,7 +60,7 @@ public class StationCsvLoader implements ApplicationRunner {
 		  FROM subway_stations
 		""";
 
-	/** 새 역과 내용이 바뀐 역만 실행한다. ST_MakePoint는 (경도, 위도) 순서다 */
+	/** 새 역과 내용이 바뀐 역에만 실행. ST_MakePoint는 (경도, 위도) 순서 */
 	private static final String UPSERT_SQL = """
 		INSERT INTO subway_stations (name, line, region, location, source_code)
 		VALUES (?, ?, ?, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)
@@ -90,12 +83,12 @@ public class StationCsvLoader implements ApplicationRunner {
 
 		log.info("지하철역 적재 시작: {}", csvPath);
 		long startedAt = System.nanoTime();
-		// 전체를 한 트랜잭션으로 묶는다: 중간에 실패하면 전부 롤백되어 테이블이 반쯤 갱신된 상태로 남지 않는다
+		// 중간에 실패하면 전부 롤백되도록 한 트랜잭션으로 처리
 		SyncResult result = transactionTemplate.execute(status -> sync(readCsv(csvPath)));
 		logResult(Objects.requireNonNull(result), Duration.ofNanos(System.nanoTime() - startedAt));
 	}
 
-	/** CSV를 끝까지 읽고 검사한 뒤에 DB를 건드린다: 형식이 틀린 파일이면 아무것도 쓰지 않는다 */
+	/** 형식이 틀린 파일이면 아무것도 쓰지 않도록 DB 작업 전에 전부 읽고 검사 */
 	private List<Row> readCsv(Path csvPath) {
 		List<Row> rows = new ArrayList<>();
 		Set<Key> keys = new HashSet<>();
@@ -106,7 +99,7 @@ public class StationCsvLoader implements ApplicationRunner {
 			}
 			for (CSVRecord record : parser) {
 				Row row = Row.from(record);
-				// 중복 키가 있으면 ON CONFLICT 때문에 뒤 행이 앞 행을 조용히 덮어쓴다: 정제가 잘못된 것이므로 멈춘다
+				// 중복 키가 있으면 ON CONFLICT로 뒤 행이 앞 행을 덮어쓰므로 중단
 				if (!keys.add(row.key())) {
 					throw new IllegalStateException(
 						"지하철역 CSV " + (record.getRecordNumber() + 1) + "행: 역 이름·호선이 중복됩니다: " + row.key());
@@ -120,13 +113,13 @@ public class StationCsvLoader implements ApplicationRunner {
 	}
 
 	private SyncResult sync(List<Row> rows) {
-		// 다른 적재가 실행 중이면 기다리지 않고 실패한다 (기다렸다 이어서 실행하면 같은 CSV를 두 번 적재할 뿐이다)
+		// 다른 적재가 실행 중이면 대기 없이 실패 (같은 CSV의 중복 적재 방지)
 		if (!Boolean.TRUE.equals(jdbcTemplate.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean.class,
 			LOAD_LOCK_KEY))) {
 			throw new IllegalStateException("다른 지하철역 적재가 실행 중입니다. 끝난 뒤 다시 실행하세요.");
 		}
 
-		// 잠금을 잡은 뒤에 읽어야 앞선 적재가 커밋한 결과를 기준으로 비교한다
+		// 앞선 적재가 커밋한 결과와 비교하도록 잠금을 잡은 뒤 조회
 		Map<Key, Existing> existing = new HashMap<>();
 		jdbcTemplate.query(EXISTING_SQL, rs -> {
 			existing.put(new Key(rs.getString("name"), rs.getString("line")), new Existing(
@@ -145,7 +138,7 @@ public class StationCsvLoader implements ApplicationRunner {
 			if (current == null) {
 				inserted++;
 			} else if (current.sameAs(row)) {
-				// 바뀐 게 없으면 UPDATE하지 않는다: PostgreSQL은 UPDATE마다 새 행 버전을 만든다
+				// PostgreSQL은 UPDATE마다 새 행 버전을 만들므로 바뀐 게 없으면 생략
 				continue;
 			} else {
 				updated++;
@@ -204,7 +197,7 @@ public class StationCsvLoader implements ApplicationRunner {
 			.get();
 	}
 
-	/** 같은 역인지 판단하는 키 (subway_stations의 유니크 제약과 같다) */
+	/** 같은 역인지 판단하는 키 (subway_stations의 유니크 제약과 동일) */
 	record Key(String name, String line) implements Comparable<Key> {
 
 		@Override
@@ -219,18 +212,14 @@ public class StationCsvLoader implements ApplicationRunner {
 		}
 	}
 
-	/**
-	 * 동기화 결과
-	 *
-	 * @param missing 테이블에는 있는데 이번 CSV에 없는 역 (지우지 않는다)
-	 */
+	/** missing: 테이블에는 있지만 CSV에 없는 역 (삭제하지 않음) */
 	record SyncResult(int total, int inserted, int updated, int unchanged, List<Key> missing) {
 	}
 
-	/** 테이블에 이미 있는 역의 현재 값 (CSV와 비교해 바뀌었는지 판단한다) */
+	/** CSV와 비교할 테이블의 현재 값 */
 	private record Existing(String region, String sourceCode, double longitude, double latitude) {
 
-		/** 좌표는 CSV 문자열 → double → PostGIS(float8)로 저장되어 값이 그대로 보존되므로 정확히 비교한다 */
+		/** 좌표는 CSV 문자열 → double → PostGIS(float8)로 값이 보존되어 정확히 비교 가능 */
 		boolean sameAs(Row row) {
 			return region.equals(row.region().name())
 				&& Objects.equals(sourceCode, row.sourceCode())
@@ -239,7 +228,6 @@ public class StationCsvLoader implements ApplicationRunner {
 		}
 	}
 
-	/** 정제 CSV 한 줄 */
 	private record Row(String name, String line, StationRegion region, double longitude, double latitude,
 					   String sourceCode) {
 
@@ -264,7 +252,7 @@ public class StationCsvLoader implements ApplicationRunner {
 					sourceCode.isBlank() ? null : sourceCode
 				);
 			} catch (IllegalArgumentException e) {
-				// 헤더가 1행이므로 데이터 n번째 레코드는 파일의 n+1행
+				// 헤더가 1행이라 데이터 n번째 레코드는 파일의 n+1행
 				throw new IllegalStateException(
 					"지하철역 CSV " + (record.getRecordNumber() + 1) + "행을 읽지 못했습니다: " + record, e);
 			}

@@ -21,9 +21,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * 구간 (두 지하철역 사이의 이동)
- */
+/** 두 지하철역 사이의 이동 구간 */
 @Getter
 @Entity
 @Table(
@@ -38,27 +36,23 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SubwayEdge {
 
-	/** 구간 ID */
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	/** 출발역 (FK: from_station_id) */
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "from_station_id", nullable = false)
 	private SubwayStation fromStation;
 
-	/** 도착역 (FK: to_station_id) */
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "to_station_id", nullable = false)
 	private SubwayStation toStation;
 
-	/** 구분 */
 	@Enumerated(EnumType.STRING)
 	@Column(name = "kind", length = 10, nullable = false)
 	private EdgeKind kind;
 
-	/** 소요 시간 (분) */
+	/** 분 단위 */
 	@Column(name = "minutes", precision = 5, scale = 2, nullable = false)
 	private BigDecimal minutes;
 

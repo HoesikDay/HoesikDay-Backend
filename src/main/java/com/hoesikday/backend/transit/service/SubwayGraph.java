@@ -14,16 +14,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * 지하철 그래프 (역 = 노드, subway_edges = 방향 있는 간선)를 메모리에 두고 최단 시간을 계산한다.
- * <ul>
- *   <li>역 약 770개·구간 약 1,800개라 메모리에 다 올려도 작다. 요청마다 DB에서 읽지 않는다</li>
- *   <li>서버가 뜰 때 한 번 읽는다. 구간을 다시 적재(load-subway-edges)했으면 서버를 다시 켜야 반영된다</li>
- *   <li>역 묶음(이름·지역이 같은 역, 호선만 다름)의 어느 노선에서든 출발·도착할 수 있다:
- *       출발 묶음의 모든 역을 0분에서 시작하고, 도착은 묶음의 역 중 가장 빠른 값을 쓴다</li>
- *   <li>한 출발 묶음에서 다익스트라를 한 번 돌리면 모든 역까지의 시간이 나온다 ({@link Reach})</li>
- * </ul>
- * 구간에는 방향이 있다 (6호선 응암 순환은 한 방향으로만 돈다). 그래서 "여러 장소 → 한 집" 시간은
- * 간선을 뒤집은 그래프에서 집을 출발점으로 한 번 계산한다 ({@link #to}).
+ * 지하철 그래프(역 = 노드, subway_edges = 방향 있는 간선)로 최단 시간 계산 (다익스트라).
+ * 같은 이름·지역의 역은 어느 노선에서든 출발·도착 가능.
+ * 역 약 770개로 작아 서버 시작 시 메모리에 올리므로, 구간을 다시 적재하면 서버 재시작 필요
  */
 @Slf4j
 @Component
@@ -34,7 +27,7 @@ public class SubwayGraph {
 
 	private final JdbcTemplate jdbcTemplate;
 
-	/** 다시 읽을 때 통째로 바꾼다 (읽는 중인 요청은 이전 그래프로 끝난다) */
+	/** 다시 읽을 때 통째로 교체 (읽는 중인 요청은 이전 그래프 사용) */
 	private volatile Snapshot snapshot = Snapshot.EMPTY;
 
 	public SubwayGraph(JdbcTemplate jdbcTemplate) {
@@ -46,7 +39,7 @@ public class SubwayGraph {
 		reload();
 	}
 
-	/** DB의 역·구간을 다시 읽는다 (서버 시작 시, 테스트에서 데이터를 넣은 뒤) */
+	/** DB의 역·구간 다시 읽기 (서버 시작 시, 테스트에서 데이터를 넣은 뒤) */
 	public void reload() {
 		Map<Long, Integer> index = new HashMap<>();
 		List<String> groupKeys = new ArrayList<>();
@@ -56,7 +49,6 @@ public class SubwayGraph {
 		});
 		int size = index.size();
 
-		// 역 묶음: 같은 이름·지역의 역 번호들
 		Map<String, List<Integer>> groupsByKey = new HashMap<>();
 		for (int node = 0; node < size; node++) {
 			groupsByKey.computeIfAbsent(groupKeys.get(node), key -> new ArrayList<>()).add(node);
@@ -85,12 +77,12 @@ public class SubwayGraph {
 		log.info("지하철 그래프를 읽었습니다: 역 {}개, 구간 {}개", size, edges[0]);
 	}
 
-	/** 이 역(묶음)에서 출발해 각 역까지 걸리는 시간 */
+	/** 이 역(묶음)에서 각 역까지 걸리는 시간 */
 	public Reach from(long stationId) {
 		return search(stationId, true);
 	}
 
-	/** 각 역에서 출발해 이 역(묶음)까지 오는 시간 (간선을 뒤집어 계산한다) */
+	/** 각 역에서 이 역(묶음)까지 걸리는 시간. 한 방향 구간(6호선 응암 순환)이 있어 간선을 뒤집어 계산 */
 	public Reach to(long stationId) {
 		return search(stationId, false);
 	}
@@ -139,9 +131,7 @@ public class SubwayGraph {
 		return lists.stream().map(list -> list.toArray(Edge[]::new)).toArray(Edge[][]::new);
 	}
 
-	/**
-	 * 한 번의 계산 결과: 출발(또는 도착) 묶음과 각 역 사이의 최단 시간
-	 */
+	/** 출발(또는 도착) 묶음과 각 역 사이의 최단 시간 */
 	public static final class Reach {
 
 		private final Snapshot graph;
@@ -152,11 +142,7 @@ public class SubwayGraph {
 			this.minutes = minutes;
 		}
 
-		/**
-		 * 이 역(묶음)까지의 최단 시간 (분). 묶음의 역 중 가장 빠른 값이다.
-		 *
-		 * @return 그래프에 없는 역이거나 지하철로 이어지지 않으면 빈 값
-		 */
+		/** 분 단위, 묶음의 역 중 가장 빠른 값. 그래프에 없거나 지하철로 이어지지 않으면 빈 값 */
 		public OptionalDouble minutes(long stationId) {
 			Integer node = graph.index().get(stationId);
 			if (node == null) {
@@ -174,12 +160,8 @@ public class SubwayGraph {
 	}
 
 	/**
-	 * 읽어 둔 그래프. 역은 0부터 번호를 매긴다
-	 *
-	 * @param index    역 ID → 번호
-	 * @param groups   번호 → 같은 묶음의 번호들
-	 * @param forward  번호 → 나가는 구간
-	 * @param backward 번호 → 들어오는 구간 (뒤집은 그래프)
+	 * index: 역 ID → 번호, groups: 번호 → 같은 묶음의 번호들.
+	 * forward: 번호 → 나가는 구간, backward: 번호 → 들어오는 구간
 	 */
 	private record Snapshot(Map<Long, Integer> index, int[][] groups, Edge[][] forward, Edge[][] backward) {
 

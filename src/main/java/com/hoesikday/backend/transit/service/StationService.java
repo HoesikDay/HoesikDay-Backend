@@ -24,20 +24,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class StationService {
 
-	/** 검색 결과 최대 개수 (역·지역 묶음 기준) */
+	/** 역·지역 묶음 기준 */
 	static final int MAX_RESULTS = 20;
 
-	/** 근처역으로 볼 최대 거리 (미터). 이보다 멀면 근처역이 없다고 본다 */
+	/** 근처역으로 볼 최대 거리 */
 	static final double NEAREST_MAX_METERS = 10_000;
 
 	private final SubwayStationRepository subwayStationRepository;
 
 	/**
-	 * 이름으로 역을 찾는다. 같은 이름·같은 지역의 역은 호선과 상관없이 하나로 묶는다.
-	 * 초성(ㄱㄴ → 강남)과 덜 친 마지막 글자(가 → 강남, 간 → 가능)까지 찾는다 ({@link HangulSearchPattern}).
-	 * 순서: 이름이 검색어와 같은 역 → 검색어로 시작하는 역 → 검색어가 들어간 역, 같은 순위 안에서는 짧은 이름부터.
-	 * 초성으로 찾아도 같은 기준이다 (ㄱㄴ: 강남 → 강남구청 → 신강남…).
-	 * 검색어가 비어 있으면 빈 목록이다 (입력할 때마다 호출하는 화면에서 오류 없이 쓸 수 있게).
+	 * 초성(ㄱㄴ → 강남)과 입력 중인 마지막 글자(가 → 강남)까지 검색, 같은 이름·지역의 역은 한 묶음.
+	 * 순서: 검색어와 같은 역 → 검색어로 시작 → 검색어 포함, 같은 순위는 짧은 이름부터.
+	 * 입력할 때마다 호출되므로 검색어가 비어 있으면 오류 대신 빈 목록
 	 */
 	public List<StationSearchResponse> search(String query) {
 		String keyword = normalize(query);
@@ -60,11 +58,7 @@ public class StationService {
 			.toList();
 	}
 
-	/**
-	 * 좌표에서 가장 가까운 역 (같은 이름·지역 묶음의 대표 역). 집 주소의 근처역을 정할 때 쓴다.
-	 *
-	 * @return {@link #NEAREST_MAX_METERS} 안에 역이 없으면 빈 값 (수도권 밖 주소 등)
-	 */
+	/** 좌표에서 가장 가까운 역 묶음의 대표 역, NEAREST_MAX_METERS 안에 없으면 빈 값 */
 	public Optional<SubwayStation> findNearest(Point location) {
 		return subwayStationRepository.findNearest(
 				GeoPoints.latitude(location), GeoPoints.longitude(location), NEAREST_MAX_METERS)
@@ -72,10 +66,8 @@ public class StationService {
 	}
 
 	/**
-	 * 집 역: 근처역으로 등록했으면 그 역, 주소로 등록했으면 그 좌표의 가장 가까운 역 (내 정보의 homeNearestStation과 같다).
-	 * 장소 후보 이동 시간과 추천 동네가 같은 기준으로 귀가 시간을 계산하도록 여기 한 곳에서 정한다.
-	 *
-	 * @return 집 정보가 없거나 가까운 역이 없으면 빈 값
+	 * 근처역으로 등록했으면 그 역, 주소로 등록했으면 가장 가까운 역, 둘 다 없으면 빈 값.
+	 * 이동 시간과 추천 동네가 같은 기준을 쓰도록 여기서만 결정
 	 */
 	public Optional<Long> homeStationId(User user) {
 		if (user.getHomeType() == HomeType.STA) {
@@ -84,7 +76,7 @@ public class StationService {
 		return nearestStationId(user.getHomeLocation());
 	}
 
-	/** 좌표의 가장 가까운 역 ID ({@link #findNearest}). 좌표가 없으면 빈 값 */
+	/** 좌표가 없으면 빈 값 */
 	public Optional<Long> nearestStationId(Point location) {
 		if (location == null) {
 			return Optional.empty();
@@ -92,22 +84,21 @@ public class StationService {
 		return findNearest(location).map(SubwayStation::getId);
 	}
 
-	/** 같은 이름·지역 묶음의 대표 역 (가장 작은 ID, 역 검색의 stationId와 같다) */
+	/** 같은 이름·지역 묶음의 대표 역 (가장 작은 ID, 역 검색의 stationId와 동일) */
 	public SubwayStation representativeOf(SubwayStation station) {
 		return groupOf(station).stream()
 			.min(Comparator.comparing(SubwayStation::getId))
 			.orElse(station);
 	}
 
-	/** 같은 이름·지역의 역들 (호선만 다른 같은 역) */
+	/** 호선만 다른 같은 역 */
 	public List<SubwayStation> groupOf(SubwayStation station) {
 		return subwayStationRepository.findByNameAndRegion(station.getName(), station.getRegion());
 	}
 
 	/**
-	 * 검색어를 역 이름 형식에 맞춘다: 공백을 지우고, 끝의 "역"을 뗀다 ("강남 역" → "강남").
-	 * 저장된 이름은 "역"을 뗀 기본 이름이라 "강남역"을 그대로 찾으면 아무것도 나오지 않는다.
-	 * "역"은 세 글자 이상일 때만 뗀다: "역" 한 글자나 두 글자 검색어("역삼")는 그대로 둔다.
+	 * 저장된 이름에는 "역"이 없어 공백과 끝의 "역" 제거 ("강남 역" → "강남").
+	 * "역삼"처럼 짧은 검색어를 위해 세 글자 이상일 때만 제거
 	 */
 	static String normalize(String query) {
 		if (query == null) {
@@ -120,7 +111,7 @@ public class StationService {
 		return keyword;
 	}
 
-	/** 0: 이름이 검색어와 같다, 1: 검색어로 시작한다, 2: 검색어가 들어 있다 */
+	/** 0: 검색어와 같음, 1: 검색어로 시작, 2: 검색어 포함 */
 	private static int matchRank(String name, HangulSearchPattern pattern) {
 		if (pattern.matchesWhole(name)) {
 			return 0;

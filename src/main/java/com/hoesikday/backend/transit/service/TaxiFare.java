@@ -2,18 +2,7 @@ package com.hoesikday.backend.transit.service;
 
 import java.time.LocalTime;
 
-/**
- * 서울 중형택시 요금 계산 (2023-02 요금).
- * <ul>
- *   <li>심야 할증: 탄 시각 기준 22~23시·02~04시 20%, 23~02시 40%. 카카오모빌리티 택시 요금에는 할증이 들어 있지 않아
- *       ({@link #withSurcharge}) 우리가 곱한다</li>
- *   <li>카카오를 쓸 수 없을 때의 추정 ({@link #estimate}): 거리 = 직선거리 × {@value #ROAD_FACTOR} (도로가 돌아가는 만큼 보정),
- *       기본요금 {@value #BASE_FARE}원 ({@value #BASE_METERS}m까지), 이후 {@value #METERS_PER_UNIT}m마다
- *       {@value #UNIT_FARE}원. 시간 요금(느리게 갈 때)은 길이 막히는지 알 수 없어 넣지 않는다</li>
- *   <li>100원 단위로 반올림한다</li>
- * </ul>
- * 경기·인천 택시 요금 차이, 시계 외 할증은 반영하지 않는다.
- */
+/** 서울 중형택시 요금 계산 (2023-02 요금, 100원 단위 반올림). 경기·인천 요금 차이와 시계 외 할증은 미반영 */
 public final class TaxiFare {
 
 	static final double ROAD_FACTOR = 1.3;
@@ -25,21 +14,14 @@ public final class TaxiFare {
 	private TaxiFare() {
 	}
 
-	/**
-	 * 심야 할증을 붙인 요금
-	 *
-	 * @param fare     할증 전 요금 (원)
-	 * @param boarding 탄 시각. 모르면 null: 할증 없이 100원 단위로만 맞춘다
-	 */
+	/** 카카오모빌리티 요금에 없는 심야 할증 적용. 탄 시각이 null이면 할증 없이 계산 */
 	public static int withSurcharge(int fare, LocalTime boarding) {
 		return (int) Math.round(fare * surcharge(boarding) / 100) * 100;
 	}
 
 	/**
-	 * 직선거리로 어림한 요금 (할증 포함)
-	 *
-	 * @param straightMeters 탄 곳과 내릴 곳의 직선거리 (m)
-	 * @param boarding       탄 시각. 모르면 null
+	 * 카카오를 쓸 수 없을 때의 추정 요금 (할증 포함). 도로가 돌아가는 만큼 직선거리에 ROAD_FACTOR를 곱하고,
+	 * 막히는 정도를 알 수 없어 시간 요금은 제외
 	 */
 	public static int estimate(double straightMeters, LocalTime boarding) {
 		double meters = straightMeters * ROAD_FACTOR;
@@ -50,7 +32,7 @@ public final class TaxiFare {
 		return withSurcharge(fare, boarding);
 	}
 
-	/** 심야 할증 배율 */
+	/** 탄 시각 기준 22~23시·02~04시 20%, 23~02시 40% */
 	static double surcharge(LocalTime boarding) {
 		if (boarding == null) {
 			return 1.0;

@@ -22,7 +22,7 @@ class TaxiFareTest {
 	@Test
 	void 기본거리_안이면_기본요금이다() {
 		assertThat(TaxiFare.estimate(0, LocalTime.of(21, 0))).isEqualTo(4_800);
-		// 시각을 모르면 할증 없이 계산한다
+		// 시각을 모르면 할증 없이 계산
 		assertThat(TaxiFare.estimate(0, null)).isEqualTo(4_800);
 	}
 

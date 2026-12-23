@@ -13,7 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 좌표에서 가장 가까운 역 찾기를 실제 PostGIS로 확인한다. 역 좌표는 실제 위치에 가깝게 넣었다. */
+/** 실제 PostGIS로 확인, 역 좌표는 실제 위치와 비슷한 값 */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class NearestStationTest {
@@ -48,7 +48,7 @@ class NearestStationTest {
 
 	@Test
 	void 호선이_여러_개인_역은_대표_역으로_돌려준다() {
-		// 강남역 바로 옆: 가장 가까운 건 신분당선 강남이지만, 묶음의 대표(가장 작은 ID)인 2호선 강남을 돌려준다
+		// 가장 가까운 역은 신분당선 강남이지만, 묶음의 대표(가장 작은 ID)인 2호선 강남 반환
 		station("강남", "신분당선", 37.4960, 127.0280);
 
 		Optional<SubwayStation> nearest = stationService.findNearest(GeoPoints.of(37.4961, 127.0281));

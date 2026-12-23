@@ -17,18 +17,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * 실제 열차 시각표(train_connections)로 "이 역에서 몇 시까지 타면 오늘 안에 집 역에 갈 수 있는지"(막차)를 계산한다.
- * <ul>
- *   <li>Connection Scan: 연결(한 열차가 한 역을 떠나 다음 역에 닿는 것)을 출발 시각이 늦은 것부터 훑는다.
- *       역마다 "이 시각까지 이 역에서 떠나면 집에 갈 수 있다"를 기록하고, 연결이 그 시각 전에 도착하거나 이미 집에 가는
- *       운행이면 그 연결의 출발 시각을 출발역에 기록한다. 한 번 훑으면 모든 역의 막차가 나온다</li>
- *   <li>갈아타기: 같은 역(같은 노선)에서는 도착한 시각에 바로 다른 열차를 탈 수 있다고 본다. 역 묶음(이름·지역이 같은
- *       다른 노선) 사이는 환승 시간(구간 적재와 같은 값)이 걸린다</li>
- *   <li>장소 역 묶음의 어느 노선이든 처음 기록된 출발 시각이 막차다 (늦은 것부터 훑으므로 처음 값이 가장 늦다).
- *       찾는 역의 막차가 모두 나오면 멈춘다</li>
- *   <li>연결 약 50만 개(평일·휴일)를 서버가 뜰 때 메모리에 올린다. 구간을 다시 적재했으면 서버를 다시 켜야 반영된다</li>
- * </ul>
- * 도보·출구에서 역까지 걷는 시간은 넣지 않는다. 2호선 지선(성수·신정지선)처럼 시각표가 없는 역은 막차를 알 수 없다.
+ * 실제 시각표(train_connections)로 집 역까지 갈 수 있는 막차 출발 시각 계산.
+ * Connection Scan: 연결을 출발이 늦은 것부터 훑으며, 역마다 집에 갈 수 있는 가장 늦은 출발 시각 기록.
+ * 같은 역에서는 바로, 같은 이름·지역의 다른 노선은 환승 시간을 더해 환승. 역까지 걷는 시간은 제외.
+ * 시각표는 서버 시작 시 메모리에 올리므로, 다시 적재하면 서버 재시작 필요
  */
 @Slf4j
 @Component
@@ -43,7 +35,7 @@ public class LastTrainCalculator {
 	private final JdbcTemplate jdbcTemplate;
 	private final int transferSeconds;
 
-	/** 다시 읽을 때 통째로 바꾼다 (계산 중인 요청은 이전 시각표로 끝난다) */
+	/** 다시 읽을 때 통째로 교체 (계산 중인 요청은 이전 시각표 사용) */
 	private volatile Snapshot snapshot = Snapshot.EMPTY;
 
 	public LastTrainCalculator(JdbcTemplate jdbcTemplate,
@@ -57,7 +49,7 @@ public class LastTrainCalculator {
 		reload();
 	}
 
-	/** DB의 역·열차 연결을 다시 읽는다 (서버 시작 시, 테스트에서 데이터를 넣은 뒤) */
+	/** DB의 역·열차 연결 다시 읽기 (서버 시작 시, 테스트에서 데이터를 넣은 뒤) */
 	public void reload() {
 		Map<Long, Integer> index = new HashMap<>();
 		List<String> groupKeys = new ArrayList<>();
@@ -89,13 +81,9 @@ public class LastTrainCalculator {
 	}
 
 	/**
-	 * 여러 역(장소 후보)에서 한 집 역까지의 막차 출발 시각
-	 *
-	 * @param homeStationId 집 역 (묶음의 어느 노선으로 도착해도 된다)
-	 * @param dayType       시각표 요일 구분. 휴일 연결을 적재하지 않았으면 평일 시각표를 쓴다
-	 * @param stationIds    출발 역들
-	 * @return 출발 역 ID → 막차 출발 시각(운행일 0시부터 초, 자정을 넘으면 86400보다 크다).
-	 *     집과 같은 역 묶음이거나, 오늘 안에 갈 수 없거나, 시각표에 없는 역은 넣지 않는다
+	 * 출발 역 ID → 막차 출발 시각 (운행일 0시부터의 초, 자정을 넘으면 86400보다 큼).
+	 * 집과 같은 역이거나, 오늘 안에 갈 수 없거나, 시각표에 없는 역은 결과에서 제외.
+	 * 휴일 시각표가 없으면 평일 시각표 사용
 	 */
 	public Map<Long, Integer> lastDepartures(long homeStationId, DayType dayType, Collection<Long> stationIds) {
 		Snapshot data = snapshot;
@@ -108,7 +96,7 @@ public class LastTrainCalculator {
 			timetable = data.timetables().get(DayType.WEEKDAY);
 		}
 
-		// 찾을 묶음: 집과 같은 묶음은 지하철을 탈 필요가 없어 뺀다
+		// 집과 같은 묶음은 지하철을 탈 필요가 없어 제외
 		int[] groupOf = new int[data.size()];
 		Arrays.fill(groupOf, -1);
 		List<Long> targets = new ArrayList<>();
@@ -137,9 +125,9 @@ public class LastTrainCalculator {
 		return result;
 	}
 
-	/** @return 찾을 묶음 번호 → 막차 출발 시각 (없으면 Integer.MIN_VALUE) */
+	/** 찾을 묶음 번호 → 막차 출발 시각 (없으면 Integer.MIN_VALUE) */
 	private int[] scan(Snapshot data, Timetable timetable, int home, int[] groupOf, int targetCount) {
-		// latest[역] = 이 시각까지 이 역에서 열차를 타면 집에 갈 수 있다
+		// latest[역] = 이 역에서 열차를 타면 집에 갈 수 있는 가장 늦은 시각
 		int[] latest = new int[data.size()];
 		Arrays.fill(latest, Integer.MIN_VALUE);
 		for (int member : data.groups()[home]) {
@@ -153,7 +141,7 @@ public class LastTrainCalculator {
 		for (int i = 0; i < timetable.size(); i++) {
 			int trip = timetable.trip()[i];
 			int to = timetable.to()[i];
-			// 이 열차를 계속 타면 집에 가거나, 도착역에서 집 가는 열차로 갈아탈 수 있다
+			// 이 열차를 계속 타거나 도착역에서 갈아타면 집에 갈 수 있는 경우
 			if (!tripReaches[trip] && timetable.arrival()[i] > latest[to]) {
 				continue;
 			}
@@ -162,7 +150,7 @@ public class LastTrainCalculator {
 			int departure = timetable.departure()[i];
 			if (departure > latest[from]) {
 				latest[from] = departure;
-				// 같은 묶음의 다른 노선에서 환승해 이 열차를 탈 수 있다
+				// 같은 묶음의 다른 노선에서 환승해 이 열차를 타는 경우
 				for (int member : data.groups()[from]) {
 					if (member != from) {
 						latest[member] = Math.max(latest[member], departure - transferSeconds);
@@ -195,7 +183,7 @@ public class LastTrainCalculator {
 		return groups;
 	}
 
-	/** 한 요일 구분의 연결을 출발 시각이 늦은 것부터 정렬해 열(column)마다 배열로 둔다 */
+	/** 한 요일의 연결을 출발이 늦은 순으로 정렬해 열(column)별 배열로 저장 */
 	private record Timetable(int[] trip, int[] from, int[] departure, int[] to, int[] arrival, int trips) {
 
 		static Timetable of(List<int[]> rows) {
@@ -224,11 +212,7 @@ public class LastTrainCalculator {
 		}
 	}
 
-	/**
-	 * @param index      역 ID → 번호
-	 * @param groups     번호 → 같은 묶음의 번호들
-	 * @param timetables 요일 구분 → 연결
-	 */
+	/** index: 역 ID → 번호, groups: 번호 → 같은 묶음의 번호들 */
 	private record Snapshot(Map<Long, Integer> index, int[][] groups, Map<DayType, Timetable> timetables) {
 
 		static final Snapshot EMPTY = new Snapshot(Map.of(), new int[0][], emptyTimetables());

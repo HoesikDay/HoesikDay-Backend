@@ -15,11 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * 막차 계산 (실제 PostgreSQL에 역·열차 연결을 넣고 다시 읽는다). 환승은 4분이다.
- * <p>
- * 1호선 A → 시청, 2호선 시청 → 집(H). 시청은 1호선·2호선이 같은 역 묶음이다.
- */
+/** 1호선 A → 시청, 2호선 시청 → 집(H). 시청은 1호선·2호선이 같은 역 묶음, 환승은 4분 */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class LastTrainCalculatorTest {
@@ -66,14 +62,14 @@ class LastTrainCalculatorTest {
 
 	@Test
 	void 갈아탈_열차가_끊기면_그보다_이른_열차가_막차다() {
-		// 서울역 23:30 열차는 시청 23:40 도착 + 환승 4분 = 23:44라 2호선 23:42를 놓친다 → 23:00 열차가 막차
+		// 서울역 23:30 열차는 시청 23:40 도착 + 환승 4분 = 23:44라 2호선 23:42를 놓침 → 막차는 23:00 열차
 		assertThat(calculator.lastDepartures(home2, DayType.WEEKDAY, List.of(a1)))
 			.containsExactly(entry(a1, seconds("23:00")));
 	}
 
 	@Test
 	void 역_묶음의_어느_노선에서든_타고_같은_열차를_계속_타도_된다() {
-		// 시청은 1호선으로 물어도 2호선 23:42가 막차다. 을지로입구는 같은 운행을 계속 타서 23:44
+		// 시청은 1호선으로 조회해도 막차는 2호선 23:42. 을지로입구는 같은 운행을 계속 타서 23:44
 		assertThat(calculator.lastDepartures(home2, DayType.WEEKDAY, List.of(cityHall1, beforeHome2)))
 			.containsOnly(entry(cityHall1, seconds("23:42")), entry(beforeHome2, seconds("23:44")));
 	}
@@ -106,7 +102,7 @@ class LastTrainCalculatorTest {
 	void 집과_같은_역이거나_갈_수_없거나_없는_역은_빼고_준다() {
 		assertThat(calculator.lastDepartures(home2, DayType.WEEKDAY, List.of(home2, island, 999_999L, a1)))
 			.containsOnlyKeys(a1);
-		// 집에서 다른 역으로 가는 연결이 없으면 모두 빈 결과다
+		// 출발지로 가는 연결이 없으면 빈 결과
 		assertThat(calculator.lastDepartures(a1, DayType.WEEKDAY, List.of(home2))).isEmpty();
 		assertThat(calculator.lastDepartures(999_999L, DayType.WEEKDAY, List.of(a1))).isEmpty();
 	}
