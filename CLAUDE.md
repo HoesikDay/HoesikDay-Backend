@@ -6,7 +6,7 @@ Java 25, Spring Boot 4.2, Spring Data JPA, PostgreSQL 17 + PostGIS, Caffeine. �
 ### Commands
 
 ```bash
-docker compose up -d                                  # 로컬 DB (.env 필요, README "로컬 DB")
+docker compose up -d                                  # 로컬 DB (.env 필요, README "시작하기")
 ./gradlew bootRun                                     # 서버 실행 (프로젝트 루트에서). Swagger: localhost:8080/swagger-ui.html
 ./gradlew test --tests "*DateOptionControllerTest"    # 특정 테스트만
 ./gradlew build                                       # 컴파일 + 전체 테스트 (PR 전 필수)
@@ -63,16 +63,16 @@ docker compose up -d                                  # 로컬 DB (.env 필요, 
 - `.env`, API 키, 토큰, `data/`의 원본, 정제 데이터를 커밋하지 않는다.
 - `docker compose down -v`는 로컬 DB 데이터를 모두 지우므로 확인 없이 실행하지 않는다.
 
-## Git
+### Git
 
 - 이슈를 먼저 만들고 `develop`에서 `{타입}/#{이슈 번호}` 브랜치를 생성한다. 예: `feat/#72`
 - 커밋은 `{타입}: {한국어 설명}` 형식이다. 타입은 `feat`, `fix`, `refactor`, `test`, `docs`, `chore`
-- PR 본문은 `.github/pull_request_template.md`를 따른다. API나 도메인 규칙이 바뀌면 `README.md`도 같은 PR에서 고친다.
+- PR 본문은 `.github/pull_request_template.md`를 따른다. API나 도메인 규칙이 바뀌면 `docs/`의 해당 문서도 같은 PR에서 고친다.
 
 ### References
 
-`README.md`를 참고한다.
+필요할 때 해당 문서만 읽는다.
 
-- 환경변수와 API 키: "로컬 DB"
-- 음식점, 지하철 데이터 적재: "음식점 데이터 적재", "지하철역 데이터 적재", "지하철 구간 적재" (적재 후 서버를 다시 켜야 반영된다)
-- 부하 테스트: "부하 테스트"
+- 권한, 투표, 확정, 실시간, 알림 규칙: `docs/domain-rules.md`
+- 음식점, 지하철 데이터 적재: `docs/data-loading.md`
+- 부하 테스트: `docs/load-test.md`
