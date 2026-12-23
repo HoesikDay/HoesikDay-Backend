@@ -21,7 +21,7 @@ class GeoPointsTest {
 
 	@Test
 	void 범위를_벗어나면_예외가_난다() {
-		// 위도·경도를 바꿔 넣은 경우 (경도 127은 위도 범위를 넘는다)
+		// 위도·경도를 바꿔 넣은 경우 (경도 127은 위도 범위 초과)
 		assertThatThrownBy(() -> GeoPoints.of(127.0276, 37.4979)).isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> GeoPoints.of(37.5, 181)).isInstanceOf(IllegalArgumentException.class);
 	}

@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** 브라우저가 다른 주소(프론트)에서 API를 부를 때 쓰는 CORS 응답을 확인한다. */
+/** 브라우저가 다른 주소(프론트)에서 호출할 때의 CORS 응답 확인 */
 @SpringBootTest(properties = "cors.allowed-origins=http://localhost:3000, https://front.example.com")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)

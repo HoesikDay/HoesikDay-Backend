@@ -6,20 +6,10 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * 한글 검색어를 "입력 중인 글자까지 찾는" 정규식으로 바꾼다. 역 검색에 쓴다.
- * <ul>
- *   <li>초성: {@code ㄱㄴ} → {@code [가-깋][나-닣]} (강남, 광나루). 초성 한 글자({@code ㄱ})는 그 초성으로 시작하는 이름만</li>
- *   <li>덜 친 마지막 글자 (받침 없음): {@code 가} → 가·각·간…·갛 (강남). 이중 모음이 될 수 있으면 함께 ({@code 고} → 과·괘·괴도)</li>
- *   <li>덜 친 마지막 글자 (받침 있음): 받침이 다음 글자의 초성일 수 있다. {@code 간} → 간… 또는 가 + ㄴ으로 시작하는 글자 (간석, 가능).
- *       겹받침이 될 수 있으면 함께 ({@code 달} → 닭)</li>
- *   <li>겹받침: {@code 닭} → 닭 또는 달 + ㄱ으로 시작하는 글자. 겹자음 낱자: {@code ㄳ} → ㄱ·ㅅ 초성 두 글자</li>
- *   <li>그 밖의 글자(완성된 앞 글자, 영어, 숫자)는 그대로, 기호는 글자 그대로 찾도록 이스케이프한다</li>
- * </ul>
- * 만든 식은 PostgreSQL 정규식(ARE)과 Java 정규식에서 똑같이 동작하도록 문자 범위·{@code (?:)}·이스케이프만 쓴다.
- * DB에서는 {@code name ~* :regex}로 거르고, 순위(같음·시작함·들어감)는 같은 식으로 Java에서 매긴다.
- * <p>
- * 한글 정규식은 trigram 인덱스를 못 탄다 (PostgreSQL 17 확인). 행이 수백 개인 역 검색에만 쓰고,
- * 음식점 검색(약 10만 개)에는 쓰지 않는다.
+ * 한글 검색어를 입력 중인 글자까지 찾는 정규식으로 변환, 역 검색에 사용.
+ * 초성(ㄱㄴ → 강남), 덜 친 글자(가 → 강남, 간 → 가능), 겹받침(달 → 닭) 지원.
+ * PostgreSQL과 Java에서 똑같이 동작하도록 문자 범위·(?:)·이스케이프만 사용.
+ * 한글 정규식은 trigram 인덱스를 타지 못해, 행이 많은 음식점 검색에는 사용 금지
  */
 public final class HangulSearchPattern {
 
@@ -38,22 +28,22 @@ public final class HangulSearchPattern {
 		'ㄾ', "ㄹㅌ", 'ㄿ', "ㄹㅍ", 'ㅀ', "ㄹㅎ");
 	private static final char COMPOUND_JAMO_BS = 'ㅄ';
 
-	/** 받침 번호 → 그 받침이 다음 글자의 초성이 될 때의 초성 번호 (-1: 초성이 될 수 없음 = 겹받침·없음) */
+	/** 받침 번호 → 다음 글자의 초성이 될 때의 번호 (-1: 겹받침이거나 받침 없음) */
 	private static final int[] FINAL_TO_INITIAL = {
 		-1, 0, 1, -1, 2, -1, -1, 3, 5, -1, -1, -1, -1, -1, -1, -1, 6, 7, -1, 9, 10, 11, 12, 14, 15, 16, 17, 18};
 
-	/** 겹받침 번호 → {앞 받침 번호, 뒤 초성 번호} (닭의 ㄺ → 달의 ㄹ + 초성 ㄱ) */
+	/** 겹받침 번호 → 앞 받침 번호, 뒤 초성 번호 (닭의 ㄺ → 달의 ㄹ + 초성 ㄱ) */
 	private static final Map<Integer, int[]> COMPOUND_FINAL = Map.ofEntries(
 		Map.entry(3, new int[] {1, 9}), Map.entry(5, new int[] {4, 12}), Map.entry(6, new int[] {4, 18}),
 		Map.entry(9, new int[] {8, 0}), Map.entry(10, new int[] {8, 6}), Map.entry(11, new int[] {8, 7}),
 		Map.entry(12, new int[] {8, 9}), Map.entry(13, new int[] {8, 16}), Map.entry(14, new int[] {8, 17}),
 		Map.entry(15, new int[] {8, 18}), Map.entry(18, new int[] {17, 9}));
 
-	/** 받침 번호 → 한 자모를 더 치면 될 수 있는 겹받침 번호들 (달의 ㄹ → 닭·닮…) */
+	/** 받침 번호 → 한 자모를 더 치면 될 수 있는 겹받침 번호 (달의 ㄹ → 닭·닮…) */
 	private static final Map<Integer, int[]> FINAL_EXTENSIONS = Map.of(
 		1, new int[] {3}, 4, new int[] {5, 6}, 8, new int[] {9, 10, 11, 12, 13, 14, 15}, 17, new int[] {18});
 
-	/** 중성 번호 → 한 자모를 더 치면 될 수 있는 이중 모음 번호들 (ㅗ → ㅘ·ㅙ·ㅚ, ㅜ → ㅝ·ㅞ·ㅟ, ㅡ → ㅢ) */
+	/** 중성 번호 → 한 자모를 더 치면 될 수 있는 이중 모음 번호 (ㅗ → ㅘ·ㅙ·ㅚ, ㅜ → ㅝ·ㅞ·ㅟ, ㅡ → ㅢ) */
 	private static final Map<Integer, int[]> MEDIAL_EXTENSIONS = Map.of(
 		8, new int[] {9, 10, 11}, 13, new int[] {14, 15, 16}, 18, new int[] {19});
 
@@ -65,9 +55,7 @@ public final class HangulSearchPattern {
 		this.compiled = Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 	}
 
-	/**
-	 * @param keyword 공백을 정리한, 비어 있지 않은 검색어
-	 */
+	/** keyword는 공백을 정리한, 비어 있지 않은 검색어 */
 	public static HangulSearchPattern of(String keyword) {
 		if (keyword == null || keyword.isEmpty()) {
 			throw new IllegalArgumentException("검색어가 비어 있습니다.");
@@ -77,27 +65,24 @@ public final class HangulSearchPattern {
 		for (int i = 0; i < codePoints.length; i++) {
 			body.append(unit(codePoints[i], i == codePoints.length - 1));
 		}
-		// 초성 한 글자는 너무 많이 맞으므로 그 초성으로 시작하는 이름만 찾는다
+		// 초성 한 글자는 결과가 너무 많아 그 초성으로 시작하는 이름만 검색
 		boolean singleInitial = codePoints.length == 1 && isInitialJamo(codePoints[0]);
 		return new HangulSearchPattern(singleInitial ? "^" + body : body.toString());
 	}
 
-	/** DB 조건에 넣을 정규식 ({@code name ~* :regex}) */
+	/** DB 조건(name ~* :regex)에 넣을 정규식 */
 	public String regex() {
 		return regex;
 	}
 
-	/** 이름에 맞는 부분이 있는지 */
 	public boolean matches(String name) {
 		return compiled.matcher(name).find();
 	}
 
-	/** 이름 전체가 맞는지 (검색어와 "같은" 이름) */
 	public boolean matchesWhole(String name) {
 		return compiled.matcher(name).matches();
 	}
 
-	/** 이름이 검색어로 시작하는지 */
 	public boolean matchesStart(String name) {
 		return compiled.matcher(name).lookingAt();
 	}
@@ -117,8 +102,8 @@ public final class HangulSearchPattern {
 	}
 
 	/**
-	 * 마지막 완성 글자: 아직 덜 친 글자일 수 있다.
-	 * 받침이 없으면 같은 초성·중성의 모든 받침(과 이중 모음), 받침이 있으면 겹받침이 되거나 받침이 다음 글자 초성이 되는 경우까지.
+	 * 마지막 글자는 덜 친 글자일 수 있어 가능한 글자까지 포함.
+	 * 받침이 없으면 모든 받침과 이중 모음, 있으면 겹받침이 되거나 받침이 다음 글자의 초성이 되는 경우 추가
 	 */
 	private static String lastSyllable(char c) {
 		int index = c - SYLLABLE_FIRST;
@@ -185,8 +170,8 @@ public final class HangulSearchPattern {
 	}
 
 	/**
-	 * 글자·숫자는 그대로, 기호는 앞에 \를 붙여 글자 그대로 찾게 한다 (PostgreSQL·Java 정규식 모두 \기호 = 그 기호).
-	 * 이모지처럼 기본 다국어 평면 밖의 글자는 정규식 기호가 아니므로 그대로 둔다.
+	 * 기호는 앞에 \를 붙여 글자 그대로 검색.
+	 * 이모지 등 기본 다국어 평면 밖의 글자는 정규식 기호가 아니므로 그대로 유지
 	 */
 	private static String literal(int codePoint) {
 		String text = Character.toString(codePoint);

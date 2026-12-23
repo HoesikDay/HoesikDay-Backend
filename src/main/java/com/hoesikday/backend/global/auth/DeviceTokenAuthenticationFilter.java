@@ -15,18 +15,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * {@code Authorization: Bearer <기기 토큰>}으로 요청한 사용자를 식별한다.
- * <p>
- * 토큰이 없거나 틀려도 여기서 요청을 막지 않는다. 인증 없이 열린 API(역 검색 등)는 그대로 쓸 수 있어야 하고,
- * 인증이 필요한 API는 접근 규칙(SecurityConfig)이 401로 막는다.
- * 토큰이 틀린 경우에는 표시를 남겨 401 응답에서 "토큰을 다시 받아야 한다"는 것을 알려준다.
- * <p>
- * Spring 빈으로 등록하지 않는다. 빈으로 등록하면 Spring Boot가 서블릿 필터로도 등록해 요청마다 두 번 실행된다.
+ * Authorization 헤더의 기기 토큰으로 사용자 식별.
+ * 인증 없이 열린 API도 있어 토큰이 틀려도 여기서 막지 않고, 접근 차단은 SecurityConfig에서 처리.
+ * 빈으로 등록하면 서블릿 필터로도 등록되어 요청마다 두 번 실행되므로 빈 등록 제외
  */
 @RequiredArgsConstructor
 public class DeviceTokenAuthenticationFilter extends OncePerRequestFilter {
 
-	/** 토큰은 보냈지만 쓸 수 없는 토큰이었다는 표시 (request attribute) */
+	/** 쓸 수 없는 토큰을 보냈다는 표시 (request attribute), 401 응답에서 토큰 재발급 안내에 사용 */
 	public static final String INVALID_TOKEN_ATTRIBUTE = DeviceTokenAuthenticationFilter.class.getName() + ".INVALID";
 
 	private static final String BEARER_PREFIX = "Bearer ";
@@ -52,7 +48,7 @@ public class DeviceTokenAuthenticationFilter extends OncePerRequestFilter {
 		SecurityContextHolder.setContext(context);
 	}
 
-	/** Authorization 헤더의 Bearer 토큰. 인증 방식 이름은 대소문자를 구분하지 않는다 (RFC 7235). 없으면 null */
+	/** 인증 방식 이름은 대소문자 구분 없음 (RFC 7235), 토큰이 없으면 null */
 	private static String bearerToken(HttpServletRequest request) {
 		String header = request.getHeader(HttpHeaders.AUTHORIZATION);
 		if (header == null || !header.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {

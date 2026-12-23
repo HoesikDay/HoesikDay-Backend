@@ -15,7 +15,7 @@ class TimeConfigTest {
 	@BeforeEach
 	void setUp() {
 		original = TimeZone.getDefault();
-		// 개발 PC는 원래 한국 시간이라, 배포 서버처럼 UTC에서 시작해야 고정이 되는지 알 수 있다
+		// 개발 PC는 이미 한국 시간이므로, 배포 서버처럼 UTC에서 시작해 고정 여부 확인
 		TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
 	}
 

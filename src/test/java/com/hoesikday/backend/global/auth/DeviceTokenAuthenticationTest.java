@@ -26,10 +26,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 기기 토큰 인증과 접근 규칙을 확인한다.
- * 내 정보 API가 아직 없어서, @CurrentUser로 사용자 ID를 돌려주는 테스트 전용 API로 확인한다.
- */
+/** 기기 토큰 인증과 접근 규칙을 사용자 ID를 돌려주는 테스트 전용 API로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, DeviceTokenAuthenticationTest.WhoAmIController.class})
