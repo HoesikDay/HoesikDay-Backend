@@ -24,17 +24,13 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.domain.Persistable;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-/**
- * 날짜 투표
- * <p>
- * PK = (날짜 후보, 투표자). 한 참여자는 한 날짜 후보에 한 번만 응답할 수 있고, 응답은 변경 가능하다.
- */
+/** 한 참여자는 한 날짜 후보에 한 번만 응답 가능 (변경 가능) */
 @Getter
 @Entity
 @Table(
 	name = "date_votes",
-	// Hibernate는 복합키 컬럼을 필드 이름 알파벳순으로 배치하므로 PK는 (date_option_id, room_member_id)가 된다.
-	// 따라서 room_member_id 단독 조회용 인덱스를 따로 둔다.
+	// Hibernate가 복합키 컬럼을 필드 이름 알파벳순으로 배치해 PK는 (date_option_id, room_member_id).
+	// room_member_id 단독 조회용 인덱스는 별도로 필요
 	indexes = @Index(name = "idx_date_votes_room_member_id", columnList = "room_member_id")
 )
 @EntityListeners(AuditingEntityListener.class)
@@ -44,24 +40,21 @@ public class DateVote implements Persistable<DateVoteId> {
 	@EmbeddedId
 	private DateVoteId id;
 
-	/** 날짜 후보 (PFK: date_option_id) */
 	@MapsId("dateOptionId")
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "date_option_id")
 	private DateOption dateOption;
 
-	/** 투표자 (PFK: room_member_id → room_members) */
 	@MapsId("roomMemberId")
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "room_member_id")
 	private RoomMember roomMember;
 
-	/** 참석 가능 여부 */
 	@Enumerated(EnumType.STRING)
 	@Column(name = "answer", length = 5, nullable = false)
 	private VoteAnswer answer;
 
-	/** 응답 일시 (최초 응답 및 변경 시 자동 기록) */
+	/** 첫 응답과 변경 시 자동 기록 */
 	@LastModifiedDate
 	@Column(name = "updated_at", nullable = false)
 	private LocalDateTime updatedAt;
@@ -78,10 +71,7 @@ public class DateVote implements Persistable<DateVoteId> {
 		this.answer = requireNonNull(answer, "answer는 필수입니다.");
 	}
 
-	/**
-	 * 복합키는 직접 할당하므로 id 존재 여부로 신규 여부를 판단할 수 없다.
-	 * 저장 전에는 auditing 값이 비어 있다는 점을 이용한다.
-	 */
+	/** 복합키는 직접 할당해 id로 신규 여부를 알 수 없으므로, 저장 전에는 auditing 값이 비어 있는 점을 이용 */
 	@Override
 	public boolean isNew() {
 		return updatedAt == null;

@@ -5,7 +5,6 @@ import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.entity.RoomType;
 import com.hoesikday.backend.room.event.RoomChangedEvent;
 import com.hoesikday.backend.room.event.RoomEventType;
-import com.hoesikday.backend.room.exception.RoomException;
 import com.hoesikday.backend.room.repository.RoomMemberRepository;
 import com.hoesikday.backend.room.service.RoomAccess;
 import com.hoesikday.backend.vote.dto.DateOptionResponse;
@@ -34,13 +33,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 날짜 후보 추가·삭제와 날짜 투표 */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class DateVoteService {
 
-	/** 투표 현황 순서: 돼요 많은 순 → 애매해요 적은 순 → 날짜 빠른 순 */
+	/** 돼요 많은 순 → 애매해요 적은 순 → 날짜 빠른 순 */
 	private static final Comparator<DateOptionResponse> OPTION_ORDER = Comparator
 		.comparingInt(DateOptionResponse::yesCount).reversed()
 		.thenComparingInt(DateOptionResponse::maybeCount)
@@ -53,17 +51,11 @@ public class DateVoteService {
 	private final Clock clock;
 	private final ApplicationEventPublisher eventPublisher;
 
-	/** 날짜 후보 목록과 투표 현황 */
 	public DateOptionsResponse getDateOptions(Long userId, Long roomId) {
 		return buildResponse(roomAccess.activeMember(roomId, userId));
 	}
 
-	/**
-	 * 날짜 후보를 추가한다. 공식 회식은 방장만, 번개는 참여자 전원이 추가할 수 있다.
-	 *
-	 * @throws VoteException 지난 날짜면 400, 이미 있는 날짜·확정된 회식이면 409
-	 * @throws RoomException 참여 중이 아니면 404, 공식 회식에서 방장이 아니면 403
-	 */
+	/** 공식 회식은 방장만, 번개는 참여자 전원 가능 */
 	@Transactional
 	public DateOptionsResponse addDateOption(Long userId, Long roomId, LocalDate date) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
@@ -77,7 +69,7 @@ public class DateVoteService {
 			throw new VoteException(VoteErrorCode.DUPLICATE_DATE);
 		}
 		try {
-			// 같은 날짜를 동시에 추가하면 둘 다 위의 확인을 통과한다. 그때는 부분 유니크 인덱스(schema.sql)가 막고 409로 돌려준다
+			// 같은 날짜를 동시에 추가하면 부분 유니크 인덱스(schema.sql)가 막고 409로 응답
 			dateOptionRepository.saveAndFlush(DateOption.builder().room(room).addedBy(me).date(date).build());
 		} catch (DataIntegrityViolationException e) {
 			throw new VoteException(VoteErrorCode.DUPLICATE_DATE);
@@ -85,12 +77,7 @@ public class DateVoteService {
 		return changed(me);
 	}
 
-	/**
-	 * 날짜 후보를 삭제한다 (soft delete). 권한은 추가와 같다. 확정된 회식에서는 삭제할 수 없다.
-	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 회식이면 409
-	 * @throws RoomException 참여 중이 아니면 404, 공식 회식에서 방장이 아니면 403
-	 */
+	/** soft delete, 권한은 추가와 동일 */
 	@Transactional
 	public DateOptionsResponse deleteDateOption(Long userId, Long roomId, Long dateOptionId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
@@ -101,12 +88,7 @@ public class DateVoteService {
 		return changed(me);
 	}
 
-	/**
-	 * 이 후보의 내 응답을 저장하거나 바꾼다. 확정된 회식이거나 불참 중이면 할 수 없다.
-	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 회식·불참 중이면 409
-	 * @throws RoomException 참여 중이 아니면 404
-	 */
+	/** 첫 응답과 변경 모두 처리 */
 	@Transactional
 	public DateOptionsResponse vote(Long userId, Long roomId, Long dateOptionId, VoteAnswer answer) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
@@ -117,13 +99,7 @@ public class DateVoteService {
 		return changed(me);
 	}
 
-	/**
-	 * 이 후보의 내 응답을 취소한다 (미응답으로 되돌린다). 확정된 회식이거나 불참 중이면 할 수 없다.
-	 * 응답이 없었어도 성공으로 본다.
-	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 회식·불참 중이면 409
-	 * @throws RoomException 참여 중이 아니면 404
-	 */
+	/** 미응답으로 변경, 응답이 없었어도 성공 */
 	@Transactional
 	public DateOptionsResponse cancelVote(Long userId, Long roomId, Long dateOptionId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
@@ -134,13 +110,7 @@ public class DateVoteService {
 		return changed(me);
 	}
 
-	/**
-	 * 이 후보에 아직 응답하지 않은 멤버 (참석 중인 멤버만, 방장 먼저 → 참여한 순서).
-	 * 익명이어도 보여준다: 응답하지 않았다는 것만 알 수 있고 무엇을 골랐는지는 드러나지 않는다.
-	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404
-	 * @throws RoomException 참여 중이 아니면 404
-	 */
+	/** 참석 중인 멤버만 조회. 무엇을 골랐는지는 드러나지 않아 익명이어도 이름 표시 */
 	public List<VoterResponse> getNonVoters(Long userId, Long roomId, Long dateOptionId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		DateOption option = findOption(me.getRoom(), dateOptionId);
@@ -153,7 +123,7 @@ public class DateVoteService {
 			.toList();
 	}
 
-	/** 회식방 구독자에게 날짜 후보가 바뀌었다고 알리고(트랜잭션 커밋 뒤에 보낸다) 응답을 만든다 */
+	/** 커밋 뒤 회식방 구독자에게 변경을 알리고 응답 생성 */
 	private DateOptionsResponse changed(RoomMember me) {
 		eventPublisher.publishEvent(RoomChangedEvent.of(me.getRoom().getId(),
 			RoomEventType.DATE_OPTIONS_CHANGED));
@@ -161,11 +131,8 @@ public class DateVoteService {
 	}
 
 	/**
-	 * 투표 현황을 만든다. 쿼리는 멤버·후보·응답 세 번이고, 후보·멤버 수와 상관없이 늘지 않는다.
-	 * <ul>
-	 *   <li>집계·이름 목록에는 지금 참석 중인 멤버의 응답만 넣는다 (나간 멤버, 불참 멤버 제외)</li>
-	 *   <li>익명이면 애매해요·안 돼요 이름을 빼고, 필수 멤버의 안 돼요만 남긴다</li>
-	 * </ul>
+	 * 쿼리는 멤버·후보·응답 3번으로 고정, 지금 참석 중인 멤버의 응답만 집계.
+	 * 익명이면 필수 멤버의 안 돼요를 제외한 애매해요·안 돼요 이름 숨김
 	 */
 	private DateOptionsResponse buildResponse(RoomMember me) {
 		Room room = me.getRoom();
@@ -176,7 +143,7 @@ public class DateVoteService {
 			.toList();
 		Map<Long, RoomMember> votersById = voters.stream()
 			.collect(Collectors.toMap(RoomMember::getId, Function.identity()));
-		// 후보 ID → (멤버 ID → 응답). 지금 투표할 수 있는 멤버의 응답만 남긴다
+		// 후보 ID → (멤버 ID → 응답), 지금 참석 중인 멤버만 포함
 		Map<Long, Map<Long, VoteAnswer>> answersByOption = dateVoteRepository.findByRoom(room).stream()
 			.filter(vote -> votersById.containsKey(vote.getRoomMember().getId()))
 			.collect(Collectors.groupingBy(vote -> vote.getDateOption().getId(),
@@ -197,7 +164,7 @@ public class DateVoteService {
 		List<RoomMember> yes = votersWith(voters, answers, VoteAnswer.YES);
 		List<RoomMember> maybe = votersWith(voters, answers, VoteAnswer.MAYBE);
 		List<RoomMember> no = votersWith(voters, answers, VoteAnswer.NO);
-		// 익명이어도 필수 멤버의 "안 돼요"는 보여준다 (그날은 필수 멤버가 못 온다는 것을 알아야 한다)
+		// 필수 멤버가 못 오는 날을 알 수 있도록, 익명이어도 필수 멤버의 "안 돼요"는 표시
 		List<RoomMember> shownNo = anonymous ? no.stream().filter(RoomMember::isRequired).toList() : no;
 		List<RoomMember> shownMaybe = anonymous ? List.of() : maybe;
 		return new DateOptionResponse(
@@ -224,20 +191,20 @@ public class DateVoteService {
 		return members.stream().map(member -> VoterResponse.of(member, myMemberId)).toList();
 	}
 
-	/** 이 회식의 (삭제하지 않은) 날짜 후보. 다른 회식의 후보 ID면 없는 후보로 본다 */
+	/** 다른 회식의 후보 ID면 없는 후보로 처리 */
 	private DateOption findOption(Room room, Long dateOptionId) {
 		return dateOptionRepository.findById(dateOptionId)
 			.filter(option -> option.getRoom().getId().equals(room.getId()))
 			.orElseThrow(() -> new VoteException(VoteErrorCode.DATE_OPTION_NOT_FOUND));
 	}
 
-	/** 확정된 후보인지. 확정 후보는 ID만 비교하므로 프록시를 초기화하지 않는다 (추가 쿼리 없음) */
+	/** ID만 비교해 프록시 초기화 없음 (추가 쿼리 방지) */
 	private static boolean isConfirmed(Room room, DateOption option) {
 		DateOption confirmed = room.getConfirmedDateOption();
 		return confirmed != null && confirmed.getId().equals(option.getId());
 	}
 
-	/** 익명은 공식 회식에만 있다 */
+	/** 익명은 공식 회식 전용 */
 	private static boolean isAnonymous(Room room) {
 		return room.getType() == RoomType.OFFICIAL && room.isAnonymous();
 	}

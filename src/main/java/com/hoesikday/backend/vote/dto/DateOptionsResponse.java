@@ -5,11 +5,11 @@ import java.util.List;
 
 @Schema(description = "날짜 후보 목록과 투표 현황")
 public record DateOptionsResponse(
-	@Schema(description = "\"안 돼요\" 익명인지 (공식 회식, 방장이 회식 설정에서 켠다). 켜져 있으면 애매해요·안 돼요 이름을 숨긴다",
+	@Schema(description = "\"안 돼요\" 익명 여부, true면 애매해요·안 돼요 이름 숨김",
 		example = "false")
 	boolean anonymous,
 
-	@Schema(description = "회식이 확정됐는지. 확정된 동안은 후보 추가·삭제와 투표를 할 수 없다 (방장이 확정을 취소하면 다시 열린다)",
+	@Schema(description = "회식 확정 여부, true면 후보 추가·삭제와 투표 불가",
 		example = "false")
 	boolean roomConfirmed,
 

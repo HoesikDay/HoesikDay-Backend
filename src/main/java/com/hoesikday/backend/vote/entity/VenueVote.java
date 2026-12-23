@@ -22,17 +22,13 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.domain.Persistable;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-/**
- * 장소 투표
- * <p>
- * PK = (장소 후보, 투표자). 행이 있으면 찬성, 없으면 미투표다. 투표 취소는 행 삭제로 처리한다.
- */
+/** 행이 있으면 투표, 없으면 미투표. 투표 취소는 행 삭제 */
 @Getter
 @Entity
 @Table(
 	name = "venue_votes",
-	// Hibernate는 복합키 컬럼을 필드 이름 알파벳순으로 배치하므로 PK는 (room_member_id, venue_candidate_id)가 된다.
-	// 따라서 venue_candidate_id 단독 조회(후보별 득표 수)용 인덱스를 따로 둔다.
+	// Hibernate가 복합키 컬럼을 필드 이름 알파벳순으로 배치해 PK는 (room_member_id, venue_candidate_id).
+	// venue_candidate_id 단독 조회(후보별 득표 수)용 인덱스는 별도로 필요
 	indexes = @Index(name = "idx_venue_votes_venue_candidate_id", columnList = "venue_candidate_id")
 )
 @EntityListeners(AuditingEntityListener.class)
@@ -42,19 +38,16 @@ public class VenueVote implements Persistable<VenueVoteId> {
 	@EmbeddedId
 	private VenueVoteId id;
 
-	/** 장소 후보 (PFK: venue_candidate_id) */
 	@MapsId("venueCandidateId")
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "venue_candidate_id")
 	private VenueCandidate venueCandidate;
 
-	/** 투표자 (PFK: room_member_id → room_members) */
 	@MapsId("roomMemberId")
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "room_member_id")
 	private RoomMember roomMember;
 
-	/** 응답 일시 */
 	@CreatedDate
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
@@ -66,10 +59,7 @@ public class VenueVote implements Persistable<VenueVoteId> {
 		this.id = new VenueVoteId(venueCandidate.getId(), roomMember.getId());
 	}
 
-	/**
-	 * 복합키는 직접 할당하므로 id 존재 여부로 신규 여부를 판단할 수 없다.
-	 * 저장 전에는 auditing 값이 비어 있다는 점을 이용한다.
-	 */
+	/** 복합키는 직접 할당해 id로 신규 여부를 알 수 없으므로, 저장 전에는 auditing 값이 비어 있는 점을 이용 */
 	@Override
 	public boolean isNew() {
 		return createdAt == null;

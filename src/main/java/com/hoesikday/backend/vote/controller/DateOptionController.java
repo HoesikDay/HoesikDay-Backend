@@ -35,15 +35,15 @@ public class DateOptionController {
 	@Operation(
 		summary = "날짜 후보와 투표 현황",
 		description = """
-			회식방 일정 탭에서 날짜 후보와 후보별 투표 현황을 봅니다.
-
+			- 참여자만 가능
 			- 순서: 돼요 많은 순 → 애매해요 적은 순 → 날짜 빠른 순
-			- 집계에는 **지금 참석 중인 멤버**의 응답만 셉니다. 불참으로 바꾼 멤버의 응답은 보관만 하고 다시 참석하면 다시 셉니다.
-			- 필수 멤버가 안 돼요를 누른 날은 `requiredMemberUnavailable: true`입니다 (순서는 바꾸지 않음).
-			- 익명(`anonymous: true`, 공식 회식)이면 애매해요·안 돼요를 누른 사람의 이름을 주지 않습니다.
-			  인원은 그대로 주고, 필수 멤버의 안 돼요는 이름을 줍니다.
-			- 확정된 회식이면 `roomConfirmed: true`이고, 후보 추가·삭제와 투표가 잠겨 `canManageOptions`·`canVote`가 false입니다.
-			- 참여 중이 아니면 404 `ROOM_404`입니다.
+			- 지금 참석 중인 멤버의 응답만 집계, 불참 멤버의 응답은 보관했다가 다시 참석하면 집계
+			- `requiredMemberUnavailable`: 필수 멤버가 안 돼요를 누른 날
+			- `anonymous`가 true면 애매해요, 안 돼요 이름 숨김 (인원과 필수 멤버의 안 돼요는 표시)
+			- `roomConfirmed`가 true면 후보 추가, 삭제와 투표 불가
+
+			**오류**
+			- 404 `ROOM_404`: 없는 회식이거나 참여 중이 아님
 			""")
 	@GetMapping
 	public ApiResponse<DateOptionsResponse> getDateOptions(@CurrentUser Long userId,
@@ -54,14 +54,16 @@ public class DateOptionController {
 	@Operation(
 		summary = "날짜 후보 추가",
 		description = """
-			날짜 후보를 추가합니다. **공식 회식은 방장만**, **번개는 참여자 전원**이 추가할 수 있습니다.
+			- 공식 회식은 방장만, 번개는 참여자 전원 가능
+			- 오늘(한국 시간)부터 추가 가능, 개수 제한 없음, 삭제한 날짜도 다시 추가 가능
+			- 응답은 바뀐 날짜 후보 목록
 
-			- 오늘(한국 날짜)부터 추가할 수 있습니다. 지난 날짜는 400 `VOTE_400_1`입니다.
-			- 이미 후보에 있는 날짜는 409 `VOTE_409_1`입니다. 삭제한 날짜는 다시 추가할 수 있습니다.
-			- 확정된 회식에서는 할 수 없습니다 → 409 `VOTE_409_6`. 방장이 확정을 취소하면 다시 열립니다.
-			- 후보 개수 제한은 없습니다.
-			- 응답은 바뀐 날짜 후보 목록입니다.
-			- 공식 회식에서 방장이 아니면 403 `ROOM_403_2`, 참여 중이 아니면 404 `ROOM_404`입니다.
+			**오류**
+			- 400 `VOTE_400_1`: 지난 날짜
+			- 403 `ROOM_403_2`: 공식 회식에서 방장이 아님
+			- 404 `ROOM_404`: 없는 회식이거나 참여 중이 아님
+			- 409 `VOTE_409_1`: 이미 있는 날짜
+			- 409 `VOTE_409_6`: 확정된 회식
 			""")
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
@@ -74,11 +76,14 @@ public class DateOptionController {
 	@Operation(
 		summary = "날짜 후보 삭제",
 		description = """
-			날짜 후보를 삭제합니다. 권한은 추가와 같습니다 (공식 = 방장만, 번개 = 전원).
+			- 공식 회식은 방장만, 번개는 참여자 전원 가능
+			- 응답은 바뀐 날짜 후보 목록
 
-			- 확정된 회식에서는 할 수 없습니다 → 409 `VOTE_409_6`. 방장이 확정을 취소하면 다시 열립니다.
-			- 이 회식의 후보가 아니면(이미 삭제한 후보 포함) 404 `VOTE_404_1`입니다.
-			- 응답은 바뀐 날짜 후보 목록입니다.
+			**오류**
+			- 403 `ROOM_403_2`: 공식 회식에서 방장이 아님
+			- 404 `ROOM_404`: 없는 회식이거나 참여 중이 아님
+			- 404 `VOTE_404_1`: 이 회식의 후보가 아님 (삭제된 후보 포함)
+			- 409 `VOTE_409_6`: 확정된 회식
 			""")
 	@DeleteMapping("/{dateOptionId}")
 	public ApiResponse<DateOptionsResponse> deleteDateOption(@CurrentUser Long userId,
@@ -90,12 +95,14 @@ public class DateOptionController {
 	@Operation(
 		summary = "날짜 투표 (내 응답 저장·변경)",
 		description = """
-			이 날짜에 돼요(`YES`) / 애매해요(`MAYBE`) / 안 돼요(`NO`)로 응답합니다. 처음 응답과 변경 모두 이 요청입니다.
+			- 돼요(`YES`) / 애매해요(`MAYBE`) / 안 돼요(`NO`), 첫 응답과 변경 모두 이 API 사용
+			- 응답은 바뀐 날짜 후보 목록 (`myAnswer`에 내 응답)
 
-			- 확정된 회식에서는 할 수 없습니다 → 409 `VOTE_409_6`. 방장이 확정을 취소하면 다시 열립니다.
-			- 불참(회식 상세 `me.attending: false`) 중에는 할 수 없습니다 → 409 `VOTE_409_3`. 참석으로 바꾼 뒤 투표합니다.
-			- 응답은 바뀐 날짜 후보 목록입니다 (`myAnswer`에 내 응답).
-			- 이 회식의 후보가 아니면 404 `VOTE_404_1`, 참여 중이 아니면 404 `ROOM_404`입니다.
+			**오류**
+			- 404 `ROOM_404`: 없는 회식이거나 참여 중이 아님
+			- 404 `VOTE_404_1`: 이 회식의 후보가 아님 (삭제된 후보 포함)
+			- 409 `VOTE_409_3`: 불참 중, 참석으로 바꾼 뒤 투표 가능
+			- 409 `VOTE_409_6`: 확정된 회식
 			""")
 	@PutMapping("/{dateOptionId}/votes/me")
 	public ApiResponse<DateOptionsResponse> vote(@CurrentUser Long userId,
@@ -108,11 +115,14 @@ public class DateOptionController {
 	@Operation(
 		summary = "날짜 투표 취소",
 		description = """
-			이 날짜의 내 응답을 지워 미응답으로 되돌립니다. 응답하지 않은 상태에서 보내도 성공입니다.
+			- 내 응답을 지워 미응답으로 변경, 응답이 없어도 성공
+			- 응답은 바뀐 날짜 후보 목록
 
-			- 확정된 회식에서는 할 수 없습니다 → 409 `VOTE_409_6`. 방장이 확정을 취소하면 다시 열립니다.
-			- 불참 중에는 할 수 없습니다 → 409 `VOTE_409_3`
-			- 응답은 바뀐 날짜 후보 목록입니다.
+			**오류**
+			- 404 `ROOM_404`: 없는 회식이거나 참여 중이 아님
+			- 404 `VOTE_404_1`: 이 회식의 후보가 아님 (삭제된 후보 포함)
+			- 409 `VOTE_409_3`: 불참 중
+			- 409 `VOTE_409_6`: 확정된 회식
 			""")
 	@DeleteMapping("/{dateOptionId}/votes/me")
 	public ApiResponse<DateOptionsResponse> cancelVote(@CurrentUser Long userId,
@@ -124,9 +134,12 @@ public class DateOptionController {
 	@Operation(
 		summary = "날짜 후보의 미응답 멤버",
 		description = """
-			이 날짜에 아직 응답하지 않은 멤버입니다 (방장 먼저 → 참여한 순서). 불참 멤버는 투표할 수 없으므로 빠집니다.
+			- 방장 먼저, 그다음 참여한 순서, 불참 멤버는 제외
+			- 익명 회식이어도 이름 표시
 
-			- 익명 회식이어도 보여줍니다. 응답하지 않았다는 것만 알 수 있고, 무엇을 골랐는지는 드러나지 않습니다.
+			**오류**
+			- 404 `ROOM_404`: 없는 회식이거나 참여 중이 아님
+			- 404 `VOTE_404_1`: 이 회식의 후보가 아님 (삭제된 후보 포함)
 			""")
 	@GetMapping("/{dateOptionId}/non-voters")
 	public ApiResponse<List<VoterResponse>> getNonVoters(@CurrentUser Long userId,

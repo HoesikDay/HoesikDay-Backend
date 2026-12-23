@@ -37,7 +37,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 날짜 투표(응답 저장·변경·취소, 집계·정렬·익명·불참, 미응답 멤버) API를 실제 PostgreSQL 컨테이너와 함께 확인한다. */
+/** 날짜 투표(응답 저장·변경·취소, 집계·정렬·익명·불참, 미응답 멤버) API를 실제 PostgreSQL 컨테이너로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -96,7 +96,7 @@ class DateVoteControllerTest {
 
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM date_votes", Long.class)).isEqualTo(1);
 		assertThat(jdbcTemplate.queryForObject("SELECT answer FROM date_votes", String.class)).isEqualTo("NO");
-		// 다른 사람에게는 me가 false로 보인다
+		// 다른 사람에게는 me가 false
 		list(host.token(), room).andExpect(jsonPath("$.data.options[0].noMembers[0].me").value(false))
 			.andExpect(jsonPath("$.data.options[0].myAnswer").doesNotExist());
 	}
@@ -175,7 +175,7 @@ class DateVoteControllerTest {
 			.andExpect(jsonPath("$.data.options[0].noMembers[0].name").value("김팀장"))
 			.andExpect(jsonPath("$.data.options[0].myAnswer").value("MAYBE"));
 
-		// 필수가 아닌 사람의 안 돼요는 이름이 빠진다
+		// 필수가 아닌 사람의 안 돼요는 이름 제외
 		jdbcTemplate.update("UPDATE room_members SET required = false WHERE user_id = ?", kim.userId());
 		list(lee.token(), room)
 			.andExpect(jsonPath("$.data.options[0].noCount").value(1))
@@ -215,7 +215,7 @@ class DateVoteControllerTest {
 			.andExpect(jsonPath("$.data.options[0].myAnswer").doesNotExist());
 		assertThat(jdbcTemplate.queryForObject("SELECT answer FROM date_votes", String.class)).isEqualTo("YES");
 
-		// 다시 참석하면 보관한 응답이 그대로 다시 집계된다
+		// 다시 참석하면 보관한 응답을 다시 집계
 		roomService.updateMyMembership(kim.userId(), room.roomId(),
 			new UpdateMyMembershipRequest(null, null, null, true));
 		list(kim.token(), room)

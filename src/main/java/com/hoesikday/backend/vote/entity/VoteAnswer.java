@@ -1,15 +1,11 @@
 package com.hoesikday.backend.vote.entity;
 
-/**
- * 날짜 투표 응답 (참석 가능 여부)
- * <p>
- * DB 컬럼이 VARCHAR(5)이므로 상수 이름은 5자를 넘으면 안 된다.
- */
+/** DB 컬럼이 VARCHAR(5)라 상수 이름은 5자 이하 */
 public enum VoteAnswer {
-	/** 가능 */
+	/** 돼요 */
 	YES,
-	/** 불가능 */
+	/** 안 돼요 */
 	NO,
-	/** 미정 */
+	/** 애매해요 */
 	MAYBE
 }

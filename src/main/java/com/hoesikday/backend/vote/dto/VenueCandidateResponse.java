@@ -36,7 +36,7 @@ public record VenueCandidateResponse(
 	@Schema(description = "지도 링크. 없으면 null", example = "https://place.map.kakao.com/12345", nullable = true)
 	String mapUrl,
 
-	@Schema(description = "후보를 올린 멤버 (나간 멤버도 이름은 보여준다)")
+	@Schema(description = "후보를 올린 멤버 (나간 멤버도 이름 표시)")
 	VoterResponse addedBy,
 
 	@Schema(description = "올린 일시", example = "2026-12-08T10:15:30")
