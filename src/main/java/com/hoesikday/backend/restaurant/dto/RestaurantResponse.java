@@ -7,7 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "음식점 검색 결과 한 건")
 public record RestaurantResponse(
-	@Schema(description = "음식점 ID. 장소 후보로 올릴 때 restaurantId로 보낸다", example = "1024")
+	@Schema(description = "음식점 ID (장소 후보 추가 시 restaurantId로 전송)", example = "1024")
 	Long restaurantId,
 
 	@Schema(description = "가게 이름", example = "역삼 숯불갈비")
@@ -30,12 +30,11 @@ public record RestaurantResponse(
 		nullable = true)
 	Integer distanceMeters,
 
-	@Schema(description = "이 회식에 이미 후보로 올린 가게인지 (다시 올리면 409)", example = "false")
+	@Schema(description = "이 회식에 이미 후보로 올린 가게인지", example = "false")
 	boolean added
 ) {
 
 	public static RestaurantResponse of(RestaurantSearchRow row, boolean added) {
-		// 가게 정보는 회식방 없는 검색과 같은 방법으로 만들고, 회식방에 따라 다른 added만 더한다
 		NearbyRestaurantResponse restaurant = NearbyRestaurantResponse.of(row);
 		return new RestaurantResponse(restaurant.restaurantId(), restaurant.name(), restaurant.category(),
 			restaurant.roadAddress(), restaurant.nearestStation(), restaurant.distanceMeters(), added);

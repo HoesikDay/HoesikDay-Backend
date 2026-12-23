@@ -29,16 +29,15 @@ public class RestaurantController {
 	@Operation(
 		summary = "음식점 검색",
 		description = """
-			장소 후보 추가 시트에서 가게 이름으로 음식점을 찾습니다. **참여 중인 회식**에서만 쓸 수 있습니다.
+			- 참여자만 가능, 영업 중인 가게를 이 회식의 회사에서 가까운 순으로 조회
+			- 한 페이지 20건, `hasNext`가 true면 `page`를 늘려 다음 결과 조회
+			- 검색어가 비어 있으면 빈 결과 (`canAdd`는 포함)
+			- `added`: 이미 후보인 가게, 다시 올리면 409 `VOTE_409_4`
+			- `canAdd`: 내가 후보를 올릴 수 있는지, false면 올리기 버튼 숨김
+			- 찾는 가게가 없으면 장소 후보 추가의 직접 입력 사용
 
-			- 가게 이름에 검색어가 들어간 영업 중인 가게를 **이 회식 회사에서 가까운 순**으로 줍니다.
-			- 한 페이지 20건. `hasNext`가 true면 `page`를 늘려 다음 결과를 받습니다.
-			- 검색어가 비어 있으면 빈 결과입니다.
-			- 가까운 역은 가게에서 2km 안의 가장 가까운 역입니다. 도보 시간은 주지 않습니다.
-			- `added: true`면 이미 이 회식의 후보입니다 (다시 올리면 409 `VOTE_409_4`).
-			- `canAdd`는 지금 내가 후보를 올릴 수 있는지입니다(공식 회식은 방장만, 번개는 누구나, 확정된 동안은 아무도). false면 올리기 버튼을 숨깁니다. 검색어가 비어 있어도 줍니다.
-			- 찾는 가게가 없으면 장소 후보 추가의 직접 입력을 씁니다.
-			- 참여 중이 아니면 404 `ROOM_404`입니다.
+			**오류**
+			- 404 `ROOM_404`: 없는 회식이거나 참여 중이 아님
 			""")
 	@GetMapping("/rooms/{roomId}/restaurants")
 	public ApiResponse<RestaurantSearchResponse> search(@CurrentUser Long userId,
@@ -54,20 +53,17 @@ public class RestaurantController {
 	@Operation(
 		summary = "음식점 검색 (회식 만들기 단계, 회식방 없이)",
 		description = """
-			회식 만들기의 장소 단계에서 가게 이름으로 음식점을 찾습니다. 아직 회식방이 없을 때 씁니다.
-			로그인 없이 호출할 수 있습니다 (처음 쓰는 방장은 아직 토큰이 없습니다).
+			- 회식방이 생기기 전 회식 만들기 단계용, 토큰 불필요
+			- 영업 중인 가게를 회사 주소(`addressKey`)에서 가까운 순으로 조회
+			- 한 페이지 20건, `hasNext`가 true면 `page`를 늘려 다음 결과 조회
+			- 검색어가 비어 있으면 빈 결과
+			- 고른 가게는 회식 생성 후 장소 후보 추가에 `restaurantId`로 전송, 같은 가게를 두 번 올리면 409 `VOTE_409_4`
+			- 회식방이 생긴 뒤에는 `GET /api/rooms/{roomId}/restaurants` 사용
 
-			- 가게 이름에 검색어가 들어간 영업 중인 가게를 **회사 주소(`addressKey`)에서 가까운 순**으로 줍니다.
-			  `addressKey`는 회식 만들기 회사 단계에서 고른 주소 검색 결과의 값입니다.
-			- 한 페이지 20건. `hasNext`가 true면 `page`를 늘려 다음 결과를 받습니다.
-			- 검색어가 비어 있으면 빈 결과입니다 (이때는 `addressKey`도 확인하지 않습니다).
-			- 응답은 회식방 음식점 검색(`GET /api/rooms/{roomId}/restaurants`)과 같은 모양이고, 회식방이 없으므로
-			  `added`·`canAdd`만 없습니다 (만드는 사람이 방장이라 언제나 올릴 수 있습니다).
-			- 고른 가게는 회식을 만든 뒤(`POST /api/rooms`) 장소 후보 추가에 `restaurantId`로 올립니다.
-			  같은 가게를 두 번 고르지 않게 화면에서 막습니다 (두 번 올리면 409 `VOTE_409_4`).
-			- 회식방이 생긴 뒤의 장소 탭은 `GET /api/rooms/{roomId}/restaurants`를 씁니다 (회식 회사 기준, `added`·`canAdd` 포함).
-			- `addressKey`가 없거나 형식이 틀리면 400 `ADDRESS_400_3`, 좌표가 없는 주소면 400 `ADDRESS_400_2`,
-			  행안부 좌표 API 장애면 503 `ADDRESS_503_2`입니다.
+			**오류**
+			- 400 `ADDRESS_400_2`: 좌표가 없는 주소
+			- 400 `ADDRESS_400_3`: `addressKey`가 없거나 형식이 틀림
+			- 503 `ADDRESS_503_2`: 좌표 조회 실패
 			""")
 	@GetMapping("/restaurants")
 	public ApiResponse<NearbyRestaurantSearchResponse> searchNearAddress(

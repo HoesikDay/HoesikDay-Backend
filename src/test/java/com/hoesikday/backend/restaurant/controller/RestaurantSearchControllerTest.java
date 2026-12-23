@@ -33,7 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 음식점 검색 API(회식방 검색, 회식방 없는 검색)를 실제 PostgreSQL(PostGIS·pg_trgm) 컨테이너와 함께 확인한다. */
+/** 음식점 검색 API(회식방 검색, 회식방 없는 검색)를 실제 PostgreSQL(PostGIS·pg_trgm) 컨테이너로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -74,7 +74,7 @@ class RestaurantSearchControllerTest {
 
 		yeoksamGrill = PlaceFixtures.restaurant(jdbcTemplate, "역삼 숯불갈비", "MEAT", "서울특별시 강남구 테헤란로 150",
 			37.5003, 127.0368);
-		// 신분당선 강남 바로 옆 (2호선 강남보다 가깝다)
+		// 신분당선 강남 바로 옆 (2호선 강남보다 가까움)
 		PlaceFixtures.restaurant(jdbcTemplate, "강남역 숯불갈비", "MEAT", null, 37.4967, 127.0283);
 		PlaceFixtures.restaurant(jdbcTemplate, "판교 숯불갈비", "MEAT", "경기도 성남시 분당구 판교역로 10", 37.3948, 127.1112);
 		PlaceFixtures.close(jdbcTemplate,
@@ -88,7 +88,7 @@ class RestaurantSearchControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.page").value(1))
 			.andExpect(jsonPath("$.data.hasNext").value(false))
-			// 폐업한 가게는 빠진다
+			// 폐업한 가게는 제외
 			.andExpect(jsonPath("$.data.restaurants[*].name", contains("역삼 숯불갈비", "강남역 숯불갈비", "판교 숯불갈비")))
 			.andExpect(jsonPath("$.data.restaurants[0].restaurantId").value(yeoksamGrill))
 			.andExpect(jsonPath("$.data.restaurants[0].category").value("MEAT"))
@@ -103,9 +103,9 @@ class RestaurantSearchControllerTest {
 		search(host.token(), "숯불갈비", 1)
 			.andExpect(jsonPath("$.data.restaurants[0].nearestStation.stationId").value(yeoksamStation))
 			.andExpect(jsonPath("$.data.restaurants[0].nearestStation.name").value("역삼"))
-			// 신분당선 강남이 더 가까워도 같은 이름·지역 묶음의 대표 역(가장 작은 ID)으로 준다
+			// 신분당선 강남이 더 가까워도 같은 이름·지역 묶음의 대표 역(가장 작은 ID) 반환
 			.andExpect(jsonPath("$.data.restaurants[1].nearestStation.stationId").value(gangnamStation))
-			// 판교에는 2km 안에 역이 없다
+			// 판교는 2km 안에 역 없음
 			.andExpect(jsonPath("$.data.restaurants[2].nearestStation").doesNotExist());
 	}
 
@@ -140,7 +140,7 @@ class RestaurantSearchControllerTest {
 
 	@Test
 	void 두_글자_이하_검색어도_가까운_순으로_찾는다() throws Exception {
-		// 두 글자 이하는 이름 인덱스 대신 위치 인덱스(KNN)로 찾는다. 결과는 세 글자 이상과 같은 가까운 순이다
+		// 두 글자 이하는 위치 인덱스(KNN)로 검색, 결과는 세 글자 이상과 같은 가까운 순
 		search(host.token(), "갈비", 1)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.restaurants[*].name", contains("역삼 숯불갈비", "강남역 숯불갈비", "판교 숯불갈비")))
@@ -225,14 +225,14 @@ class RestaurantSearchControllerTest {
 			.andExpect(jsonPath("$.data.restaurants[0].roadAddress").value("서울특별시 강남구 테헤란로 150"))
 			.andExpect(jsonPath("$.data.restaurants[0].nearestStation.stationId").value(yeoksamStation))
 			.andExpect(jsonPath("$.data.restaurants[0].distanceMeters").value(lessThan(100)))
-			// 회식방이 없으니 회식방에 따라 다른 값은 없다
+			// 회식방에 따라 달라지는 값은 제외
 			.andExpect(jsonPath("$.data.restaurants[0].added").doesNotExist())
 			.andExpect(jsonPath("$.data.canAdd").doesNotExist());
 	}
 
 	@Test
 	void 회식방_없는_검색의_기준은_addressKey의_좌표다() throws Exception {
-		// 테헤란로 28은 테헤란로 152보다 서쪽(강남역 쪽)이라 강남역 숯불갈비가 더 가깝다
+		// 테헤란로 28은 테헤란로 152보다 강남역 쪽이라 강남역 숯불갈비가 더 가까움
 		searchNearAddress(TestAddresses.YEOKSAM_KEY, "숯불갈비", 1)
 			.andExpect(jsonPath("$.data.restaurants[*].name", contains("강남역 숯불갈비", "역삼 숯불갈비", "판교 숯불갈비")));
 	}
@@ -255,7 +255,7 @@ class RestaurantSearchControllerTest {
 	void 회식방_없는_검색에서_검색어가_비면_행안부를_부르지_않고_빈_결과다() throws Exception {
 		fakeJusoCoordClient.resetCalls();
 
-		// 입력할 때마다 부르는 화면이라, 검색어가 없으면 addressKey도 확인하지 않는다
+		// 입력할 때마다 호출하는 화면이라, 검색어가 없으면 addressKey도 확인하지 않음
 		searchNearAddress("", "  ", 1)
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.restaurants.length()").value(0))
