@@ -18,16 +18,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 카카오 대중교통 응답을 가는 길 화면의 경로로 바꾼다.
- * <ul>
- *   <li>총 시간이 짧은 순으로 정렬한다 (카카오 순서는 시간순이 아니다: 실제 응답에서 버스 63분 경로가 맨 앞에 왔다).
- *       같으면 환승이 적은 순</li>
- *   <li>출발지 → 첫 정거장, 마지막 정거장 → 도착지 도보 구간을 채운다. 카카오는 이 두 구간을 step으로 주지 않고
- *       {@code totalTime}에만 넣는다 (역 좌표에서 출발하면 totalTime = step 합, 건물 좌표면 그 차이만큼 더 크다).
- *       차이를 두 직선거리의 비율로 나눈다</li>
- *   <li>분은 누적 시간으로 반올림한다: 구간 분을 모두 더하면 경로 분과 같다 (막대 그래프가 총 시간과 맞게)</li>
- *   <li>모르는 경로·구간 종류(카카오가 새 수단을 추가한 경우)가 있는 경로는 뺀다: 화면에 그릴 수 없다</li>
- * </ul>
+ * 카카오 대중교통 응답을 화면용 경로로 변환. 카카오 순서는 시간순이 아니라서 총 시간, 환승 횟수 순으로 정렬.
+ * 출발·도착 도보는 totalTime에만 포함되어, totalTime과 구간 합의 차이를 두 직선거리 비율로 나눠 구간으로 추가.
+ * 구간 분의 합이 총 시간과 같도록 누적 시간으로 반올림. 모르는 종류의 구간이 있는 경로는 제외
  */
 final class TransitRouteAssembler {
 
@@ -75,8 +68,8 @@ final class TransitRouteAssembler {
 	}
 
 	/**
-	 * totalTime − step 합 = 출발지·도착지까지 걷는 시간. 첫 step 경로의 시작점까지, 마지막 step 경로의 끝점부터의 직선거리 비율로 나눈다.
-	 * 앞뒤 구간이 이미 걷기면 그 구간에 더한다.
+	 * 첫 구간의 시작점까지, 마지막 구간의 끝점부터의 직선거리 비율로 도보 시간 분배.
+	 * 앞뒤 구간이 이미 걷기면 그 구간에 추가
 	 */
 	private static void addAccessWalks(List<LegDraft> legs, List<Step> steps, int totalSeconds, LatLng from,
 		LatLng to) {
@@ -177,7 +170,7 @@ final class TransitRouteAssembler {
 		return null;
 	}
 
-	/** step 경로의 시작점 ([경도, 위도]) */
+	/** 좌표 순서는 [경도, 위도] */
 	private static Optional<LatLng> firstPoint(Step step) {
 		if (step.path() == null || step.path().points() == null || step.path().points().isEmpty()) {
 			return Optional.empty();
@@ -203,7 +196,7 @@ final class TransitRouteAssembler {
 		return value == null ? 0 : value;
 	}
 
-	/** 초 단위 경로. 분으로 바꾸는 건 마지막에 한 번만 한다 */
+	/** 초 단위 경로, 분 변환은 마지막에 한 번만 처리 */
 	private record Draft(RouteType type, int seconds, int distanceMeters, int transfers, RouteFareResponse fare,
 		List<LegDraft> legs) {
 
@@ -230,7 +223,7 @@ final class TransitRouteAssembler {
 			return new LegDraft(RouteLegKind.WALK, seconds, distanceMeters, null, null, 0, null, null, null);
 		}
 
-		/** 걷기 둘을 하나로 합친다 */
+		/** 걷기 구간 둘을 하나로 병합 */
 		LegDraft plus(LegDraft walk) {
 			return walk(seconds + walk.seconds(), distanceMeters + walk.distanceMeters());
 		}

@@ -15,13 +15,9 @@ import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
 
 /**
- * 카카오모빌리티 택시 요금을 하루 한도 안에서 받고, 같은 장소·집·출발 시각이면 하루 동안 다시 쓴다.
- * <p>
- * 출발 시각이 회식이 끝나는 시각으로 정해져 있어 다시 불러도 같은 값이 나오므로 캐시해도 된다 (가는 길처럼 "지금" 기준이 아니다).
- * 실패(한도 초과 포함)는 캐시에 넣지 않는다: 다음에 열 때 다시 부른다.
- * <p>
- * 캐시 확인({@link #cached})을 부르기({@link #fare})와 나눈 이유: 회식이 끝난 뒤에는 카카오가 지난 출발 시각을 받지 않아 새로 부를 수 없지만,
- * 막차를 놓쳐 택시비를 보는 때가 바로 그때다. 끝나기 전에 받아 둔 요금이 있으면 그것을 쓴다.
+ * 카카오모빌리티 택시 요금을 하루 한도 안에서 조회. 출발 시각이 회식이 끝나는 시각으로 고정되어 하루 동안 재사용.
+ * 카카오는 지난 출발 시각을 받지 않으므로, 회식이 끝난 뒤에도 미리 받아 둔 요금을 쓰도록 cached와 fare를 분리.
+ * 실패는 캐시에 저장하지 않아 다음 요청에서 다시 호출
  */
 @Component
 public class KakaoTaxiFares {
@@ -39,18 +35,12 @@ public class KakaoTaxiFares {
 			CacheConfig.TAXI_FARE + " 캐시가 없습니다.");
 	}
 
-	/** 받아 둔 카카오 택시 요금 (원, 심야 할증 없음). 카카오를 부르지 않는다 */
+	/** 카카오 호출 없이 캐시만 확인, 심야 할증을 뺀 요금 (원) */
 	public Optional<Integer> cached(LatLng from, LatLng to, LocalDateTime departure) {
 		return Optional.ofNullable(cache.get(cacheKey(from, to, departure), Integer.class));
 	}
 
-	/**
-	 * 받아 둔 요금이 있으면 그것을, 없으면 카카오에서 받아 캐시에 넣고 돌려준다.
-	 *
-	 * @param departure 출발 시각. 지금보다 뒤여야 한다 (카카오가 지난 시각을 받지 않는다)
-	 * @return 카카오 택시 요금 (원, 심야 할증 없음)
-	 * @throws RouteException 오늘 한도를 다 썼거나 카카오에서 받지 못하면 503
-	 */
+	/** 캐시에 없으면 카카오에서 조회. departure는 현재보다 뒤여야 하고, 반환값은 심야 할증을 뺀 요금 (원) */
 	public int fare(LatLng from, LatLng to, LocalDateTime departure) {
 		Optional<Integer> cached = cached(from, to, departure);
 		if (cached.isPresent()) {
@@ -64,7 +54,7 @@ public class KakaoTaxiFares {
 		return fare;
 	}
 
-	/** 좌표는 가는 길 캐시와 같은 자리수(약 1m), 출발 시각은 분까지 */
+	/** 좌표는 가는 길 캐시와 같은 자릿수(약 1m), 출발 시각은 분 단위 */
 	static String cacheKey(LatLng from, LatLng to, LocalDateTime departure) {
 		return TransitRoutes.cacheKey(from, to) + "@" + KEY_TIME.format(departure);
 	}

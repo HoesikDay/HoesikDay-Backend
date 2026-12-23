@@ -14,12 +14,9 @@ import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
 
 /**
- * 카카오 대중교통 경로를 캐시({@link CacheConfig#TRANSIT_ROUTE})와 함께 가져온다. 확정 탭 가는 길과 장소 탭 이동 시간이 같이 쓴다.
- * <p>
- * 같은 출발·도착 좌표면 한 번 받은 결과를 두 기능이 나눠 쓴다: 가는 길에서 막 받은 "식당 → 내 집"을 장소 탭이 다시 부르지 않고,
- * 그 반대도 같다. 얼마나 지난 결과까지 쓸지(maxAge)는 부르는 쪽이 정한다. 캐시 자체의 만료는 가장 긴 maxAge(1일)에 맞춘다.
- * <p>
- * 하루 한도는 여기서 세지 않는다: 이동 시간은 한 화면에 필요한 건수를 미리 한꺼번에 확보해야 해서, 부르는 쪽이 {@link KakaoQuota}로 센다.
+ * 카카오 대중교통 경로를 캐시와 함께 조회, 확정 탭 가는 길과 장소 탭 이동 시간이 결과를 공유.
+ * 재사용 기간(maxAge)은 호출하는 쪽에서 지정, 캐시 만료는 가장 긴 1일.
+ * 이동 시간은 필요한 건수를 한 번에 확보해야 해서, 하루 한도도 호출하는 쪽에서 KakaoQuota로 확인
  */
 @Component
 public class TransitRoutes {
@@ -35,20 +32,16 @@ public class TransitRoutes {
 		this.clock = clock;
 	}
 
-	/** 캐시에 maxAge 안의 결과가 있으면 돌려준다 (카카오를 부르지 않는다) */
+	/** 카카오 호출 없이 maxAge 안의 캐시만 확인 */
 	public Optional<CachedRoutes> cached(LatLng from, LatLng to, Duration maxAge) {
 		CachedRoutes cached = cache.get(cacheKey(from, to), CachedRoutes.class);
 		return cached != null && cached.isFresh(maxAge, clock.instant()) ? Optional.of(cached) : Optional.empty();
 	}
 
 	/**
-	 * 캐시에 maxAge 안의 결과가 있으면 그것을, 없거나 오래됐으면 카카오를 불러 새로 넣고 돌려준다. 한도는 부르는 쪽이 미리 확보한다.
-	 * <p>
-	 * {@link Cache#get(Object, java.util.concurrent.Callable)}: 같은 키는 동시에 와도 한 번만 부르고, 부르다 예외가 나면
-	 * 캐시에 넣지 않는다 (카카오 장애는 다음 요청에서 다시 부른다). 경로가 없다는 결과(빈 목록)는 정상 응답이라 넣는다.
-	 * 오래된 결과는 지우고 다시 받는다: 두 요청이 동시에 오래된 값을 보면 드물게 두 번 부를 수 있다 (한도는 각자 확보했다).
-	 *
-	 * @throws RouteException 카카오 장애·한도 초과 (503)
+	 * maxAge 안의 캐시가 없으면 카카오 호출. 한도는 호출하는 쪽에서 미리 확보.
+	 * Cache.get은 같은 키를 동시에 요청해도 한 번만 호출하고, 예외가 나면 저장하지 않음 (경로 없음은 저장).
+	 * 오래된 결과는 지우고 다시 받으므로, 동시 요청이면 드물게 두 번 호출 가능
 	 */
 	public CachedRoutes fetch(LatLng from, LatLng to, Duration maxAge) {
 		Optional<CachedRoutes> fresh = cached(from, to, maxAge);
@@ -61,7 +54,7 @@ public class TransitRoutes {
 			return cache.get(key, () -> new CachedRoutes(
 				TransitRouteAssembler.assemble(kakaoTransitClient.find(from, to), from, to), clock.instant()));
 		} catch (Cache.ValueRetrievalException e) {
-			// 계산 중 난 예외는 한 번 감싸서 온다. 원래 오류(503)로 돌려준다
+			// 캐시가 감싼 예외에서 원래 오류(503)를 꺼내 전달
 			if (e.getCause() instanceof RouteException routeException) {
 				throw routeException;
 			}
@@ -69,7 +62,7 @@ public class TransitRoutes {
 		}
 	}
 
-	/** 소수 다섯째 자리(약 1m)까지: 같은 회사·식당 좌표면 같은 키 */
+	/** 소수 다섯째 자리(약 1m)까지 사용해 같은 회사·식당 좌표면 같은 키 */
 	static String cacheKey(LatLng from, LatLng to) {
 		return String.format(Locale.ROOT, "%.5f,%.5f>%.5f,%.5f", from.latitude(), from.longitude(), to.latitude(),
 			to.longitude());

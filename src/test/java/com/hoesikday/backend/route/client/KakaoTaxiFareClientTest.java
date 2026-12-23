@@ -27,7 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-/** 카카오모빌리티 미래 운행 정보 길찾기 호출을 가짜 서버로 확인한다. 응답은 실제 응답(2026-12-18, 강남역 → 마포구청)이다. */
+/** 카카오모빌리티 길찾기 호출을 가짜 서버로 확인. 응답은 실제 응답(2026-12-18, 강남역 → 마포구청) 사용 */
 @ExtendWith(OutputCaptureExtension.class)
 class KakaoTaxiFareClientTest {
 
@@ -36,7 +36,7 @@ class KakaoTaxiFareClientTest {
 	private static final LatLng GANGNAM = new LatLng(37.4979, 127.0276);
 	private static final LatLng MAPO = new LatLng(37.5663, 126.9015);
 	private static final LocalDateTime DEPARTURE = LocalDateTime.of(2026, 12, 19, 23, 0);
-	/** 좌표는 "경도,위도" 순서다 */
+	/** 좌표는 "경도,위도" 순서 */
 	private static final String URL = BASE_URL + KakaoTaxiFareClient.PATH
 		+ "?origin=127.0276,37.4979&destination=126.9015,37.5663&departure_time=202612192300&summary=true";
 

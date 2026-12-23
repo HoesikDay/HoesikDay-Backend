@@ -22,8 +22,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * 카카오 응답 → 가는 길 경로 변환. 값은 실제 응답(2026-12-17)에서 가져왔다:
- * 테헤란로 건물(37.5001, 127.0365) → 여의도 IFC(37.5253, 126.9255), 강남역 → 여의도역.
+ * 카카오 응답 → 가는 길 경로 변환. 값은 실제 응답(2026-12-17) 사용:
+ * 테헤란로 건물(37.5001, 127.0365) → 여의도 IFC(37.5253, 126.9255), 강남역 → 여의도역
  */
 class TransitRouteAssemblerTest {
 
@@ -55,13 +55,13 @@ class TransitRouteAssemblerTest {
 		RouteLegResponse toStation = route.legs().get(0);
 		RouteLegResponse subway = route.legs().get(1);
 		RouteLegResponse fromStation = route.legs().get(2);
-		// 회사 → 언주역 입구 약 835m, 여의도역 → IFC 약 465m: 1599초를 이 비율로 나눈다 (1027초 / 572초)
+		// 회사 → 언주역 입구 약 835m, 여의도역 → IFC 약 465m: 1599초를 이 비율로 분배 (1027초 / 572초)
 		assertThat(toStation.distanceMeters()).isCloseTo(835, within(10));
 		assertThat(fromStation.distanceMeters()).isCloseTo(465, within(10));
 		assertThat(toStation.minutes()).isEqualTo(17);
 		assertThat(subway.minutes()).isEqualTo(24);
 		assertThat(fromStation.minutes()).isEqualTo(9);
-		// 막대 그래프가 총 시간과 맞게 구간 합 = 총 시간
+		// 구간 합 = 총 시간
 		assertThat(sumOfLegs(route)).isEqualTo(route.minutes());
 		assertThat(toStation.lineName()).isNull();
 		assertThat(toStation.boardStop()).isNull();
@@ -101,7 +101,7 @@ class TransitRouteAssemblerTest {
 
 	@Test
 	void 경로는_총_시간이_짧은_순이고_같으면_환승이_적은_순이다() {
-		// 카카오는 63분 버스를 맨 앞에 줬다
+		// 카카오는 63분 버스를 맨 앞에 응답
 		Route slowBus = route("BUS", 3811, 13000, 0, new Fare(1500, null, null),
 			bus(List.of(new Vehicle("360", "간선")), 3391, 13000, List.of("역삼역4번출구", "여의도환승센터"),
 				point(127.0349599, 37.50040001), point(126.9255, 37.5253)));
@@ -174,7 +174,7 @@ class TransitRouteAssemblerTest {
 		RouteResponse route = only(TransitRouteAssembler.assemble(List.of(walkFirst),
 			new LatLng(37.5030, 127.0365), new LatLng(37.4934, 127.0140)));
 
-		// 도착점은 마지막 정거장과 같은 좌표라 180초가 모두 출발 쪽으로 간다 → 걷기 하나로 합친다
+		// 도착점은 마지막 정거장과 같은 좌표라 180초가 모두 출발 쪽 → 걷기 하나로 병합
 		assertThat(route.legs()).extracting(RouteLegResponse::kind)
 			.containsExactly(RouteLegKind.WALK, RouteLegKind.SUBWAY);
 		assertThat(route.legs().getFirst().minutes()).isEqualTo(5);

@@ -14,15 +14,9 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
- * 카카오모빌리티 미래 운행 정보 길찾기 호출 ({@code GET /v1/future/directions}): 정한 출발 시각에 자동차로 갈 때의 택시 요금.
- * 무료 하루 5,000건.
- * <p>
- * 출발 시각을 지정할 수 있어서 고른 API다: 택시는 회식이 끝난 밤에 타는데, 출발 시각이 "지금"으로 정해진 자동차 길찾기는
- * 화면을 여는 시각(낮·퇴근 시간)의 막힘으로 요금을 낸다. 받은 요금에는 심야 할증이 들어 있지 않다 (같은 길을 낮·밤으로 불러 확인).
- * <p>
- * 키는 카카오맵과 같은 REST API 키를 {@code Authorization: KakaoAK <키>} 헤더로 보낸다.
- * 키 없음·키 문제·한도 초과·장애·시간 초과·길 없음(출발지와 도착지가 너무 가까움 등)은 모두 503 ROUTE_503으로 던진다.
- * 부르는 쪽은 이때 우리 추정 요금을 쓴다.
+ * 카카오모빌리티 미래 운행 정보 길찾기로 택시 요금 조회 (무료 하루 5,000건).
+ * 회식이 끝난 밤의 요금이 필요해, 출발 시각을 지정할 수 있는 API 사용. 받은 요금에 심야 할증은 미포함.
+ * 키 문제·한도 초과·장애·길 없음은 모두 503 ROUTE_503, 호출하는 쪽에서 추정 요금으로 대체
  */
 @Slf4j
 @Component
@@ -30,7 +24,7 @@ public class KakaoTaxiFareClient {
 
 	static final String PATH = "/v1/future/directions";
 
-	/** departure_time 형식. 한국 시각이다 */
+	/** 한국 시각 */
 	private static final DateTimeFormatter DEPARTURE = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
 
 	private static final int MAX_LOGGED_BODY = 200;
@@ -43,11 +37,7 @@ public class KakaoTaxiFareClient {
 		this.properties = properties;
 	}
 
-	/**
-	 * @param departure 출발 시각 (한국 시각). 지금보다 뒤여야 한다
-	 * @return 택시 요금 (원, 심야 할증 없음)
-	 * @throws RouteException 키 문제, 한도 초과, 카카오 장애, 시간 초과, 길 없음 (503)
-	 */
+	/** departure는 현재보다 뒤의 한국 시각만 가능, 반환값은 심야 할증을 뺀 요금 (원) */
 	public int taxiFare(LatLng from, LatLng to, LocalDateTime departure) {
 		if (properties.restApiKey() == null || properties.restApiKey().isBlank()) {
 			log.error("카카오 REST API 키가 없습니다. .env의 KAKAO_REST_API_KEY를 확인하세요.");
@@ -58,7 +48,7 @@ public class KakaoTaxiFareClient {
 		try {
 			response = restClient.get()
 				.uri(uri -> uri.path(PATH)
-					// 카카오모빌리티 좌표는 "경도,위도" 순서다
+					// 카카오모빌리티 좌표는 "경도,위도" 순서
 					.queryParam("origin", from.longitude() + "," + from.latitude())
 					.queryParam("destination", to.longitude() + "," + to.latitude())
 					.queryParam("departure_time", DEPARTURE.format(departure))
@@ -68,12 +58,12 @@ public class KakaoTaxiFareClient {
 				.retrieve()
 				.body(KakaoFutureDirectionsResponse.class);
 		} catch (RestClientResponseException e) {
-			// 401 키 문제, 400 출발 시각이 지났음·한도 초과 등. 응답 본문에는 키가 없어 앞부분만 남긴다
+			// 401 키 문제, 400 출발 시각이 지났음·한도 초과 등. 응답 본문에 키가 없어 앞부분만 기록
 			log.warn("카카오모빌리티 길찾기 API 오류 응답: {} {}", e.getStatusCode().value(),
 				abbreviate(e.getResponseBodyAsString()));
 			throw unavailable();
 		} catch (RestClientException e) {
-			// 예외 메시지·스택에는 요청 정보가 들어갈 수 있어 종류만 남긴다
+			// 예외 메시지·스택에 요청 정보가 들어갈 수 있어 종류만 기록
 			log.warn("카카오모빌리티 길찾기 API 호출 실패: {} (원인: {})", e.getClass().getSimpleName(), rootCauseName(e));
 			throw unavailable();
 		}
@@ -84,7 +74,7 @@ public class KakaoTaxiFareClient {
 		}
 		KakaoFutureDirectionsResponse.Route route = response.routes().getFirst();
 		if (route.resultCode() == null || route.resultCode() != 0) {
-			// 출발지·도착지가 5m 안, 길 없음 등: 사용자에게는 추정 요금을 보여주면 되는 경우라 로그만 남긴다
+			// 출발지·도착지가 5m 안이거나 길이 없으면, 추정 요금으로 대체하므로 로그만 기록
 			log.info("카카오모빌리티 길찾기 결과 없음: {} {}", route.resultCode(), route.resultMessage());
 			throw unavailable();
 		}
