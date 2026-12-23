@@ -13,14 +13,14 @@ public record AreaRestaurantsResponse(
 	@Schema(description = "현재 페이지 (1부터)", example = "1")
 	int page,
 
-	@Schema(description = "다음 페이지가 있는지", example = "true")
+	@Schema(description = "다음 페이지 존재 여부", example = "true")
 	boolean hasNext,
 
-	@Schema(description = "내가 장소 후보를 올릴 수 있는지 (공식 = 방장만, 번개 = 전원, 확정된 회식이면 false). "
-		+ "false면 후보로 올리기 버튼(책갈피)을 숨긴다", example = "true")
+	@Schema(description = "내가 장소 후보를 추가할 수 있는지 여부 (공식 = 방장만, 번개 = 전원, 확정된 회식이면 false), "
+		+ "false면 추가 버튼 숨김 필요", example = "true")
 	boolean canAdd,
 
-	@Schema(description = "이번 페이지의 음식점. distanceMeters는 기준 역에서의 직선 거리다")
+	@Schema(description = "이번 페이지의 음식점, distanceMeters는 기준 역에서의 직선거리")
 	List<RestaurantResponse> restaurants
 ) {
 }
