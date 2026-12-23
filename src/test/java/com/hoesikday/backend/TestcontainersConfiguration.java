@@ -12,15 +12,8 @@ import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
 /**
- * 테스트용 PostgreSQL(PostGIS) 컨테이너
- * <p>
- * 로컬 docker-compose와 같은 이미지와 초기화 스크립트(postgis, pg_trgm 확장 설치)를 쓴다.
- * {@link ServiceConnection}이 컨테이너 접속 정보를 spring.datasource에 넣어 주므로, 테스트는 로컬 DB에 접속하지 않는다.
- * 테스트 실행에 Docker가 필요하다.
- * <p>
- * 행안부 좌표제공 API와 카카오 대중교통 경로 조회·카카오모빌리티 택시 요금도 가짜({@link FakeJusoCoordConfiguration},
- * {@link FakeKakaoTransitConfiguration}, {@link FakeKakaoTaxiFareConfiguration})로
- * 함께 바꾼다: 이 설정을 쓰는 모든 통합 테스트가 실제 API 없이 돈다.
+ * 테스트용 PostgreSQL(PostGIS) 컨테이너, 로컬 docker-compose와 같은 이미지와 초기화 스크립트 사용 (Docker 필요).
+ * 모든 통합 테스트가 실제 API를 호출하지 않도록 행안부 좌표와 카카오 클라이언트도 가짜로 교체
  */
 @TestConfiguration(proxyBeanMethods = false)
 @Import({FakeJusoCoordConfiguration.class, FakeKakaoTransitConfiguration.class,
@@ -33,7 +26,7 @@ public class TestcontainersConfiguration {
 	@Bean
 	@ServiceConnection
 	PostgreSQLContainer postgres() {
-		// 이미지에 들어 있는 PostGIS 설치 스크립트(10_postgis.sh)는 그대로 두고, 프로젝트 초기화 스크립트를 옆에 추가한다
+		// 이미지의 PostGIS 설치 스크립트(10_postgis.sh)는 유지하고, 프로젝트 초기화 스크립트 추가
 		return new PostgreSQLContainer(POSTGIS)
 			.withCopyFileToContainer(MountableFile.forHostPath("docker/db/init/01-extensions.sql"),
 				"/docker-entrypoint-initdb.d/01-extensions.sql");

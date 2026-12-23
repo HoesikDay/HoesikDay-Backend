@@ -15,11 +15,8 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.web.client.RestClient;
 
 /**
- * 통합 테스트에서 카카오모빌리티 택시 요금 대신 쓰는 가짜. 실제 API를 부르지 않는다.
- * {@link com.hoesikday.backend.TestcontainersConfiguration}이 불러오므로 모든 통합 테스트에 적용된다.
- * <p>
- * 받은 출발·도착·출발 시각을 기록하고 정해 둔 요금(기본 {@value #DEFAULT_FARE}원)을 준다. {@link #failAlways()} 하면
- * {@link #reset()} 전까지 매번 카카오 장애(503)를 낸다.
+ * 통합 테스트용 가짜 카카오모빌리티 택시 요금 API. 요청 값을 기록하고 정해 둔 요금으로 응답.
+ * failAlways()를 호출하면 reset() 전까지 매번 카카오 장애(503) 발생
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class FakeKakaoTaxiFareConfiguration {
