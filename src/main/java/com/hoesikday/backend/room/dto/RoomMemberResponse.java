@@ -6,10 +6,7 @@ import com.hoesikday.backend.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
-/**
- * 회식 상세의 멤버 한 명. 같은 회식의 모든 참여자가 똑같이 받는다.
- * 그래서 집(주소·근처역)과 회사는 절대 넣지 않는다. 본인의 집은 {@link MyRoomMemberResponse}에만 있다.
- */
+/** 모든 참여자가 똑같이 받으므로 집(주소·근처역)과 회사는 추가 금지 */
 @Schema(description = "회식 멤버 (집·회사 정보 없음)")
 public record RoomMemberResponse(
 	@Schema(description = "참여 ID", example = "3")
@@ -24,10 +21,10 @@ public record RoomMemberResponse(
 	@Schema(description = "필수 멤버인지", example = "false")
 	boolean required,
 
-	@Schema(description = "참석하는지. 기본은 true(참석), 갑작스러운 사정으로 못 가면 false(\"불참\" 표시)", example = "true")
+	@Schema(description = "참석 여부 (기본값 true, false면 불참)", example = "true")
 	boolean attending,
 
-	@Schema(description = "이 회식에서 술을 마시는지", example = "false")
+	@Schema(description = "이 회식에서의 음주 여부", example = "false")
 	boolean drinks,
 
 	@Schema(description = "못 먹는 음식 (내 정보 값, 없으면 빈 목록)")

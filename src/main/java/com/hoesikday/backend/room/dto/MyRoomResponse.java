@@ -10,9 +10,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
-/**
- * 홈 목록의 회식 한 줄. 두 번째 줄은 확정 전이면 "일정 조율 중 · {officeArea} 출발", 확정 후면 "{날짜} {시작 시간} · {장소}".
- */
 @Schema(description = "내 회식 목록의 회식 하나")
 public record MyRoomResponse(
 	@Schema(description = "회식 ID", example = "12")
@@ -34,7 +31,7 @@ public record MyRoomResponse(
 	@Schema(description = "진행 상태 이름", example = "진행 중")
 	String progressLabel,
 
-	@Schema(description = "**내가** 이 회식에 설정한 회사의 짧은 지역 이름 (\"서울 강남구 출발\"). 사람마다 다를 수 있다",
+	@Schema(description = "내가 이 회식에 설정한 회사의 짧은 지역 이름",
 		example = "서울 강남구")
 	String officeArea,
 
@@ -50,7 +47,7 @@ public record MyRoomResponse(
 	String confirmedPlaceName
 ) {
 
-	/** @param me 이 회식의 내 참여 기록 */
+	/** me: 이 회식의 내 참여 기록 */
 	public static MyRoomResponse of(RoomMember me, RoomProgress progress) {
 		Room room = me.getRoom();
 		return new MyRoomResponse(

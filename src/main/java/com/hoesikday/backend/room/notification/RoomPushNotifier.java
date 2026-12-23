@@ -26,16 +26,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 회식 알림 (웹 푸시): 확정·확정 바꾸기·확정 취소, 시작 3시간 전 리마인드.
- * <p>
- * 받을 사람과 내용은 바로 읽고(짧은 조회), 느린 푸시 서버 호출만 {@link PushSender}가 전용 스레드에서 한다.
- * 알림이 실패해도 확정 요청은 실패하지 않는다 (로그만 남긴다).
+ * 회식 웹 푸시 알림: 확정·변경·취소, 시작 3시간 전 리마인드.
+ * 느린 푸시 서버 호출은 PushSender의 전용 스레드에서 처리, 알림이 실패해도 확정 요청은 성공
  */
 @Slf4j
 @Component
 public class RoomPushNotifier {
 
-	/** 시작 몇 시간 전에 리마인드를 보내는지 */
 	static final Duration REMIND_BEFORE = Duration.ofHours(3);
 	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN);
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -55,13 +52,12 @@ public class RoomPushNotifier {
 		this.transaction = new TransactionTemplate(transactionManager);
 	}
 
-	/** 알림 하나와 받을 사람들 */
 	public record Notification(List<Long> userIds, PushMessage message) {
 	}
 
 	/**
-	 * 확정이 커밋된 뒤에 멤버(확정·취소한 사람 제외)에게 알린다. 실패한 요청(롤백)은 알리지 않는다.
-	 * 커밋 뒤라 확정한 트랜잭션의 영속성 컨텍스트가 아직 열려 있어, 회식과 확정 날짜·장소를 그대로 읽는다.
+	 * 확정·취소한 사람을 제외한 멤버에게 커밋 뒤 전송.
+	 * 확정한 트랜잭션의 영속성 컨텍스트가 아직 열려 있어 회식과 확정 날짜·장소를 그대로 조회 가능
 	 */
 	@TransactionalEventListener(phase = AFTER_COMMIT)
 	public void onConfirmationChanged(RoomConfirmationChangedEvent event) {
@@ -71,22 +67,20 @@ public class RoomPushNotifier {
 				pushSender.send(notification.userIds(), notification.message());
 			}
 		} catch (RuntimeException e) {
-			// 커밋 뒤라 여기서 예외를 던지면 확정은 됐는데 응답만 500이 된다
+			// 커밋 뒤에 예외를 던지면 확정은 됐는데 응답만 500이 되므로 로그만 기록
 			log.warn("회식 {} 확정 알림을 보내지 못했습니다.", event.roomId(), e);
 		}
 	}
 
-	/** 1분마다 시작 3시간 전이 된 확정 회식에 리마인드를 보낸다 */
+	/** 1분마다 시작 3시간 전이 된 확정 회식에 리마인드 전송 */
 	@Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
 	public void remindUpcoming() {
 		remind(LocalDateTime.now(clock));
 	}
 
 	/**
-	 * {@code now} 기준으로 리마인드할 회식을 찾아 처리했다고 남기고 보낸다.
-	 * 처리했다고 먼저 남기므로 보내다 실패해도 다시 보내지 않는다 (두 번 가는 것보다 낫다고 본다).
-	 *
-	 * @return 보낸 알림들 (테스트에서 확인한다)
+	 * 중복 발송을 막기 위해 처리 일시를 먼저 저장하므로, 전송에 실패해도 재전송 없음.
+	 * 보낸 알림은 테스트 확인용으로 반환
 	 */
 	public List<Notification> remind(LocalDateTime now) {
 		List<Notification> due = transaction.execute(status -> markDue(now));
@@ -99,7 +93,7 @@ public class RoomPushNotifier {
 	private List<Notification> markDue(LocalDateTime now) {
 		LocalDate today = now.toLocalDate();
 		List<Notification> due = new ArrayList<>();
-		// 시작 3시간 전 안쪽인 회식은 오늘 아니면 내일(자정 넘어 시작) 회식이다
+		// 3시간 안에 시작하는 회식의 날짜는 오늘 또는 내일 (자정 넘어 시작)
 		for (Room room : roomRepository.findConfirmedNotReminded(today, today.plusDays(1))) {
 			LocalDateTime startAt = room.confirmedStartAt();
 			LocalDateTime remindAt = startAt.minus(REMIND_BEFORE);
@@ -107,7 +101,7 @@ public class RoomPushNotifier {
 				continue;
 			}
 			room.markReminded(now);
-			// 3시간 안쪽에 확정됐으면 확정 알림을 방금 받았다. 이미 시작했으면(서버가 꺼져 있었으면) 늦었다
+			// 3시간 안에 확정됐으면 확정 알림을 방금 받았고, 이미 시작했으면 늦어서 제외
 			boolean confirmedLate = room.getConfirmedAt().isAfter(remindAt);
 			if (confirmedLate || !now.isBefore(startAt)) {
 				continue;
@@ -120,7 +114,7 @@ public class RoomPushNotifier {
 
 	private Notification confirmationNotification(RoomConfirmationChangedEvent event) {
 		Room room = roomRepository.findById(event.roomId()).orElse(null);
-		// 그사이 삭제됐거나, 확정 알림인데 그사이 취소됐으면 보내지 않는다 (취소 알림이 따로 간다)
+		// 그사이 삭제됐거나, 확정 알림인데 이미 취소됐으면 제외 (취소 알림은 별도 전송)
 		if (room == null
 			|| (event.change() != RoomConfirmationChangedEvent.Change.CANCELED && !room.isConfirmed())) {
 			return null;
@@ -134,7 +128,7 @@ public class RoomPushNotifier {
 		return new Notification(userIds, message);
 	}
 
-	/** 지금 참여 중인 멤버 중 조건에 맞는 사람들의 사용자 ID */
+	/** 참여 중인 멤버 중 조건에 맞는 사용자 ID */
 	private List<Long> recipients(Room room, Predicate<RoomMember> filter) {
 		return roomMemberRepository.findActiveMembersWithUser(room).stream()
 			.filter(filter)

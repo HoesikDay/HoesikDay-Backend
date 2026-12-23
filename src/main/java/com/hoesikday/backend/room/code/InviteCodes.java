@@ -3,10 +3,8 @@ package com.hoesikday.backend.room.code;
 import java.security.SecureRandom;
 
 /**
- * 회식 초대 코드 만들기.
- * <p>
- * 초대 링크에 들어가는 값이라 추측할 수 없어야 한다. 순서 번호(회식 ID)를 쓰면 숫자만 바꿔 남의 회식을 열어 볼 수 있다.
- * 손으로 옮겨 적을 때 헷갈리는 글자(0·O, 1·I·L)는 뺐다. 31글자 × 8자리 ≈ 8.5 × 10^11 가지.
+ * 추측할 수 없는 초대 코드 생성 (회식 ID를 쓰면 숫자만 바꿔 다른 회식 접근 가능).
+ * 헷갈리는 글자(0·O, 1·I·L)는 제외, 31글자 × 8자리 ≈ 8.5 × 10^11가지
  */
 public final class InviteCodes {
 

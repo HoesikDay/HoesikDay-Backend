@@ -24,20 +24,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 내 회식 목록과 회식 상세 (조회만) */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RoomQueryService {
 
-	/**
-	 * 홈 목록 순서: 진행 중 → 확정 → 완료.
-	 * 진행 중은 최근에 참여한 회식부터, 확정은 가까운 날짜부터, 완료는 최근에 끝난 회식부터 보여준다.
-	 */
+	/** 진행 중(최근 참여순) → 확정(가까운 날짜순) → 완료(최근 날짜순) */
 	private static final Comparator<MyRoomResponse> HOME_ORDER = Comparator
 		.comparing(MyRoomResponse::progress)
 		.thenComparing(RoomQueryService::dateKey)
-		// 같은 날 회식은 이른 시간부터. 진행 중은 날짜가 없으므로 시간으로 다시 섞지 않는다 (null끼리는 같다고 본다)
+		// 같은 날 회식은 이른 시간순. 진행 중은 최근 참여순이 유지되도록 null로 비교
 		.thenComparing(room -> room.confirmedDate() == null ? null : room.startTime(),
 			Comparator.nullsLast(Comparator.<LocalTime>naturalOrder()));
 
@@ -46,12 +42,12 @@ public class RoomQueryService {
 	private final StationService stationService;
 	private final Clock clock;
 
-	/** 내가 참여 중인 회식 (나간 회식·삭제한 회식 제외) */
+	/** 나간 회식과 삭제한 회식은 제외 */
 	public List<MyRoomResponse> getMyRooms(Long userId, RoomListFilter filter) {
 		LocalDate today = LocalDate.now(clock);
-		// 진행 중끼리는 최근 참여순이다. 정렬이 안정적(stable)인 점을 이용해 먼저 최근 참여순으로 놓고 상태·날짜로 다시 정렬한다
+		// 안정 정렬이라, 먼저 최근 참여순으로 놓으면 상태·날짜로 다시 정렬해도 진행 중끼리는 최근 참여순 유지
 		return roomMemberRepository.findMyActiveMemberships(userId).stream()
-			// 참여 시각이 같으면 나중에 저장된 쪽(ID가 큰 쪽)을 최근으로 본다
+			// 참여 시각이 같으면 ID가 큰 쪽을 최근으로 처리
 			.sorted(Comparator.comparing(RoomMember::getJoinedAt).thenComparing(RoomMember::getId).reversed())
 			.filter(member -> matches(member, filter))
 			.map(member -> MyRoomResponse.of(member, RoomProgress.of(member.getRoom().confirmedDate(), today)))
@@ -59,10 +55,7 @@ public class RoomQueryService {
 			.toList();
 	}
 
-	/**
-	 * 회식 상세. 지금 참여 중인 사람만 본다.
-	 * 참여자가 아니면(나간 사람 포함) 회식이 있어도 404로 답해, 회식 ID만으로 회식이 있는지 알 수 없게 한다.
-	 */
+	/** 참여 중인 사람만 조회 가능, 아니면 404 */
 	public RoomDetailResponse getRoom(Long userId, Long roomId) {
 		Room room = roomRepository.findById(roomId)
 			.orElseThrow(() -> new RoomException(RoomErrorCode.ROOM_NOT_FOUND));
@@ -90,8 +83,8 @@ public class RoomQueryService {
 	}
 
 	/**
-	 * 같은 상태 안에서의 날짜 순서 키. 확정은 가까운 날짜부터(오름차순), 완료는 최근 날짜부터(내림차순)이므로
-	 * 완료는 날짜를 거꾸로 센 값을 쓴다. 진행 중은 날짜가 없어 모두 같은 키다 (앞에서 놓은 최근 참여순이 유지된다).
+	 * 확정은 가까운 날짜부터, 완료는 최근 날짜부터 정렬하는 키 (완료는 날짜를 음수로 변환).
+	 * 진행 중은 모두 같은 키라 최근 참여순 유지
 	 */
 	private static long dateKey(MyRoomResponse room) {
 		if (room.confirmedDate() == null) {
@@ -101,7 +94,7 @@ public class RoomQueryService {
 		return room.progress() == RoomProgress.DONE ? -epochDay : epochDay;
 	}
 
-	/** 집 근처역을 역 검색 결과와 같은 형식(같은 이름·지역 묶음)으로. 근처역이 없으면 null */
+	/** 역 검색 결과와 같은 형식(같은 이름·지역 묶음)으로 변환, 근처역이 없으면 null */
 	private StationSearchResponse homeStationOf(SubwayStation station) {
 		return station == null ? null : StationSearchResponse.of(stationService.groupOf(station));
 	}

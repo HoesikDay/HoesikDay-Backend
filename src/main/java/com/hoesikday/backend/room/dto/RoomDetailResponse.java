@@ -11,10 +11,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
-/**
- * 회식 상세 (참여자만 본다). 멤버 목록({@link RoomMemberResponse})은 모두에게 같고 집·회사가 없다.
- * 본인의 집·회사는 {@link MyRoomMemberResponse}(me)에만 있다.
- */
+/** 멤버 목록은 모두에게 같고 집·회사는 미포함, 본인의 집·회사는 me에만 포함 */
 @Schema(description = "회식 상세 (참여자만)")
 public record RoomDetailResponse(
 	@Schema(description = "회식 ID", example = "12")
@@ -26,7 +23,7 @@ public record RoomDetailResponse(
 	@Schema(description = "회식 종류", example = "OFFICIAL")
 	RoomType type,
 
-	@Schema(description = "초대 코드 (초대 링크 복사에 쓴다)", example = "K7MP3QXA")
+	@Schema(description = "초대 코드 (초대 링크 복사용)", example = "K7MP3QXA")
 	String code,
 
 	@Schema(description = "내가 방장인지 (설정 아이콘, 필수 지정 버튼 표시)", example = "true")
@@ -65,21 +62,21 @@ public record RoomDetailResponse(
 		nullable = true)
 	String confirmedPlaceName,
 
-	@Schema(description = "확정된 날짜 후보 ID (날짜 목록에서 확정 표시·확정하기 시트의 처음 선택에 쓴다). 확정 전이면 null",
+	@Schema(description = "확정된 날짜 후보 ID. 확정 전이면 null",
 		example = "7", nullable = true)
 	Long confirmedDateOptionId,
 
 	@Schema(description = "확정된 장소 후보 ID. 확정 전이면 null", example = "5", nullable = true)
 	Long confirmedVenueCandidateId,
 
-	@Schema(description = "확정 일시 (다시 확정했으면 마지막으로 확정한 일시). 확정 전이면 null",
+	@Schema(description = "마지막으로 확정한 일시. 확정 전이면 null",
 		example = "2026-12-08T10:15:30", nullable = true)
 	LocalDateTime confirmedAt,
 
 	@Schema(description = "지금 참여 중인 인원", example = "6")
 	int memberCount,
 
-	@Schema(description = "멤버 목록 (방장 먼저, 그다음 참여한 순서). 집·회사 정보는 없다")
+	@Schema(description = "멤버 목록 (방장 먼저, 그다음 참여한 순서), 집·회사 정보 미포함")
 	List<RoomMemberResponse> members,
 
 	@Schema(description = "이 회식의 내 정보 (하단 \"내 정보\" 영역, 본인 집 포함)")

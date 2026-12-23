@@ -9,11 +9,8 @@ import com.hoesikday.backend.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
-/**
- * 회식 상세 하단 "내 정보" 영역. 요청한 사람 본인의 것만 담는다 (토큰으로 누구인지 확인한 뒤 채운다).
- * 집 주소는 여기에만 있고 "나만 보여요"로 표시한다.
- */
-@Schema(description = "이 회식의 내 정보 (본인만 받는다, 집 포함)")
+/** 본인에게만 응답. 집 주소는 회식 응답 중 여기에만 포함 */
+@Schema(description = "이 회식의 내 정보 (본인에게만 응답, 집 포함)")
 public record MyRoomMemberResponse(
 	@Schema(description = "내 참여 ID", example = "1")
 	Long memberId,
@@ -38,10 +35,10 @@ public record MyRoomMemberResponse(
 	@Schema(description = "이 회식 회사의 짧은 지역 이름", example = "서울 강남구")
 	String officeArea,
 
-	@Schema(description = "참석하는지. 기본은 true(참석), 갑작스러운 사정으로 못 가면 false(\"불참\" 표시)", example = "true")
+	@Schema(description = "참석 여부 (기본값 true, false면 불참)", example = "true")
 	boolean attending,
 
-	@Schema(description = "이 회식에서 술을 마시는지", example = "true")
+	@Schema(description = "이 회식에서의 음주 여부", example = "true")
 	boolean drinks,
 
 	@Schema(description = "못 먹는 음식 (내 정보 값, 없으면 빈 목록)")
@@ -51,7 +48,7 @@ public record MyRoomMemberResponse(
 	String dietNote
 ) {
 
-	/** @param homeStation 집 근처역 묶음 (근처역이 없으면 null) */
+	/** homeStation: 집 근처역 묶음, 없으면 null */
 	public static MyRoomMemberResponse of(RoomMember me, StationSearchResponse homeStation) {
 		User user = me.getUser();
 		return new MyRoomMemberResponse(

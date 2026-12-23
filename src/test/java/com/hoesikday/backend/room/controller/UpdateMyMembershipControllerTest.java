@@ -32,7 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 이 회식의 내 정보(회사·술·참석) 변경 API를 실제 PostgreSQL 컨테이너와 함께 확인한다. */
+/** 이 회식의 내 정보(회사·술·참석) 변경 API를 실제 PostgreSQL 컨테이너로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -85,7 +85,7 @@ class UpdateMyMembershipControllerTest {
 			.andExpect(jsonPath("$.data.me.officeArea").value("성남시 분당구"))
 			.andExpect(jsonPath("$.data.me.drinks").value(false))
 			.andExpect(jsonPath("$.data.me.attending").value(false))
-			// 다른 멤버에게도 불참·술 안 마셔요로 보인다
+			// 다른 멤버에게도 불참·술 안 마셔요로 표시
 			.andExpect(jsonPath("$.data.members[1].attending").value(false))
 			.andExpect(jsonPath("$.data.members[1].drinks").value(false));
 

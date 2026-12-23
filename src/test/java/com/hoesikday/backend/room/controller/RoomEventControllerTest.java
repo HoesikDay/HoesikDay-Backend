@@ -55,10 +55,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * 회식방 실시간 구독(SSE)을 실제 PostgreSQL 컨테이너와 함께 확인한다.
- * <p>
- * MockMvc로 구독을 열어 두면 서버가 보내는 이벤트가 그 응답 본문에 쌓인다. 상태는 서비스로 바꾼다
- * (서비스 트랜잭션이 커밋되어야 이벤트가 나가므로, 테스트 메서드에는 트랜잭션을 걸지 않는다).
+ * 회식방 실시간 구독(SSE)을 실제 PostgreSQL 컨테이너로 확인. MockMvc로 구독하면 이벤트가 응답 본문에 누적.
+ * 서비스 트랜잭션이 커밋되어야 이벤트가 나가므로 테스트 메서드에는 트랜잭션 미사용
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -155,7 +153,7 @@ class RoomEventControllerTest {
 		roomConfirmationService.confirm(host.userId(), room.roomId(), dateOptionId, candidateId);
 		roomConfirmationService.cancel(host.userId(), room.roomId());
 
-		// 바꾼 사람 본인과 다른 탭에도 같은 순서로 간다
+		// 바꾼 본인과 다른 탭에도 같은 순서로 전송
 		String[] expected = {"CONNECTED", "ROOM_UPDATED", "ROOM_UPDATED", "MEMBERS_CHANGED", "DATE_OPTIONS_CHANGED",
 			"DATE_OPTIONS_CHANGED", "VENUE_CANDIDATES_CHANGED", "VENUE_CANDIDATES_CHANGED", "CONFIRMATION_CHANGED",
 			"CONFIRMATION_CHANGED"};
@@ -190,7 +188,7 @@ class RoomEventControllerTest {
 		CreateUserResponse newcomer = createUser("이과장");
 		roomService.join(newcomer.userId(), room.code(), JOIN);
 		roomService.leave(member.userId(), room.roomId());
-		// 나간 뒤의 변경은 나간 사람에게 가지 않는다
+		// 나간 뒤의 변경은 나간 사람에게 보내지 않음
 		UpdateRoomRequest rename = new UpdateRoomRequest();
 		rename.setTitle("연말 송년회");
 		roomService.update(host.userId(), room.roomId(), rename);
@@ -242,17 +240,14 @@ class RoomEventControllerTest {
 		assertThat(roomEventHub.connectionCount(room.roomId())).isEqualTo(1);
 	}
 
-	/**
-	 * 연결 시간이 다 되면 연결을 정상으로 닫는다. 서버 오류(ERROR 로그)로 끝나지 않는다.
-	 * 탭을 닫거나 새로고침한 연결도 서버는 바로 알 수 없어 결국 이 타임아웃으로 정리된다
-	 */
+	/** 연결 시간이 다 되면 서버 오류(ERROR 로그) 없이 정상 종료 */
 	@Test
 	@ExtendWith(OutputCaptureExtension.class)
 	void 연결_시간이_다_되면_오류_없이_연결을_닫고_목록에서_뺀다(CapturedOutput output) throws Exception {
 		MvcResult hostTab = subscribe(host, room);
 		assertThat(roomEventHub.connectionCount(room.roomId())).isEqualTo(1);
 
-		// 서블릿 컨테이너(Tomcat)가 타임아웃을 알리는 것과 같다
+		// 서블릿 컨테이너(Tomcat)의 타임아웃 알림과 동일
 		MockAsyncContext asyncContext = (MockAsyncContext) hostTab.getRequest().getAsyncContext();
 		for (AsyncListener listener : asyncContext.getListeners()) {
 			listener.onTimeout(new AsyncEvent(asyncContext));

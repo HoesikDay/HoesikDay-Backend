@@ -35,7 +35,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/** 초대 미리보기·참여 API를 실제 PostgreSQL 컨테이너와 함께 확인한다. */
+/** 초대 미리보기·참여 API를 실제 PostgreSQL 컨테이너로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -147,7 +147,7 @@ class InviteControllerTest {
 			{"name":"을지로 노가리","stationId":%d,"category":"PUB","pricePerPerson":28000}""".formatted(yeoksam));
 		addVenue(host.token(), "{\"restaurantId\":%d}".formatted(farAway));
 		jdbcTemplate.update("UPDATE date_options SET deleted_at = now() WHERE id = ?", deletedOption);
-		// 모두 투표해 둔다: 누가 어디에 투표했는지·표 수는 미리보기에 나오면 안 된다
+		// 투표한 사람과 표 수가 미리보기에 나오지 않는지 확인하기 위한 투표
 		jdbcTemplate.update("""
 			INSERT INTO venue_votes (venue_candidate_id, room_member_id, created_at)
 			SELECT c.id, m.id, now() FROM venue_candidates c JOIN room_members m ON m.room_id = c.room_id""");
@@ -161,13 +161,13 @@ class InviteControllerTest {
 			.andExpect(jsonPath("$.data.venueCandidates[0].category").value("MEAT"))
 			.andExpect(jsonPath("$.data.venueCandidates[0].station.stationId").value(yeoksam))
 			.andExpect(jsonPath("$.data.venueCandidates[0].station.name").value("역삼"))
-			// 직접 입력한 후보도 종류·역이 있다
+			// 직접 입력한 후보도 종류·역 포함
 			.andExpect(jsonPath("$.data.venueCandidates[1].name").value("을지로 노가리"))
 			.andExpect(jsonPath("$.data.venueCandidates[1].category").value("PUB"))
 			.andExpect(jsonPath("$.data.venueCandidates[1].station.stationId").value(yeoksam))
 			.andExpect(jsonPath("$.data.venueCandidates[2].name").value("제주 흑돼지"))
 			.andExpect(jsonPath("$.data.venueCandidates[2].station").doesNotExist())
-			// 사람 정보·표 수·금액·주소는 넣지 않는다
+			// 사람 정보·표 수·금액·주소는 미포함
 			.andExpect(jsonPath("$.data.venueCandidates[*].voteCount").isEmpty())
 			.andExpect(jsonPath("$.data.venueCandidates[*].voters").isEmpty())
 			.andExpect(jsonPath("$.data.venueCandidates[*].addedBy").isEmpty())
@@ -227,7 +227,7 @@ class InviteControllerTest {
 		assertThat(userOffice(guest.userId())).isEqualTo("경기도 성남시 분당구 정자일로 74");
 		assertThat(memberOf(guest.userId())).containsEntry("office_road_address", "경기도 성남시 분당구 정자일로 74");
 
-		// 다른 회식에 다른 회사로 참여해도 내 정보 회사는 그대로다
+		// 다른 회식에 다른 회사로 참여해도 내 정보 회사는 유지
 		CreateRoomResponse other = roomService.create(host.userId(), new CreateRoomRequest(RoomType.OFFICIAL, "송년회", HOST_OFFICE, TestAddresses.GANGNAM_KEY, LocalTime.of(19, 0), RoomDuration.TWO_HOURS, null, null));
 		join(guest.token(), other.code(), JOIN_SAME_OFFICE).andExpect(status().isCreated());
 		assertThat(userOffice(guest.userId())).isEqualTo("경기도 성남시 분당구 정자일로 74");
@@ -250,7 +250,7 @@ class InviteControllerTest {
 		join(guest.token(), room.code(), JOIN_SAME_OFFICE)
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("ROOM_409"));
-		// 방장도 이미 참여 중이다
+		// 방장도 이미 참여 중
 		join(host.token(), room.code(), JOIN_SAME_OFFICE).andExpect(status().isConflict());
 
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM room_members", Long.class)).isEqualTo(2);

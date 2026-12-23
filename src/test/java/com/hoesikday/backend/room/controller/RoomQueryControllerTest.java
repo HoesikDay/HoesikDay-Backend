@@ -34,7 +34,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 내 회식 목록·회식 상세 API를 실제 PostgreSQL 컨테이너와 함께 확인한다. */
+/** 내 회식 목록·회식 상세 API를 실제 PostgreSQL 컨테이너로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -109,7 +109,7 @@ class RoomQueryControllerTest {
 			.andExpect(jsonPath("$.data.me.drinks").value(false))
 			.andExpect(jsonPath("$.data.me.dietTags[*].code", contains("SEAFOOD")));
 
-		// 방장이 같은 API를 부르면 me에는 방장 정보가 들어간다
+		// 방장이 같은 API를 호출하면 me는 방장 정보
 		getRoom(host.token(), room.roomId())
 			.andExpect(jsonPath("$.data.host").value(true))
 			.andExpect(jsonPath("$.data.me.officeRoadAddress").value(GANGNAM_OFFICE))
@@ -130,7 +130,7 @@ class RoomQueryControllerTest {
 		getRoom(guest.token(), room.roomId()).andExpect(status().isOk());
 		jdbcTemplate.update("UPDATE room_members SET left_at = now() WHERE user_id = ?", guest.userId());
 		getRoom(guest.token(), room.roomId()).andExpect(status().isNotFound());
-		// 나간 사람은 멤버 수에서도 빠진다
+		// 나간 사람은 멤버 수에서도 제외
 		getRoom(host.token(), room.roomId()).andExpect(jsonPath("$.data.memberCount").value(1));
 
 		jdbcTemplate.update("UPDATE rooms SET deleted_at = now()");
