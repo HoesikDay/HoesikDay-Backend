@@ -9,6 +9,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -63,7 +64,7 @@ public class SpecialDayClient {
 		} catch (RestClientException e) {
 			// 예외 메시지에 인증키가 든 URL이 들어갈 수 있어 종류만 기록
 			throw new SpecialDayApiException("특일정보 API 호출 실패: " + e.getClass().getSimpleName()
-				+ " (원인: " + rootCauseName(e) + ")");
+				+ " (원인: " + NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName() + ")");
 		}
 		return parse(root, year, month);
 	}
@@ -125,13 +126,5 @@ public class SpecialDayClient {
 		} catch (DateTimeParseException e) {
 			throw new SpecialDayApiException("특일정보 API 날짜 형식이 다릅니다: " + locdate);
 		}
-	}
-
-	private static String rootCauseName(Throwable e) {
-		Throwable cause = e;
-		while (cause.getCause() != null) {
-			cause = cause.getCause();
-		}
-		return cause.getClass().getSimpleName();
 	}
 }

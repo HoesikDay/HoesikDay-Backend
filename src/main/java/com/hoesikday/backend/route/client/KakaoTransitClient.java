@@ -7,6 +7,7 @@ import com.hoesikday.backend.route.exception.RouteException;
 import java.util.List;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -64,7 +65,8 @@ public class KakaoTransitClient {
 			throw unavailable();
 		} catch (RestClientException e) {
 			// 예외 메시지·스택에 요청 정보가 들어갈 수 있어 종류만 기록
-			log.warn("카카오 대중교통 API 호출 실패: {} (원인: {})", e.getClass().getSimpleName(), rootCauseName(e));
+			log.warn("카카오 대중교통 API 호출 실패: {} (원인: {})", e.getClass().getSimpleName(),
+				NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName());
 			throw unavailable();
 		}
 
@@ -92,13 +94,5 @@ public class KakaoTransitClient {
 			return "";
 		}
 		return body.length() <= MAX_LOGGED_BODY ? body : body.substring(0, MAX_LOGGED_BODY) + "...";
-	}
-
-	private static String rootCauseName(Throwable e) {
-		Throwable cause = e;
-		while (cause.getCause() != null) {
-			cause = cause.getCause();
-		}
-		return cause.getClass().getSimpleName();
 	}
 }

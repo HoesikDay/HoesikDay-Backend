@@ -8,6 +8,7 @@ import com.hoesikday.backend.address.exception.AddressException;
 import java.util.List;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
@@ -65,7 +66,8 @@ public class JusoClient {
 				.body(JusoSearchApiResponse.class);
 		} catch (RestClientException e) {
 			// 예외 메시지·스택에 요청 정보가 들어갈 수 있어 종류만 기록
-			log.warn("주소 검색 API 호출 실패: {} (원인: {})", e.getClass().getSimpleName(), rootCauseName(e));
+			log.warn("주소 검색 API 호출 실패: {} (원인: {})", e.getClass().getSimpleName(),
+				NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName());
 			throw new AddressException(AddressErrorCode.ADDRESS_SEARCH_UNAVAILABLE);
 		}
 
@@ -116,13 +118,5 @@ public class JusoClient {
 
 	private static String blankToNull(String value) {
 		return value == null || value.isBlank() ? null : value;
-	}
-
-	private static String rootCauseName(Throwable e) {
-		Throwable cause = e;
-		while (cause.getCause() != null) {
-			cause = cause.getCause();
-		}
-		return cause.getClass().getSimpleName();
 	}
 }
