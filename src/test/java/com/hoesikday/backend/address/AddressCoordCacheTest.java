@@ -25,10 +25,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
-/**
- * 주소 좌표 캐시. 다른 테스트는 캐시를 끄고 돌므로(application-default.yaml) 여기서만 운영과 같은 Caffeine으로 켠다.
- * 캐시는 테스트끼리 공유되므로 매번 비운다.
- */
+/** 다른 테스트는 캐시를 끄므로 여기서만 운영과 같은 Caffeine 사용, 테스트마다 비움 */
 @SpringBootTest(properties = "spring.cache.type=caffeine")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -63,7 +60,7 @@ class AddressCoordCacheTest {
 		assertThat(GeoPoints.latitude(second)).isCloseTo(37.50002, NEAR);
 		assertThat(GeoPoints.longitude(second)).isCloseTo(127.03651, NEAR);
 		assertThat(second.equalsExact(first)).isTrue();
-		// 꺼낼 때마다 새 Point: 한 요청이 Point를 바꿔도 다른 요청에 퍼지지 않는다
+		// 꺼낼 때마다 새 Point: 한 요청이 Point를 바꿔도 다른 요청에 영향 없음
 		assertThat(second).isNotSameAs(first);
 	}
 

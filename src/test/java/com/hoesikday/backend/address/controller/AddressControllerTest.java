@@ -27,7 +27,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 주소 검색 API. 행안부 호출(JusoClient)은 가짜로 바꾸고, 요청부터 JSON 응답까지 확인한다. 토큰 없이 호출한다. */
+/** 행안부 호출(JusoClient)만 가짜로 바꾸고 요청부터 JSON 응답까지 토큰 없이 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)

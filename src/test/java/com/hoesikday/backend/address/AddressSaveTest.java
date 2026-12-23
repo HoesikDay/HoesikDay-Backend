@@ -30,16 +30,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/**
- * 집·회사 주소 저장: 주소 식별값(addressKey)으로 좌표를 조회해 위도·경도로 저장하는지 확인한다.
- * 행안부는 가짜(FakeJusoCoordConfiguration)이고, UTM-K → 위도·경도 변환은 테스트 DB(PostGIS)에서 실제로 한다.
- */
+/** 행안부는 가짜, UTM-K → 위도·경도 변환은 테스트 DB(PostGIS) 사용 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class AddressSaveTest {
 
-	/** 테헤란로 152 실제 좌표 (UTM-K 실제 응답을 PostGIS로 바꾼 값) */
+	/** 테헤란로 152 실제 좌표 (UTM-K 실제 응답을 PostGIS로 변환한 값) */
 	private static final double GANGNAM_LAT = 37.50002;
 	private static final double GANGNAM_LNG = 127.03651;
 
@@ -159,7 +156,7 @@ class AddressSaveTest {
 			{"officeRoadAddress":"%s","officeAddressKey":"%s"}""".formatted(GANGNAM, NO_COORD_KEY))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("ADDRESS_400_2"));
-		// 이름과 함께 보내도 주소 좌표를 못 찾으면 이름도 바뀌지 않는다
+		// 이름과 함께 보내도 주소 좌표를 못 찾으면 이름도 유지
 		updateMyInfo(token, """
 			{"name":"김과장","homeRoadAddress":"%s","homeAddressKey":"%s"}""".formatted(GANGNAM, DOWN_KEY))
 			.andExpect(status().isServiceUnavailable())
@@ -189,7 +186,7 @@ class AddressSaveTest {
 		assertThat(fakeJusoCoordClient.calls()).isEqualTo(1);
 		assertLocation("SELECT ST_Y(office_location::geometry) AS lat, ST_X(office_location::geometry) AS lng FROM rooms",
 			GANGNAM_LAT, GANGNAM_LNG);
-		// 내 정보 회사가 비어 있었으므로 회식 회사로 채운다 (좌표 포함)
+		// 내 정보 회사가 비어 있어 회식 회사로 저장 (좌표 포함)
 		myInfo(host).andExpect(jsonPath("$.data.officeAddressKey").value(GANGNAM_KEY));
 
 		mockMvc.perform(get("/api/rooms/invite/" + code))

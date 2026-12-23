@@ -3,21 +3,12 @@ package com.hoesikday.backend.address;
 import java.util.Map;
 
 /**
- * 도로명 주소에서 화면에 짧게 보여줄 지역 이름("서울 강남구")을 만든다. 홈 목록·초대 미리보기의 "OO 출발"에 쓴다.
- * <p>
- * 동 이름을 따로 저장하지 않기로 해서, 저장된 도로명 주소(행안부 주소 검색의 roadAddr)를 잘라 만든다.
- * 시·도 다음 칸이 지역마다 달라서 규칙을 나눈다.
- * <ul>
- *   <li>특별시·광역시: 시·도 줄임 + 구/군 → "서울 강남구", "부산 기장군"</li>
- *   <li>도 + 구가 있는 시: 시 + 구 → "성남시 분당구" (시 이름만으로 어느 도인지 알 수 있고, 세 칸이면 길다)</li>
- *   <li>도 + 구가 없는 시·군: 시·도 줄임 + 시/군 → "경기 화성시", "경기 가평군"</li>
- *   <li>세종특별자치시: 아래에 구가 없다 → "세종시"</li>
- * </ul>
- * 규칙에 맞지 않는 주소는 앞의 두 칸을 그대로 쓴다. 화면 표시용이라 계산에는 쓰지 않는다.
+ * 도로명 주소 → 화면용 짧은 지역 이름.
+ * 특별시·광역시 "서울 강남구", 구가 있는 시 "성남시 분당구", 구가 없는 시·군 "경기 화성시", 세종 "세종시".
+ * 규칙에 맞지 않는 주소는 앞의 두 칸을 그대로 사용
  */
 public final class AddressAreas {
 
-	/** 행안부 주소의 시·도 이름 → 화면에 쓰는 짧은 이름 */
 	private static final Map<String, String> SIDO_SHORT_NAMES = Map.ofEntries(
 		Map.entry("서울특별시", "서울"),
 		Map.entry("부산광역시", "부산"),
@@ -42,10 +33,7 @@ public final class AddressAreas {
 	private AddressAreas() {
 	}
 
-	/**
-	 * @param roadAddress 도로명 주소 (예: "서울특별시 강남구 테헤란로 152")
-	 * @return 짧은 지역 이름 (예: "서울 강남구"). 주소가 null이거나 비어 있으면 null
-	 */
+	/** 주소가 null이거나 비어 있으면 null */
 	public static String of(String roadAddress) {
 		if (roadAddress == null || roadAddress.isBlank()) {
 			return null;
@@ -64,11 +52,9 @@ public final class AddressAreas {
 		}
 		String second = parts[1];
 		boolean province = sido.endsWith("도");
-		// 도 아래 구가 있는 시: "경기도 성남시 분당구 …" → "성남시 분당구"
 		if (province && second.endsWith("시") && parts.length >= 3 && parts[2].endsWith("구")) {
 			return second + " " + parts[2];
 		}
-		// 특별시·광역시의 구/군, 도의 시/군
 		if (second.endsWith("구") || second.endsWith("군") || (province && second.endsWith("시"))) {
 			return shortSido + " " + second;
 		}

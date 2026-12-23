@@ -20,7 +20,7 @@ public record AddressResponse(
 	@Schema(description = "우편번호", example = "06236")
 	String zipCode,
 
-	@Schema(description = "주소 식별값. 집·회사 주소로 저장할 때 이 값을 보낸다 (서버가 좌표를 조회한다)",
+	@Schema(description = "주소 식별값 (집·회사 주소 저장 시 전송)",
 		example = "1168010100-116803122010-0-152-0")
 	String addressKey
 ) {
