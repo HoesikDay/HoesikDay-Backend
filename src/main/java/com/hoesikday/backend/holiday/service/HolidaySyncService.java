@@ -21,11 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 특일정보 API로 한 해의 공휴일을 holidays 테이블에 맞춘다.
- * <p>
- * 열두 달을 <b>모두 받은 뒤에만</b> DB를 바꾼다. 중간에 한 달이라도 실패하면 아무것도 바꾸지 않고 기존 데이터를 그대로 둔다
- * (외부 API 장애로 공휴일이 사라지면 달력과 막차가 함께 틀린다).
- * API 호출은 트랜잭션 밖에서 하고, DB 반영만 짧은 트랜잭션으로 한다: 외부 API를 기다리는 동안 DB 연결을 붙잡지 않는다.
+ * 특일정보 API로 한 해의 공휴일 갱신.
+ * 일부만 실패해도 공휴일이 사라지지 않도록, 열두 달을 모두 받은 뒤에만 DB 변경.
+ * API를 기다리는 동안 DB 연결을 잡지 않도록 DB 반영만 트랜잭션으로 처리
  */
 @Slf4j
 @Service
@@ -36,11 +34,7 @@ public class HolidaySyncService {
 	private final HolidayRepository holidayRepository;
 	private final TransactionTemplate transactionTemplate;
 
-	/**
-	 * 한 해의 공휴일을 받아 DB에 반영한다. 실패하면 기록만 남기고 기존 데이터를 유지한다.
-	 *
-	 * @return 반영했으면 true
-	 */
+	/** 반영했으면 true, 실패하면 로그만 남기고 기존 데이터 유지 */
 	public boolean sync(int year) {
 		if (!specialDayClient.hasServiceKey()) {
 			log.warn("특일정보 API 인증키가 없어 {}년 공휴일 갱신을 건너뜁니다. .env의 DATA_GO_KR_SERVICE_KEY를 확인하세요.", year);
@@ -61,9 +55,9 @@ public class HolidaySyncService {
 		return true;
 	}
 
-	/** 같은 날 공휴일이 겹치면(예: 어린이날 + 부처님오신날) 이름을 합친다. 날짜가 PK라 한 행만 둘 수 있다 */
+	/** 날짜가 PK라 한 행만 저장할 수 있어, 같은 날 겹치는 공휴일은 이름 병합 */
 	static Map<LocalDate, String> mergeSameDate(List<SpecialDay> days) {
-		// 이름을 처음 나온 순서대로, 중복 없이 모은 뒤 합친다 (같은 이름이 여러 번 와도 한 번만)
+		// 같은 이름은 한 번만, 처음 나온 순서대로 병합
 		Map<LocalDate, Set<String>> names = days.stream().collect(Collectors.groupingBy(SpecialDay::date,
 			TreeMap::new, Collectors.mapping(SpecialDay::name, Collectors.toCollection(LinkedHashSet::new))));
 		Map<LocalDate, String> merged = new TreeMap<>();
@@ -71,7 +65,7 @@ public class HolidaySyncService {
 		return merged;
 	}
 
-	/** 그 해의 holidays를 받은 목록과 같게 만든다: 새 날은 추가, 이름이 바뀐 날은 수정, 빠진 날(취소된 임시공휴일 등)은 삭제 */
+	/** 새 날은 추가, 이름이 바뀐 날은 수정, 빠진 날(취소된 임시공휴일 등)은 삭제 */
 	private void replaceYear(int year, Map<LocalDate, String> holidays) {
 		Map<LocalDate, Holiday> existing = holidayRepository
 			.findByDateBetweenOrderByDateAsc(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)).stream()
@@ -86,7 +80,7 @@ public class HolidaySyncService {
 				holiday.changeName(trimmed);
 			}
 		});
-		// 남은 것은 이번 응답에 없는 날
+		// 이번 응답에 없는 날
 		holidayRepository.deleteAll(existing.values());
 	}
 }

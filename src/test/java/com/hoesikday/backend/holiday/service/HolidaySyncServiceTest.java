@@ -22,7 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** 공휴일 갱신이 DB를 받은 목록과 같게 맞추고, 실패하면 기존 데이터를 지키는지 확인한다 (API는 가짜) */
+/** 갱신하면 DB가 받은 목록과 같아지고, 실패하면 기존 데이터를 유지하는지 확인 (API는 가짜) */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class HolidaySyncServiceTest {
@@ -58,7 +58,7 @@ class HolidaySyncServiceTest {
 			Map.entry("2026-05-05", "어린이날"),
 			Map.entry("2026-05-24", "부처님오신날"),
 			Map.entry("2026-05-25", "대체공휴일"),
-			// 6월 3일 임시공휴일은 응답에 없으므로 지운다
+			// 6월 3일 임시공휴일은 응답에 없으므로 삭제
 			Map.entry("2026-12-25", "기독탄신일"),
 			Map.entry("2027-01-01", "1월1일"));
 	}
