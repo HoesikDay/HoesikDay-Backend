@@ -1,5 +1,9 @@
 # 테스트 전용 설정. 테스트는 프로필을 지정하지 않아 default 프로필인 이 파일이 application.yaml보다 우선 적용
 spring:
+  kafka:
+    listener:
+      # 알림을 확인하는 테스트에서만 컨슈머를 직접 실행
+      auto-startup: false
   cache:
     # 저장된 좌표 재사용 같은 테스트가 캐시 덕분에 통과하지 않도록 비활성화.
     # 캐시 테스트(AddressCoordCacheTest, RouteCacheTest, SafeCacheRedisTest)에서만 redis 사용
@@ -9,6 +13,11 @@ holiday:
   sync:
     # .env에 키가 있어도 실제 특일정보 API를 호출하지 않도록 비활성화
     enabled: false
+
+notification:
+  retry:
+    initial-interval: 10ms
+    max-retries: 2
 
 web-push:
   # 알림 전송이 켜진 상태로 확인하기 위한 테스트 전용 VAPID 키 (운영 키 아님).

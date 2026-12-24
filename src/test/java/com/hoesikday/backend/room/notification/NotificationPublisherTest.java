@@ -125,7 +125,7 @@ class NotificationPublisherTest {
 	@AfterEach
 	void clear() {
 		reset(kafkaTemplate);
-		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations, notification_outbox CASCADE");
+		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations, notification_outbox, notification_deliveries CASCADE");
 	}
 
 	@Test

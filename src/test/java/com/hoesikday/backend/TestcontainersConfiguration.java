@@ -43,6 +43,7 @@ public class TestcontainersConfiguration {
 	@Bean
 	@ServiceConnection
 	KafkaContainer kafka() {
-		return new KafkaContainer("apache/kafka:4.4.0");
+		// 컨슈머를 켤 때마다 다른 컨슈머를 기다리는 시간(기본 3초) 제거
+		return new KafkaContainer("apache/kafka:4.4.0").withEnv("KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS", "0");
 	}
 }

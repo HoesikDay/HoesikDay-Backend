@@ -27,4 +27,8 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
 		JOIN FETCH r.confirmedVenue
 		WHERE r.remindedAt IS NULL AND d.date BETWEEN :from AND :to""")
 	List<Room> findConfirmedNotReminded(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+	/** 리마인드할 회식을 고르는 동안 한 서버만 진행. 다른 서버가 고르는 중이면 false, 트랜잭션이 끝나면 자동 해제 */
+	@Query(value = "SELECT pg_try_advisory_xact_lock(hashtext('room_remind'))", nativeQuery = true)
+	boolean tryLockForRemind();
 }

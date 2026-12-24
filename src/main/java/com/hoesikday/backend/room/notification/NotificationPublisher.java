@@ -1,6 +1,7 @@
 package com.hoesikday.backend.room.notification;
 
 import com.hoesikday.backend.room.entity.NotificationOutbox;
+import com.hoesikday.backend.room.repository.NotificationDeliveryRepository;
 import com.hoesikday.backend.room.repository.NotificationOutboxRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -31,10 +32,11 @@ public class NotificationPublisher {
 	static final int BATCH_SIZE = 10;
 	/** 한 묶음이 가장 오래 걸리는 시간(delivery.timeout 5초 × 10건)보다 길게 설정 */
 	static final Duration CLAIM = Duration.ofMinutes(1);
-	/** 발행이 끝난 알림의 보관 기간 */
+	/** 발행이 끝난 알림과 처리 기록의 보관 기간 */
 	static final Duration RETENTION = Duration.ofDays(7);
 
 	private final NotificationOutboxRepository outboxRepository;
+	private final NotificationDeliveryRepository deliveryRepository;
 	private final KafkaTemplate<String, String> kafkaTemplate;
 	private final KafkaAdmin kafkaAdmin;
 	private final JsonMapper jsonMapper;
@@ -46,9 +48,10 @@ public class NotificationPublisher {
 	private volatile boolean failing;
 
 	public NotificationPublisher(NotificationOutboxRepository outboxRepository,
-		KafkaTemplate<String, String> kafkaTemplate, KafkaAdmin kafkaAdmin, JsonMapper jsonMapper, Clock clock,
-		PlatformTransactionManager transactionManager) {
+		NotificationDeliveryRepository deliveryRepository, KafkaTemplate<String, String> kafkaTemplate, KafkaAdmin kafkaAdmin,
+		JsonMapper jsonMapper, Clock clock, PlatformTransactionManager transactionManager) {
 		this.outboxRepository = outboxRepository;
+		this.deliveryRepository = deliveryRepository;
 		this.kafkaTemplate = kafkaTemplate;
 		this.kafkaAdmin = kafkaAdmin;
 		this.jsonMapper = jsonMapper;
@@ -66,8 +69,10 @@ public class NotificationPublisher {
 
 	@Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")
 	public void deleteOld() {
-		int deleted = outboxRepository.deletePublishedBefore(LocalDateTime.now(clock).minus(RETENTION));
-		log.info("발행이 끝난 알림 {}건을 정리했습니다.", deleted);
+		LocalDateTime before = LocalDateTime.now(clock).minus(RETENTION);
+		int published = outboxRepository.deletePublishedBefore(before);
+		int delivered = deliveryRepository.deleteCreatedBefore(before);
+		log.info("오래된 알림 {}건과 처리 기록 {}건을 정리했습니다.", published, delivered);
 	}
 
 	/** 발행한 알림 수 */

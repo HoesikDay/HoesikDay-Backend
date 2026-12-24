@@ -1,10 +1,8 @@
 package com.hoesikday.backend.room.notification;
 
-import static org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT;
 import static org.springframework.transaction.event.TransactionPhase.BEFORE_COMMIT;
 
 import com.hoesikday.backend.push.service.PushMessage;
-import com.hoesikday.backend.push.service.PushSender;
 import com.hoesikday.backend.room.entity.NotificationOutbox;
 import com.hoesikday.backend.room.entity.NotificationType;
 import com.hoesikday.backend.room.entity.Room;
@@ -22,7 +20,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -31,9 +28,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 회식 웹 푸시 알림: 확정·변경·취소, 시작 3시간 전 리마인드.
- * 느린 푸시 서버 호출은 PushSender의 전용 스레드에서 처리, 알림이 실패해도 확정 요청은 성공
+ * 여기서는 보낼 알림을 저장만 하고, 전송은 NotificationPublisher → Kafka → NotificationConsumer 순서로 처리
  */
-@Slf4j
 @Component
 public class RoomPushNotifier {
 
@@ -44,17 +40,14 @@ public class RoomPushNotifier {
 	private final RoomRepository roomRepository;
 	private final RoomMemberRepository roomMemberRepository;
 	private final NotificationOutboxRepository outboxRepository;
-	private final PushSender pushSender;
 	private final Clock clock;
 	private final TransactionTemplate transaction;
 
 	public RoomPushNotifier(RoomRepository roomRepository, RoomMemberRepository roomMemberRepository,
-		NotificationOutboxRepository outboxRepository, PushSender pushSender, Clock clock,
-		PlatformTransactionManager transactionManager) {
+		NotificationOutboxRepository outboxRepository, Clock clock, PlatformTransactionManager transactionManager) {
 		this.roomRepository = roomRepository;
 		this.roomMemberRepository = roomMemberRepository;
 		this.outboxRepository = outboxRepository;
-		this.pushSender = pushSender;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactionManager);
 	}
@@ -62,29 +55,12 @@ public class RoomPushNotifier {
 	public record Notification(Long roomId, NotificationType type, List<Long> userIds, PushMessage message) {
 	}
 
-	/** 확정과 같은 트랜잭션에 알림 저장, 저장에 실패하면 확정도 함께 취소 */
+	/** 확정·취소한 사람을 제외한 멤버의 알림을 확정과 같은 트랜잭션에 저장, 저장에 실패하면 확정도 함께 취소 */
 	@TransactionalEventListener(phase = BEFORE_COMMIT)
 	public void saveConfirmationChanged(RoomConfirmationChangedEvent event) {
 		Notification notification = confirmationNotification(event);
 		if (notification != null) {
 			save(notification);
-		}
-	}
-
-	/**
-	 * 확정·취소한 사람을 제외한 멤버에게 커밋 뒤 전송.
-	 * 확정한 트랜잭션의 영속성 컨텍스트가 아직 열려 있어 회식과 확정 날짜·장소를 그대로 조회 가능
-	 */
-	@TransactionalEventListener(phase = AFTER_COMMIT)
-	public void onConfirmationChanged(RoomConfirmationChangedEvent event) {
-		try {
-			Notification notification = confirmationNotification(event);
-			if (notification != null) {
-				pushSender.send(notification.userIds(), notification.message());
-			}
-		} catch (RuntimeException e) {
-			// 커밋 뒤에 예외를 던지면 확정은 됐는데 응답만 500이 되므로 로그만 기록
-			log.warn("회식 {} 확정 알림을 보내지 못했습니다.", event.roomId(), e);
 		}
 	}
 
@@ -95,18 +71,18 @@ public class RoomPushNotifier {
 	}
 
 	/**
-	 * 중복 발송을 막기 위해 처리 일시를 먼저 저장하므로, 전송에 실패해도 재전송 없음.
-	 * 보낸 알림은 테스트 확인용으로 반환
+	 * 처리 일시와 알림을 한 트랜잭션에 저장해 한 번만 전송.
+	 * 저장한 알림은 테스트 확인용으로 반환
 	 */
 	public List<Notification> remind(LocalDateTime now) {
-		List<Notification> due = transaction.execute(status -> markDue(now));
-		for (Notification notification : due) {
-			pushSender.send(notification.userIds(), notification.message());
-		}
-		return due;
+		return transaction.execute(status -> markDue(now));
 	}
 
 	private List<Notification> markDue(LocalDateTime now) {
+		// 서버가 여러 대여도 같은 리마인드를 두 번 저장하지 않도록 한 서버만 진행
+		if (!roomRepository.tryLockForRemind()) {
+			return List.of();
+		}
 		LocalDate today = now.toLocalDate();
 		List<Notification> due = new ArrayList<>();
 		// 3시간 안에 시작하는 회식의 날짜는 오늘 또는 내일 (자정 넘어 시작)
@@ -181,6 +157,10 @@ public class RoomPushNotifier {
 	}
 
 	private static PushMessage message(Room room, String title, String body) {
-		return new PushMessage(title, body, "/meetings/" + room.getId(), "room-" + room.getId());
+		return message(room.getId(), title, body);
+	}
+
+	static PushMessage message(Long roomId, String title, String body) {
+		return new PushMessage(title, body, "/meetings/" + roomId, "room-" + roomId);
 	}
 }
