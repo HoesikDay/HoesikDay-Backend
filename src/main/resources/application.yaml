@@ -25,6 +25,24 @@ spring:
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      # Kafka가 꺼져 있어도 서버가 바로 켜지도록 토픽은 알림을 발행할 때 생성 (NotificationPublisher)
+      auto-create: false
+      operation-timeout: 5s
+    producer:
+      # 브로커가 저장한 것을 확인해야 발행 완료로 처리
+      acks: all
+      properties:
+        # Kafka가 꺼졌을 때 오래 기다리지 않도록 짧게 설정, 못 보낸 알림은 DB에 남아 다시 발행
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
+
+  task:
+    scheduling:
+      pool:
+        # 기본값 1이면 Kafka를 기다리는 동안 SSE heartbeat와 리마인드가 늦어짐
+        size: 4
 
   jpa:
     hibernate:

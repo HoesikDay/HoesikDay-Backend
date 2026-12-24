@@ -1,12 +1,16 @@
 package com.hoesikday.backend.room.notification;
 
 import static org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT;
+import static org.springframework.transaction.event.TransactionPhase.BEFORE_COMMIT;
 
 import com.hoesikday.backend.push.service.PushMessage;
 import com.hoesikday.backend.push.service.PushSender;
+import com.hoesikday.backend.room.entity.NotificationOutbox;
+import com.hoesikday.backend.room.entity.NotificationType;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.event.RoomConfirmationChangedEvent;
+import com.hoesikday.backend.room.repository.NotificationOutboxRepository;
 import com.hoesikday.backend.room.repository.RoomMemberRepository;
 import com.hoesikday.backend.room.repository.RoomRepository;
 import java.time.Clock;
@@ -39,20 +43,32 @@ public class RoomPushNotifier {
 
 	private final RoomRepository roomRepository;
 	private final RoomMemberRepository roomMemberRepository;
+	private final NotificationOutboxRepository outboxRepository;
 	private final PushSender pushSender;
 	private final Clock clock;
 	private final TransactionTemplate transaction;
 
 	public RoomPushNotifier(RoomRepository roomRepository, RoomMemberRepository roomMemberRepository,
-		PushSender pushSender, Clock clock, PlatformTransactionManager transactionManager) {
+		NotificationOutboxRepository outboxRepository, PushSender pushSender, Clock clock,
+		PlatformTransactionManager transactionManager) {
 		this.roomRepository = roomRepository;
 		this.roomMemberRepository = roomMemberRepository;
+		this.outboxRepository = outboxRepository;
 		this.pushSender = pushSender;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactionManager);
 	}
 
-	public record Notification(List<Long> userIds, PushMessage message) {
+	public record Notification(Long roomId, NotificationType type, List<Long> userIds, PushMessage message) {
+	}
+
+	/** 확정과 같은 트랜잭션에 알림 저장, 저장에 실패하면 확정도 함께 취소 */
+	@TransactionalEventListener(phase = BEFORE_COMMIT)
+	public void saveConfirmationChanged(RoomConfirmationChangedEvent event) {
+		Notification notification = confirmationNotification(event);
+		if (notification != null) {
+			save(notification);
+		}
 	}
 
 	/**
@@ -107,7 +123,10 @@ public class RoomPushNotifier {
 				continue;
 			}
 			List<Long> attendees = recipients(room, RoomMember::isAttending);
-			due.add(new Notification(attendees, message(room, room.getTitle() + " 곧 시작해요", schedule(room))));
+			Notification notification = new Notification(room.getId(), NotificationType.REMIND, attendees,
+				message(room, room.getTitle() + " 곧 시작해요", schedule(room)));
+			save(notification);
+			due.add(notification);
 		}
 		return due;
 	}
@@ -125,7 +144,26 @@ public class RoomPushNotifier {
 			case CHANGED -> message(room, room.getTitle() + " 일정이 바뀌었어요", schedule(room));
 			case CANCELED -> message(room, room.getTitle() + " 확정이 취소됐어요", "날짜·장소 투표가 다시 열렸어요");
 		};
-		return new Notification(userIds, message);
+		NotificationType type = switch (event.change()) {
+			case CONFIRMED -> NotificationType.CONFIRMED;
+			case CHANGED -> NotificationType.CHANGED;
+			case CANCELED -> NotificationType.CANCELED;
+		};
+		return new Notification(room.getId(), type, userIds, message);
+	}
+
+	/** 받을 사람이 없으면 저장 생략 */
+	private void save(Notification notification) {
+		if (notification.userIds().isEmpty()) {
+			return;
+		}
+		outboxRepository.save(NotificationOutbox.builder()
+			.roomId(notification.roomId())
+			.type(notification.type())
+			.userIds(notification.userIds())
+			.title(notification.message().title())
+			.body(notification.message().body())
+			.build());
 	}
 
 	/** 참여 중인 멤버 중 조건에 맞는 사용자 ID */
