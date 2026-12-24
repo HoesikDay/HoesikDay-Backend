@@ -1,9 +1,9 @@
 package com.hoesikday.backend.room.dto;
 
 import com.hoesikday.backend.address.client.BuildingKey;
+import com.hoesikday.backend.address.service.LocatedAddress;
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomDuration;
-import com.hoesikday.backend.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Pattern;
@@ -31,10 +31,10 @@ public class UpdateRoomRequest {
 	private String title;
 
 	@Schema(description = "회식 회사 도로명 주소 (주소 검색 결과의 roadAddress)", example = "서울특별시 강남구 테헤란로 28",
-		maxLength = User.OFFICE_ADDRESS_MAX_LENGTH)
+		maxLength = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH)
 	@Pattern(regexp = ".*\\S.*", message = "회사 주소를 입력하세요.")
-	@Size(max = User.OFFICE_ADDRESS_MAX_LENGTH,
-		message = "회사 주소는 " + User.OFFICE_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
+	@Size(max = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH,
+		message = "회사 주소는 " + LocatedAddress.ROAD_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
 	private String officeRoadAddress;
 
 	@Schema(description = "회식 회사 주소 식별값 (주소 검색 결과의 addressKey), officeRoadAddress와 함께 전송", example = "1168010100-116803122010-0-152-0")

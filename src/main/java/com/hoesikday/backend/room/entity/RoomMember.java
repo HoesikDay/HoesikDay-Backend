@@ -76,7 +76,7 @@ public class RoomMember {
 	private boolean required;
 
 	/** 이 회식에서 출발하는 회사, 회식마다 다를 수 있음 */
-	@Column(name = "office_road_address", length = 200, nullable = false)
+	@Column(name = "office_road_address", length = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH, nullable = false)
 	private String officeRoadAddress;
 
 	/** 주소 검색 결과의 addressKey. 예전 데이터는 null 가능 */

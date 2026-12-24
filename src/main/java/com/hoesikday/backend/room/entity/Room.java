@@ -82,7 +82,7 @@ public class Room extends BaseTimeEntity {
 	@Column(name = "title", length = 40, nullable = false)
 	private String title;
 
-	@Column(name = "office_road_address", length = 200, nullable = false)
+	@Column(name = "office_road_address", length = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH, nullable = false)
 	private String officeRoadAddress;
 
 	/** 주소 검색 결과의 addressKey. 예전 데이터는 null 가능 */

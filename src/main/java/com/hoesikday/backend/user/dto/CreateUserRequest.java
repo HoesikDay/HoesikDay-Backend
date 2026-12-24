@@ -1,6 +1,7 @@
 package com.hoesikday.backend.user.dto;
 
 import com.hoesikday.backend.address.client.BuildingKey;
+import com.hoesikday.backend.address.service.LocatedAddress;
 import jakarta.validation.constraints.Pattern;
 import com.hoesikday.backend.user.entity.DietTag;
 import com.hoesikday.backend.user.entity.User;
@@ -22,8 +23,9 @@ public record CreateUserRequest(
 	Long homeStationId,
 
 	@Schema(description = "집 도로명 주소", nullable = true,
-		example = "서울특별시 동작구 동작대로 12-5", maxLength = User.OFFICE_ADDRESS_MAX_LENGTH)
-	@Size(max = User.OFFICE_ADDRESS_MAX_LENGTH, message = "집 주소는 " + User.OFFICE_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
+		example = "서울특별시 동작구 동작대로 12-5", maxLength = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH)
+	@Size(max = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH,
+		message = "집 주소는 " + LocatedAddress.ROAD_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
 	String homeRoadAddress,
 
 	@Schema(description = "집 주소 식별값 (addressKey)", nullable = true,
@@ -32,8 +34,9 @@ public record CreateUserRequest(
 	String homeAddressKey,
 
 	@Schema(description = "회사 도로명 주소", nullable = true,
-		example = "서울특별시 강남구 테헤란로 152", maxLength = User.OFFICE_ADDRESS_MAX_LENGTH)
-	@Size(max = User.OFFICE_ADDRESS_MAX_LENGTH, message = "회사 주소는 " + User.OFFICE_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
+		example = "서울특별시 강남구 테헤란로 152", maxLength = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH)
+	@Size(max = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH,
+		message = "회사 주소는 " + LocatedAddress.ROAD_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
 	String officeRoadAddress,
 
 	@Schema(description = "회사 주소 식별값 (addressKey)", nullable = true,

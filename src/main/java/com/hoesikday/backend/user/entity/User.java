@@ -54,9 +54,6 @@ public class User extends BaseTimeEntity {
 
 	public static final int DIET_NOTE_MAX_LENGTH = 100;
 
-	/** rooms·room_members의 회사 주소도 같은 길이 */
-	public static final int OFFICE_ADDRESS_MAX_LENGTH = 200;
-
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -77,7 +74,7 @@ public class User extends BaseTimeEntity {
 	private HomeType homeType;
 
 	/** 집 도로명 주소 (homeType = ADD일 때), 본인에게만 공개 */
-	@Column(name = "home_road_address", length = 200)
+	@Column(name = "home_road_address", length = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH)
 	private String homeRoadAddress;
 
 	/** 주소 검색 결과의 addressKey. 같은 주소를 다시 보낼 때 저장된 좌표를 재사용하는 용도 */
@@ -107,7 +104,7 @@ public class User extends BaseTimeEntity {
 	 * 다음 회식에 미리 채우는 기본값. 이동 시간은 회식별 회사(RoomMember.officeRoadAddress)로 계산.
 	 * 비어 있을 때만 회식의 회사로 저장, 이후에는 내 정보 수정에서만 변경
 	 */
-	@Column(name = "office_road_address", length = OFFICE_ADDRESS_MAX_LENGTH)
+	@Column(name = "office_road_address", length = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH)
 	private String officeRoadAddress;
 
 	/** 주소 검색 결과의 addressKey. 예전 데이터는 주소가 있어도 null 가능 */
@@ -150,9 +147,7 @@ public class User extends BaseTimeEntity {
 	public void chooseHomeStation(SubwayStation station) {
 		this.homeType = HomeType.STA;
 		this.homeStation = requireNonNull(station, "station은 필수입니다.");
-		this.homeRoadAddress = null;
-		this.homeAddressKey = null;
-		this.homeLocation = null;
+		clearHomeAddress();
 	}
 
 	/** 집을 주소로 변경, 근처역은 삭제 */
@@ -167,6 +162,10 @@ public class User extends BaseTimeEntity {
 	public void clearHome() {
 		this.homeType = HomeType.STA;
 		this.homeStation = null;
+		clearHomeAddress();
+	}
+
+	private void clearHomeAddress() {
 		this.homeRoadAddress = null;
 		this.homeAddressKey = null;
 		this.homeLocation = null;

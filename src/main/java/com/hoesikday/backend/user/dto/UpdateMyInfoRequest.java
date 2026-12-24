@@ -1,6 +1,7 @@
 package com.hoesikday.backend.user.dto;
 
 import com.hoesikday.backend.address.client.BuildingKey;
+import com.hoesikday.backend.address.service.LocatedAddress;
 import com.hoesikday.backend.user.entity.DietTag;
 import com.hoesikday.backend.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -34,8 +35,9 @@ public class UpdateMyInfoRequest {
 
 	/** 집 삭제는 homeStationId에 null 전송 */
 	@Schema(description = "집 도로명 주소", example = "서울특별시 동작구 동작대로 12-5",
-		maxLength = User.OFFICE_ADDRESS_MAX_LENGTH)
-	@Size(max = User.OFFICE_ADDRESS_MAX_LENGTH, message = "집 주소는 " + User.OFFICE_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
+		maxLength = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH)
+	@Size(max = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH,
+		message = "집 주소는 " + LocatedAddress.ROAD_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
 	private String homeRoadAddress;
 
 	@Schema(description = "집 주소 식별값 (addressKey)", example = "1159010700-115903005007-0-12-5")
@@ -54,10 +56,11 @@ public class UpdateMyInfoRequest {
 	private Boolean drinks;
 
 	/** 삭제할 수 없는 항목이라 Optional 미사용, null이면 유지 */
-	@Schema(description = "회사 도로명 주소", example = "서울특별시 강남구 테헤란로 152", maxLength = User.OFFICE_ADDRESS_MAX_LENGTH)
+	@Schema(description = "회사 도로명 주소", example = "서울특별시 강남구 테헤란로 152",
+		maxLength = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH)
 	@Pattern(regexp = ".*\\S.*", message = "회사 주소를 입력하세요.")
-	@Size(max = User.OFFICE_ADDRESS_MAX_LENGTH,
-		message = "회사 주소는 " + User.OFFICE_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
+	@Size(max = LocatedAddress.ROAD_ADDRESS_MAX_LENGTH,
+		message = "회사 주소는 " + LocatedAddress.ROAD_ADDRESS_MAX_LENGTH + "자 이하여야 합니다.")
 	private String officeRoadAddress;
 
 	@Schema(description = "회사 주소 식별값 (addressKey)", example = "1168010100-116803122010-0-152-0")
