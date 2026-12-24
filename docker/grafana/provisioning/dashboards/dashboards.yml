@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: hoesikday
+    type: file
+    # 화면에서 바꾼 내용은 저장되지 않으므로 JSON 파일로 반영
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
