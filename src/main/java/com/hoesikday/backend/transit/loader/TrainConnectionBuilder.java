@@ -17,9 +17,6 @@ import java.util.Set;
  */
 final class TrainConnectionBuilder {
 
-	/** 연속 정차 사이가 이보다 길면 다른 운행으로 구분 (같은 번호를 하루에 재사용하는 경우) */
-	private static final int MAX_GAP_SECONDS = 30 * 60;
-
 	private TrainConnectionBuilder() {
 	}
 
@@ -71,14 +68,17 @@ final class TrainConnectionBuilder {
 		return new Result(connections, dropped, trip);
 	}
 
-	/** 같은 열차 번호라도 시간이 크게 벌어지면 다른 운행으로 구분, 연달아 나온 같은 역은 한 정차로 병합 */
+	/**
+	 * 같은 열차 번호라도 시간이 크게 벌어지면 다른 운행으로 구분, 연달아 나온 같은 역은 한 정차로 병합.
+	 * RideEdgeBuilder와 달리 도착·출발 시각을 구분해 계산하므로 메서드를 따로 유지
+	 */
 	private static List<List<Visit>> splitRuns(List<Visit> visits) {
 		List<List<Visit>> runs = new ArrayList<>();
 		List<Visit> current = new ArrayList<>();
 		for (Visit visit : visits) {
 			if (!current.isEmpty()) {
 				Visit last = current.getLast();
-				if (visit.arrival() - last.departure() > MAX_GAP_SECONDS) {
+				if (visit.arrival() - last.departure() > RideEdgeBuilder.MAX_GAP_SECONDS) {
 					runs.add(current);
 					current = new ArrayList<>();
 				} else if (visit.stationId() == last.stationId()) {

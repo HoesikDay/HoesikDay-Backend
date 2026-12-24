@@ -23,7 +23,7 @@ final class RideEdgeBuilder {
 	private static final int SERVICE_DAY_START = 3 * 3600;
 
 	/** 연속 정차 사이가 이보다 길면 다른 운행으로 구분 (같은 번호를 하루에 재사용하는 경우) */
-	private static final int MAX_GAP_SECONDS = 30 * 60;
+	static final int MAX_GAP_SECONDS = 30 * 60;
 
 	/**
 	 * 건너뛴 구간을 찾을 때 한 열차에서 확인할 정차 수.
