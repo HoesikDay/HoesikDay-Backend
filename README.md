@@ -16,6 +16,7 @@
 | 언어/프레임워크 | Java 25, Spring Boot 4.2, Spring Security, Spring Data JPA |
 | DB | PostgreSQL 17, PostGIS, pg_trgm |
 | 캐시 | Caffeine |
+| 모니터링 | Actuator, Prometheus, Grafana |
 | 테스트 | JUnit, Testcontainers |
 | 외부 API | 행정안전부 도로명주소, 카카오맵, 카카오모빌리티, 한국천문연구원 특일정보, 국가철도공단 |
 
@@ -158,4 +159,5 @@ docker compose와 Spring 서버가 모두 프로젝트 루트의 `.env`를 읽�
 | [도메인 규칙](docs/domain-rules.md) | 회사/집 정보, 권한, 투표, 확정, 실시간 반영, 알림 |
 | [데이터 적재](docs/data-loading.md) | 음식점, 지하철역, 지하철 구간 |
 | [부하 테스트](docs/load-test.md) | 실행 방법과 기준값 |
+| [모니터링](docs/monitoring.md) | 실행 방법, 지표 추가와 배포 시 주의사항 |
 | [CLAUDE.md](CLAUDE.md) | 코드 컨벤션과 작업 규칙 |

@@ -33,14 +33,15 @@ spring:
     caffeine:
       # address-coord: 주소 식별값 → 위도·경도. 건물 좌표는 거의 바뀌지 않아 하루 유지
       # taxi-fare: 확정 장소·내 집·출발 시각 → 카카오모빌리티 택시 요금. 출발 시각이 회식 종료 시각으로 고정이라 하루 유지
-      spec: maximumSize=10000,expireAfterWrite=1d
+      # recordStats: 적중률 지표 수집에 필요
+      spec: maximumSize=10000,expireAfterWrite=1d,recordStats
 
 hoesikday:
   cache:
     # transit-route: 출발·도착 좌표 → 카카오 대중교통 경로 (가는 길과 장소 탭 이동 시간이 공유).
     # 카카오 운영정책상 캐시를 최신 상태로 유지해야 해서 최대 하루.
     # 기능별 유효 시간은 코드에서 지정 (가는 길 1시간, 이동 시간 1일)
-    transit-route-spec: maximumSize=5000,expireAfterWrite=1d
+    transit-route-spec: maximumSize=5000,expireAfterWrite=1d,recordStats
 
 kakao-map:
   # 카카오맵 대중교통 경로 조회. 어드민 키가 아닌 REST API 키 사용.
@@ -111,6 +112,21 @@ web-push:
 cors:
   # 프론트 주소, 여러 개면 쉼표로 구분 (예: http://localhost:3000,https://hoesikday.com)
   allowed-origins: ${FRONTEND_ORIGIN:http://localhost:3000}
+
+management:
+  server:
+    # 지표에 서버 내부 정보가 있어 API와 포트 분리, 배포 시 외부에 열지 않을 것
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        # Prometheus에서 p95·p99를 계산하기 위한 구간별 횟수
+        http.server.requests: true
+        http.client.requests: true
 
 logging:
   level:

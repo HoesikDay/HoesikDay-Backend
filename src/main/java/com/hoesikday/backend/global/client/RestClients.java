@@ -1,5 +1,6 @@
 package com.hoesikday.backend.global.client;
 
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -22,8 +23,10 @@ public final class RestClients {
 		return RestClient.builder().requestFactory(requestFactory);
 	}
 
-	public static RestClient create(String baseUrl, Duration connectTimeout, Duration readTimeout) {
-		return builder(connectTimeout, readTimeout).baseUrl(baseUrl).build();
+	/** 호출 수·응답 시간·실패를 http.client.requests 지표로 기록. 태그에는 서버 주소와 경로만 포함되고 쿼리(좌표 등)는 제외 */
+	public static RestClient create(String baseUrl, Duration connectTimeout, Duration readTimeout,
+		ObservationRegistry observationRegistry) {
+		return builder(connectTimeout, readTimeout).baseUrl(baseUrl).observationRegistry(observationRegistry).build();
 	}
 
 	/**

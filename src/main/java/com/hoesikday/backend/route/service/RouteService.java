@@ -39,6 +39,7 @@ public class RouteService {
 	private final TransitRoutes transitRoutes;
 	private final KakaoQuota quota;
 	private final KakaoTaxiFares kakaoTaxiFares;
+	private final KakaoResultMetrics resultMetrics;
 	private final Clock clock;
 
 	public RoutesResponse getRoutes(Long userId, Long roomId, RouteDirection direction) {
@@ -66,9 +67,11 @@ public class RouteService {
 		if (departure != null && departure.isAfter(LocalDateTime.now(clock).plusMinutes(1))) {
 			try {
 				int fare = kakaoTaxiFares.fare(ends.from(), ends.to(), departure);
+				resultMetrics.kakao(Use.TAXI_FARE);
 				return new TaxiFareResponse(TaxiFare.withSurcharge(fare, boarding), TaxiFareSource.KAKAO);
 			} catch (RouteException ignored) {
 				// 택시비를 못 받아도 가는 길은 응답. 원인은 클라이언트·한도 카운터에서 이미 기록
+				resultMetrics.estimate(Use.TAXI_FARE);
 			}
 		} else if (departure != null) {
 			Optional<Integer> cached = kakaoTaxiFares.cached(ends.from(), ends.to(), departure);

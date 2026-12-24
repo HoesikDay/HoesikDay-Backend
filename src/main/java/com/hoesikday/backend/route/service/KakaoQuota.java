@@ -60,10 +60,14 @@ public class KakaoQuota {
 		return true;
 	}
 
-	/** 확인용 */
+	/** 오늘 사용한 건수 */
 	public synchronized int used(Use use) {
 		resetIfNewDay();
 		return used.getOrDefault(use, 0);
+	}
+
+	public int limit(Use use) {
+		return limits.get(use);
 	}
 
 	private void resetIfNewDay() {

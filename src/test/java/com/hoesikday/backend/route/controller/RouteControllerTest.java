@@ -40,6 +40,7 @@ import com.hoesikday.backend.user.service.UserService;
 import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
 import com.hoesikday.backend.vote.service.DateVoteService;
 import com.hoesikday.backend.vote.service.VenueVoteService;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -68,6 +69,9 @@ class RouteControllerTest {
 	private static final double NEAR = 0.0001;
 	private static final double GRILL_LAT = 37.5003;
 	private static final double GRILL_LNG = 127.0368;
+
+	@Autowired
+	private MeterRegistry meterRegistry;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -343,6 +347,29 @@ class RouteControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.taxi.source").value("ESTIMATE"));
 		assertThat(taxi.calls()).isEmpty();
+	}
+
+	@Test
+	void 택시비가_카카오_값인지_추정으로_대체됐는지_센다() throws Exception {
+		double kakaoBefore = results("KAKAO");
+		double estimateBefore = results("ESTIMATE");
+
+		routes(host.token(), "HOME");
+		assertThat(results("KAKAO") - kakaoBefore).isEqualTo(1);
+
+		// 다른 집이라 캐시가 아닌 새 호출이 실패
+		taxi.failAlways();
+		routes(pangyoHome.token(), "HOME");
+		assertThat(results("ESTIMATE") - estimateBefore).isEqualTo(1);
+
+		// 시작 시간이 없으면 처음부터 추정이라 제외
+		jdbcTemplate.update("UPDATE rooms SET time_start = NULL WHERE id = ?", room.roomId());
+		routes(host.token(), "HOME");
+		assertThat(results("ESTIMATE") - estimateBefore).isEqualTo(1);
+	}
+
+	private double results(String source) {
+		return meterRegistry.get("hoesikday.kakao.results").tag("use", "TAXI_FARE").tag("source", source).counter().count();
 	}
 
 	@Test

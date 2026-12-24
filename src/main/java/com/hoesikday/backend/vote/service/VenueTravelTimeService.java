@@ -1,9 +1,12 @@
 package com.hoesikday.backend.vote.service;
 
+import com.hoesikday.backend.route.service.KakaoQuota.Use;
+import com.hoesikday.backend.route.service.KakaoResultMetrics;
 import com.hoesikday.backend.vote.dto.TravelTimeSource;
 import com.hoesikday.backend.vote.dto.VenueTravelTimeResponse;
 import com.hoesikday.backend.vote.dto.VenueTravelTimesResponse;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -18,6 +21,7 @@ public class VenueTravelTimeService {
 
 	private final VenueTravelEstimator estimator;
 	private final KakaoTravelTimes kakaoTravelTimes;
+	private final KakaoResultMetrics resultMetrics;
 
 	public VenueTravelTimesResponse getTravelTimes(Long userId, Long roomId) {
 		TravelPlan plan = estimator.plan(userId, roomId);
@@ -27,8 +31,12 @@ public class VenueTravelTimeService {
 		if (!plan.kakaoAllowed() || plan.candidates().isEmpty()) {
 			return new VenueTravelTimesResponse(TravelTimeSource.ESTIMATE, estimates);
 		}
-		return kakaoTravelTimes.calculate(plan)
-			.map(kakao -> new VenueTravelTimesResponse(TravelTimeSource.KAKAO, kakao))
-			.orElseGet(() -> new VenueTravelTimesResponse(TravelTimeSource.ESTIMATE, estimates));
+		Optional<List<VenueTravelTimeResponse>> kakao = kakaoTravelTimes.calculate(plan);
+		if (kakao.isEmpty()) {
+			resultMetrics.estimate(Use.TRAVEL_TIME);
+			return new VenueTravelTimesResponse(TravelTimeSource.ESTIMATE, estimates);
+		}
+		resultMetrics.kakao(Use.TRAVEL_TIME);
+		return new VenueTravelTimesResponse(TravelTimeSource.KAKAO, kakao.get());
 	}
 }
