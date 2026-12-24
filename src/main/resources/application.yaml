@@ -126,6 +126,7 @@ management:
       percentiles-histogram:
         # Prometheus에서 p95·p99를 계산하기 위한 구간별 횟수
         http.server.requests: true
+        http.client.requests: true
 
 logging:
   level:

@@ -38,7 +38,7 @@ class ActuatorTest {
 	}
 
 	@Test
-	void 관리용_포트에서_API_응답_시간과_DB와_캐시_지표를_조회한다() throws Exception {
+	void 관리용_포트에서_API_응답_시간과_DB와_캐시와_카카오_한도_지표를_조회한다() throws Exception {
 		get(apiPort, "/api/stations?query=강남");
 
 		HttpResponse<String> response = get(managementPort, "/actuator/prometheus");
@@ -48,7 +48,8 @@ class ActuatorTest {
 			.contains("http_server_requests_seconds_bucket", "uri=\"/api/stations\"")
 			.contains("hikaricp_connections_active")
 			.contains("cache_gets_total{cache=\"address-coord\"", "cache_gets_total{cache=\"transit-route\"",
-				"cache_gets_total{cache=\"taxi-fare\"");
+				"cache_gets_total{cache=\"taxi-fare\"")
+			.contains("hoesikday_kakao_quota_used{use=\"TRAVEL_TIME\"}", "hoesikday_kakao_quota_limit{use=\"ROUTE\"}");
 	}
 
 	@Test

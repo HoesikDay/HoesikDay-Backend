@@ -129,6 +129,54 @@
         { "refId": "A", "expr": "process_cpu_usage{job=\"hoesikday-backend\"}", "legendFormat": "서버" },
         { "refId": "B", "expr": "system_cpu_usage{job=\"hoesikday-backend\"}", "legendFormat": "PC 전체" }
       ]
+    },
+    {
+      "id": 11,
+      "type": "bargauge",
+      "title": "카카오 오늘 한도 사용률",
+      "description": "100%면 이동 시간·택시비는 추정값으로 대체, 가는 길은 조회 불가. 서버를 재시작하면 0부터 다시 계산",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 0, "y": 28, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 0.7 }, { "color": "red", "value": 0.9 }] } }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "hoesikday_kakao_quota_used{job=\"hoesikday-backend\"} / (hoesikday_kakao_quota_limit{job=\"hoesikday-backend\"} > 0)", "legendFormat": "{{use}}" }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "카카오 오늘 사용량",
+      "description": "기능별 호출 건수",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 8, "y": 28, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0, "decimals": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "hoesikday_kakao_quota_used{job=\"hoesikday-backend\"}", "legendFormat": "{{use}}" }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "외부 API 호출 수",
+      "description": "최근 5분 동안의 횟수. CLIENT_ERROR·SERVER_ERROR는 오류 응답, UNKNOWN은 시간 초과 등 응답 없음",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 16, "y": 28, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (client_name, outcome) (increase(http_client_requests_seconds_count{job=\"hoesikday-backend\"}[5m]))", "legendFormat": "{{client_name}} {{outcome}}" }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "외부 API p95 응답 시간",
+      "description": "dapi.kakao.com 대중교통, apis-navi.kakaomobility.com 택시비, business.juso.go.kr 주소·좌표",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 0, "y": 36, "w": 24, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le, client_name, uri) (rate(http_client_requests_seconds_bucket{job=\"hoesikday-backend\"}[5m])))", "legendFormat": "{{client_name}} {{uri}}" }
+      ]
     }
   ]
 }
