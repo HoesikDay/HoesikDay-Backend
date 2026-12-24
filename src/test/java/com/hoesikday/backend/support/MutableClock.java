@@ -5,7 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 
-/** 단위 테스트에서 시간을 앞으로 돌려 보는 시계 (캐시 만료, 날짜 바뀜 확인용) */
+/** 캐시 만료, 날짜 변경 확인을 위해 시간을 앞으로 돌릴 수 있는 시계 */
 public class MutableClock extends Clock {
 
 	private final ZoneId zone;

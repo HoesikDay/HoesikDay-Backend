@@ -44,7 +44,7 @@ class HangulSearchPatternTest {
 
 	@Test
 	void 받침_없는_마지막_글자는_이중_모음이_되는_글자까지_찾는다() {
-		// 광: ㄱ ㅗ ㅏ ㅇ 순서로 치므로 "고"를 친 순간에도 나와야 한다
+		// 광: ㄱ ㅗ ㅏ ㅇ 순서로 치므로 "고"를 친 순간에도 검색 필요
 		assertThat(HangulSearchPattern.of("고").matches("광명")).isTrue();
 		assertThat(HangulSearchPattern.of("구").matches("월곡")).isFalse();
 		assertThat(HangulSearchPattern.of("구").matches("권선")).isTrue();
@@ -71,7 +71,7 @@ class HangulSearchPatternTest {
 
 	@Test
 	void 받침_있는_마지막_글자는_겹받침이_되는_글자까지_찾는다() {
-		// 닭: ㄷ ㅏ ㄹ ㄱ 순서로 치므로 "달"을 친 순간에도 나와야 한다
+		// 닭: ㄷ ㅏ ㄹ ㄱ 순서로 치므로 "달"을 친 순간에도 검색 필요
 		assertThat(HangulSearchPattern.of("달").matches("닭갈비")).isTrue();
 		assertThat(HangulSearchPattern.of("달").matches("달미")).isTrue();
 		assertThat(HangulSearchPattern.of("달").matches("다리")).isTrue();

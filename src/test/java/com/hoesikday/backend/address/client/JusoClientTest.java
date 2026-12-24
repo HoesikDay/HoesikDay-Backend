@@ -24,7 +24,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-/** 행안부 도로명주소 검색 API 호출을 가짜 서버로 확인한다. 응답 예시는 실제 API 응답에서 가져왔다. */
+/** 행안부 도로명주소 검색 API 호출을 가짜 서버로 확인. 응답 예시는 실제 API 응답 사용 */
 @ExtendWith(OutputCaptureExtension.class)
 class JusoClientTest {
 
@@ -45,7 +45,7 @@ class JusoClientTest {
 
 	@Test
 	void 검색_결과를_읽고_승인키는_URL이_아닌_본문으로_보낸다() {
-		// requestTo가 쿼리 없는 주소와 정확히 같아야 하므로, 키가 URL에 붙으면 실패한다
+		// requestTo는 쿼리 없는 주소와 정확히 비교하므로, 키가 URL에 붙으면 실패
 		server.expect(requestTo(SEARCH_URL))
 			.andExpect(method(HttpMethod.POST))
 			.andExpect(content().formDataContains(Map.of(

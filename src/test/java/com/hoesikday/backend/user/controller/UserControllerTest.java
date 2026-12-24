@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/** 사용자 API를 실제 PostgreSQL 컨테이너와 함께 요청부터 DB 저장까지 확인한다. */
+/** 사용자 API를 실제 PostgreSQL 컨테이너로 요청부터 DB 저장까지 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -84,7 +84,7 @@ class UserControllerTest {
 			.containsEntry("drinks", false)
 			.containsEntry("diet_tags", "SEAFOOD,PORK")
 			.containsEntry("diet_note", "오이")
-			// 같은 역의 다른 호선 ID를 보내도 대표 역(역 검색의 stationId)으로 저장한다
+			// 같은 역의 다른 호선 ID를 보내도 대표 역(역 검색의 stationId)으로 저장
 			.containsEntry("home_station_id", gangnam2);
 	}
 

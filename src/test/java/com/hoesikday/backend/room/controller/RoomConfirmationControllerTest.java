@@ -36,7 +36,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 회식 확정·확정 취소 API와 확정 중 투표 잠금을 실제 PostgreSQL 컨테이너와 함께 확인한다. */
+/** 회식 확정·확정 취소 API와 확정 중 투표 잠금을 실제 PostgreSQL 컨테이너로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -92,7 +92,7 @@ class RoomConfirmationControllerTest {
 		assertThat(row.get("confirmed_venue_id")).isEqualTo(venue);
 		assertThat(row.get("confirmed_at")).isNotNull();
 
-		// 다른 멤버의 홈 목록에도 확정으로 나온다
+		// 다른 멤버의 홈 목록에도 확정으로 표시
 		mockMvc.perform(get("/api/rooms").header(HttpHeaders.AUTHORIZATION, "Bearer " + guest.token()))
 			.andExpect(jsonPath("$.data[0].progress").value("CONFIRMED"))
 			.andExpect(jsonPath("$.data[0].confirmedPlaceName").value("을지로 노가리"));
@@ -143,7 +143,7 @@ class RoomConfirmationControllerTest {
 		cancel(guest.token(), room)
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("ROOM_403_2"));
-		// 참여하지 않은 사람에게는 회식이 있는지도 알려주지 않는다
+		// 참여하지 않은 사람에게는 회식이 있는지도 비공개
 		confirm(outsider.token(), room, date, venue)
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("ROOM_404"));
@@ -210,7 +210,7 @@ class RoomConfirmationControllerTest {
 		expectLocked(mockMvc.perform(delete(venuePath + "/{id}/votes/me", room.roomId(), venue)
 			.header(HttpHeaders.AUTHORIZATION, bearer(guest))));
 
-		// 목록은 볼 수 있고, 화면이 버튼을 숨길 수 있게 잠김을 알려준다
+		// 목록 조회는 가능, 화면이 버튼을 숨기도록 잠김 여부 응답
 		mockMvc.perform(get(datePath, room.roomId()).header(HttpHeaders.AUTHORIZATION, bearer(host)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.roomConfirmed").value(true))
@@ -259,7 +259,7 @@ class RoomConfirmationControllerTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"answer\":\"YES\"}"))
 			.andExpect(status().isOk());
-		// 확정 전에 취소해도 성공이다
+		// 확정 전에 취소해도 성공
 		cancel(host.token(), room).andExpect(status().isOk());
 	}
 
@@ -289,7 +289,7 @@ class RoomConfirmationControllerTest {
 			Long.class, room.roomId(), date);
 	}
 
-	/** 직접 입력한 장소 후보를 올린다 */
+	/** 직접 입력한 장소 후보 추가 */
 	private long addVenue(CreateRoomResponse room, String name) throws Exception {
 		mockMvc.perform(post("/api/rooms/{roomId}/venue-candidates", room.roomId())
 				.header(HttpHeaders.AUTHORIZATION, bearer(host))

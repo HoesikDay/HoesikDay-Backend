@@ -32,10 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 구간·열차 연결 적재기를 실제 PostgreSQL(PostGIS) 컨테이너에 실행한다. KRIC API는 부르지 않는다:
- * 모든 노선의 평일·휴일 시각표 파일을 임시 폴더에 미리 만들어 두면 적재기는 파일만 읽는다.
- * <p>
- * 적재기 빈은 load-subway-edges profile에서만 만들어지므로(만들어지면 기동 때 바로 적재한다) 테스트마다 직접 생성한다.
+ * KRIC API 호출 없이, 임시 폴더에 만든 시각표 파일을 실제 PostgreSQL(PostGIS) 컨테이너에 적재.
+ * 적재기 빈은 load-subway-edges profile에서 기동 즉시 적재하므로 테스트마다 직접 생성
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -76,17 +74,17 @@ class SubwayEdgeLoaderIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		// subway_stations를 참조하는 구간·막차·사용자 집 근처역도 CASCADE로 함께 비운다
+		// subway_stations를 참조하는 구간·막차·사용자 집 근처역도 CASCADE로 함께 비움
 		jdbcTemplate.execute("TRUNCATE subway_stations CASCADE");
 		cityHall1 = PlaceFixtures.station(jdbcTemplate, "시청", "1호선", 37.5657, 126.9769);
 		jonggak1 = PlaceFixtures.station(jdbcTemplate, "종각", "1호선", 37.5702, 126.9831);
 		cityHall2 = PlaceFixtures.station(jdbcTemplate, "시청", "2호선", 37.5640, 126.9770);
 		euljiro2 = PlaceFixtures.station(jdbcTemplate, "을지로입구", "2호선", 37.5660, 126.9822);
-		// 2호선 지선은 시각표가 없어 좌표 거리로 추정한다: 추정할 역이 있어야 적재가 된다
+		// 2호선 지선은 좌표 거리로 추정하므로 역이 있어야 적재 가능
 		BRANCH_STATIONS.forEach((name, coordinate) ->
 			PlaceFixtures.station(jdbcTemplate, name, "2호선", coordinate[0], coordinate[1]));
 
-		// 적재기는 모든 노선의 파일을 읽는다: 빈 파일을 깔아 두고 테스트에 쓰는 노선만 덮어쓴다
+		// 적재기는 모든 노선의 파일을 읽으므로, 빈 파일을 만들고 테스트에 쓰는 노선만 덮어쓰기
 		KricStationMatcher.LINES.keySet().forEach(lineCode -> {
 			write(lineCode);
 			write(DayType.HOLIDAY, lineCode);
@@ -111,13 +109,13 @@ class SubwayEdgeLoaderIntegrationTest {
 			// 이름·지역이 같은 시청 1호선·2호선은 양방향 환승
 			tuple(cityHall1, cityHall2, "TRANSFER", new BigDecimal("4.00")),
 			tuple(cityHall2, cityHall1, "TRANSFER", new BigDecimal("4.00")));
-		// 2호선 지선 8구간은 양방향으로 추정한다
+		// 2호선 지선 8구간은 양방향으로 추정
 		assertThat(edges()).filteredOn(edge -> !mainStations.contains((Long) edge.toArray()[0])).hasSize(16);
 	}
 
 	@Test
 	void 평일_휴일_열차_연결을_만들고_휴일_시각표가_없는_노선은_평일_시각표를_쓴다() {
-		// 1호선만 휴일 시각표가 있다
+		// 1호선만 휴일 시각표 존재
 		write(DayType.HOLIDAY, "1",
 			station("S1", "1", "151", "시청", stop("1101", "100000")),
 			station("S1", "1", "152", "종각", stop("1101", "100200")));
@@ -130,7 +128,7 @@ class SubwayEdgeLoaderIntegrationTest {
 			tuple("WEEKDAY", cityHall2, 32_400, euljiro2, 32_520),
 			tuple("HOLIDAY", cityHall1, 36_000, jonggak1, 36_120),
 			tuple("HOLIDAY", cityHall2, 32_400, euljiro2, 32_520));
-		// 운행마다 다른 번호다
+		// 운행마다 다른 번호
 		assertThat(jdbcTemplate.queryForObject(
 			"SELECT count(DISTINCT trip) FROM train_connections WHERE day_type = 'WEEKDAY'", Integer.class)).isEqualTo(3);
 	}
@@ -139,7 +137,7 @@ class SubwayEdgeLoaderIntegrationTest {
 	void 다시_적재하면_기존_구간을_지우고_같은_결과로_만든다() {
 		loader().run(new DefaultApplicationArguments());
 		List<Tuple> first = edges();
-		// 시각표에 없는 구간이 남아 있으면 지운다
+		// 시각표에 없는 기존 구간은 삭제
 		jdbcTemplate.update("INSERT INTO subway_edges (from_station_id, to_station_id, kind, minutes) "
 			+ "VALUES (?, ?, 'RIDE', 9.99)", euljiro2, jonggak1);
 

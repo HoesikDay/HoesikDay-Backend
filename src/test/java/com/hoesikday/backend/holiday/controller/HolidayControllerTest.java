@@ -20,7 +20,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 기간별 공휴일 조회 API */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -55,7 +54,7 @@ class HolidayControllerTest {
 			.andExpect(jsonPath("$.data[*].date", contains("2026-12-25", "2027-01-01")))
 			.andExpect(jsonPath("$.data[0].name").value("기독탄신일"));
 		holidays("from=2026-12-02&to=2026-12-24").andExpect(jsonPath("$.data.length()").value(0));
-		// 하루만, 그리고 정확히 366일은 된다
+		// 하루와 정확히 366일은 조회 가능
 		holidays("from=2026-12-25&to=2026-12-25").andExpect(jsonPath("$.data.length()").value(1));
 		holidays("from=2026-11-30&to=2027-11-30").andExpect(status().isOk());
 	}
@@ -74,7 +73,7 @@ class HolidayControllerTest {
 
 	@Test
 	void 토큰_없이도_조회할_수_있다() throws Exception {
-		// 회식 만들기 단계의 처음 쓰는 방장은 아직 토큰이 없다
+		// 회식 만들기 단계의 처음 쓰는 방장은 토큰 없음
 		mockMvc.perform(get("/api/holidays?from=2026-12-01&to=2027-01-01"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data[*].date", contains("2026-12-25", "2027-01-01")));

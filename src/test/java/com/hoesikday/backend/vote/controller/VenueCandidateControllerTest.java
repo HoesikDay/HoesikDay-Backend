@@ -36,7 +36,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 장소 후보 추가·삭제와 장소 투표 API를 실제 PostgreSQL 컨테이너와 함께 확인한다. */
+/** 장소 후보 추가·삭제와 장소 투표 API를 실제 PostgreSQL 컨테이너로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -115,7 +115,7 @@ class VenueCandidateControllerTest {
 			.andExpect(jsonPath("$.data.candidates[0].name").value("을지로 노가리"))
 			.andExpect(jsonPath("$.data.candidates[0].category").value("PUB"))
 			.andExpect(jsonPath("$.data.candidates[0].roadAddress").doesNotExist())
-			// 신분당선 강남을 골라도 역 검색의 stationId(대표 역)로 저장한다
+			// 신분당선 강남을 골라도 역 검색의 stationId(대표 역)로 저장
 			.andExpect(jsonPath("$.data.candidates[0].station.stationId").value(gangnamStation))
 			.andExpect(jsonPath("$.data.candidates[0].pricePerPerson").value(28000))
 			.andExpect(jsonPath("$.data.candidates[0].mapUrl").value("https://place.map.kakao.com/12345"))
@@ -202,7 +202,7 @@ class VenueCandidateControllerTest {
 		add(guest.token(), room.roomId(), "{\"restaurantId\":%d}".formatted(yeoksamGrill))
 			.andExpect(status().isCreated());
 
-		// 직접 입력은 같은 이름이어도 막지 않는다
+		// 직접 입력은 같은 이름도 가능
 		String manual = "{\"name\":\"노가리\",\"stationId\":%d,\"category\":\"PUB\"}".formatted(yeoksamStation);
 		add(host.token(), room.roomId(), manual).andExpect(status().isCreated());
 		add(host.token(), room.roomId(), manual).andExpect(status().isCreated());
@@ -244,7 +244,7 @@ class VenueCandidateControllerTest {
 		long leeCandidate = addAndGetId(lee.token(), room.roomId(),
 			"{\"name\":\"노가리\",\"stationId\":%d,\"category\":\"PUB\"}".formatted(yeoksamStation));
 
-		// 김팀장에게는 자기 후보만 삭제 버튼이 보인다 (같은 표 수면 먼저 올린 순)
+		// 김팀장에게는 자기 후보만 삭제 버튼 표시 (같은 표 수면 먼저 올린 순)
 		list(guest.token(), room.roomId())
 			.andExpect(jsonPath("$.data.canAdd").value(true))
 			.andExpect(jsonPath("$.data.candidates[*].canDelete", contains(false, true, false)));
@@ -253,7 +253,7 @@ class VenueCandidateControllerTest {
 			.andExpect(jsonPath("$.code").value("VOTE_403_1"));
 		remove(guest.token(), room.roomId(), guestCandidate).andExpect(status().isOk());
 
-		// 방장은 남이 올린 후보도 지운다
+		// 방장은 다른 사람이 올린 후보도 삭제 가능
 		list(host.token(), room.roomId()).andExpect(jsonPath("$.data.candidates[*].canDelete", contains(true, true)));
 		remove(host.token(), room.roomId(), leeCandidate)
 			.andExpect(status().isOk())
@@ -273,7 +273,7 @@ class VenueCandidateControllerTest {
 		remove(host.token(), room.roomId(), candidateId)
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("VOTE_409_6"));
-		// 직접 입력한 장소도 확정되면 회식 정보에 이름이 나온다
+		// 직접 입력한 장소도 확정되면 회식 정보에 이름 표시
 		mockMvc.perform(get("/api/rooms/{roomId}", room.roomId())
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + host.token()))
 			.andExpect(jsonPath("$.data.confirmedPlaceName").value("을지로 노가리"));
@@ -335,7 +335,7 @@ class VenueCandidateControllerTest {
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("VOTE_409_3"));
 
-		// 다시 참석하면 보관한 표를 다시 센다
+		// 다시 참석하면 보관한 표를 다시 집계
 		setAttending(guest, room, true);
 		list(host.token(), room.roomId()).andExpect(jsonPath("$.data.candidates[0].voteCount").value(1));
 	}
@@ -416,7 +416,7 @@ class VenueCandidateControllerTest {
 		return jdbcTemplate.queryForObject("SELECT count(*) FROM venue_candidates WHERE deleted_at IS NULL", Long.class);
 	}
 
-	/** 후보를 올리고 새 후보의 ID를 돌려준다 (가장 최근에 올린 후보) */
+	/** 후보를 올리고 가장 최근 후보의 ID 반환 */
 	private long addAndGetId(String token, Long roomId, String body) throws Exception {
 		add(token, roomId, body).andExpect(status().isCreated());
 		return jdbcTemplate.queryForObject("SELECT max(id) FROM venue_candidates WHERE room_id = ?", Long.class, roomId);

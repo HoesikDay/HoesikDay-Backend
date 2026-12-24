@@ -18,11 +18,8 @@ import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 노선별 역 목록 + 시각표를 KRIC에서 받아 파일({dataDir}/weekday|holiday/{노선 코드}.json)로 저장하고 읽는다.
- * <p>
- * 받기(API 호출 약 800번, 수 분)와 넣기(DB)를 나눈다: 구간 규칙을 고쳐 다시 적재할 때 API를 다시 부르지 않고,
- * 받는 중에 실패해도 다 받은 노선은 남는다. 평일 시각표는 구간과 막차에, 휴일 시각표는 휴일 막차에 쓴다.
- * 휴일 시각표가 없는 노선(2호선)은 역마다 빈 시각표로 저장된다.
+ * 노선별 역 목록과 시각표를 KRIC에서 받아 파일({dataDir}/weekday|holiday/{노선 코드}.json)로 저장.
+ * 받기와 DB 저장을 나눠, 다시 적재할 때 API(약 800번, 수 분)를 다시 호출하지 않고 중간에 실패해도 받은 노선은 유지
  */
 @Slf4j
 class KricTimetableStore {
@@ -37,7 +34,7 @@ class KricTimetableStore {
 		this.dataDir = dataDir;
 	}
 
-	/** 저장된 파일이 있으면 읽고, 없거나 refresh면 KRIC에서 받아 저장한 뒤 돌려준다 */
+	/** 저장된 파일이 없거나 refresh면 KRIC에서 받아 저장 */
 	LineTimetable load(String lineCode, DayType dayType, boolean refresh) {
 		Path file = dataDir.resolve(dayType.name().toLowerCase(Locale.ROOT)).resolve(lineCode + ".json");
 		if (!refresh && Files.isRegularFile(file)) {
@@ -65,7 +62,7 @@ class KricTimetableStore {
 		return new LineTimetable(lineCode, LocalDateTime.now(), stations);
 	}
 
-	/** 임시 파일에 다 쓴 뒤 옮긴다: 쓰다가 멈춰도 반쯤 쓴 파일이 남지 않는다 */
+	/** 쓰다가 멈춰도 반쯤 쓴 파일이 남지 않도록 임시 파일에 쓴 뒤 이동 */
 	private void save(Path file, LineTimetable timetable) {
 		try {
 			Files.createDirectories(file.getParent());
@@ -77,20 +74,15 @@ class KricTimetableStore {
 		}
 	}
 
-	/**
-	 * 노선 하나의 시각표 (평일 또는 휴일)
-	 *
-	 * @param fetchedAt 받은 시각 (언제 데이터인지 확인용)
-	 */
+	/** 노선 하나의 평일 또는 휴일 시각표 */
 	record LineTimetable(String lineCode, LocalDateTime fetchedAt, List<StationTimetable> stations) {
 
-		/** 정차가 하나도 없다 (그 요일 시각표가 없는 노선) */
+		/** 그 요일 시각표가 없는 노선 */
 		boolean hasNoStops() {
 			return stations.stream().allMatch(station -> station.stops().isEmpty());
 		}
 	}
 
-	/** 역 하나와 그 역의 시각표 */
 	record StationTimetable(KricRouteStation station, List<KricStop> stops) {
 	}
 }

@@ -1,20 +1,20 @@
 # 음식점 적재 전용 profile: ./gradlew bootRun --args='--spring.profiles.active=load-restaurants'
 spring:
   main:
-    # 웹 서버를 띄우지 않는다. 적재(ApplicationRunner)가 끝나면 애플리케이션이 스스로 종료된다
+    # 웹 서버 없이 실행, 적재(ApplicationRunner)가 끝나면 자동 종료
     web-application-type: none
   datasource:
     hikari:
       data-source-properties:
-        # batch INSERT를 여러 행짜리 INSERT 한 문장으로 바꿔 보낸다 (10만 건 기준 약 20초 → 5초)
+        # batch INSERT를 여러 행짜리 INSERT 한 문장으로 변환 (10만 건 기준 약 20초 → 5초)
         reWriteBatchedInserts: true
 
 restaurant:
   load:
-    # 정제 CSV 경로 (상대 경로는 실행 위치 기준). --restaurant.load.csv-path=... 로 바꿀 수 있다
+    # 정제 CSV 경로 (상대 경로는 실행 위치 기준), --restaurant.load.csv-path=...로 변경 가능
     csv-path: data/restaurants/restaurants_normalized.csv
 
 holiday:
   sync:
-    # 적재 전용 실행에서는 공휴일 갱신을 하지 않는다
+    # 적재 전용 실행이라 공휴일 갱신 제외
     enabled: false

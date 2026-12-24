@@ -34,11 +34,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 적재기를 실제 PostgreSQL(PostGIS) 컨테이너에 실행해 동기화 동작을 확인한다.
- * <p>
- * 적재기 빈은 load-restaurants profile에서만 만들어지므로(만들어지면 기동 때 바로 적재한다)
- * 테스트마다 CSV 경로와 폐업 허용 비율을 바꿔 직접 생성한다.
- * reWriteBatchedInserts는 load-restaurants profile과 같게 켠다.
+ * 실제 PostgreSQL(PostGIS) 컨테이너로 동기화 동작 확인, reWriteBatchedInserts는 load-restaurants profile과 동일.
+ * 적재기 빈은 load-restaurants profile에서 기동 즉시 적재하므로 테스트마다 직접 생성
  */
 @SpringBootTest(properties = "spring.datasource.hikari.data-source-properties.reWriteBatchedInserts=true")
 @Import(TestcontainersConfiguration.class)
@@ -50,7 +47,7 @@ class RestaurantCsvLoaderIntegrationTest {
 	private static final String B = "B-1,역삼호프,PUB,,127.0348980,37.4997191";
 	private static final String C = "C-1,\"스시, 오마카세\",JAPANESE,\"서울특별시 강남구 테헤란로 152, 지하1층\",127.0366288,37.4998101";
 
-	/** 폐업 비율 검사를 사실상 끈 값: 가게 몇 개로 폐업 시나리오를 만들기 위해 쓴다 */
+	/** 가게 몇 개로 폐업 상황을 만들기 위해 폐업 비율 검사를 사실상 끈 값 */
 	private static final double NO_CLOSE_LIMIT = 1.0;
 
 	@Autowired
@@ -75,7 +72,7 @@ class RestaurantCsvLoaderIntegrationTest {
 
 	@BeforeEach
 	void cleanUp() {
-		// restaurants를 참조하는 장소 후보 등도 CASCADE로 함께 비운다
+		// restaurants를 참조하는 장소 후보 등도 CASCADE로 함께 비움
 		jdbcTemplate.execute("TRUNCATE restaurants, restaurant_sync_runs CASCADE");
 	}
 
@@ -90,7 +87,7 @@ class RestaurantCsvLoaderIntegrationTest {
 			.containsEntry("longitude", 126.9991321)
 			.containsEntry("latitude", 37.5717383)
 			.containsEntry("closed_at", null);
-		// 도로명 주소가 빈 값이면 null, 쉼표가 들어간 값은 따옴표로 감싼 CSV 그대로 읽는다
+		// 도로명 주소가 빈 값이면 null, 쉼표가 들어간 값은 따옴표로 감싼 CSV 그대로 조회
 		assertThat(restaurant("B-1")).containsEntry("road_address", null);
 		assertThat(restaurant("C-1")).containsEntry("display_name", "스시, 오마카세")
 			.containsEntry("road_address", "서울특별시 강남구 테헤란로 152, 지하1층");
@@ -107,7 +104,7 @@ class RestaurantCsvLoaderIntegrationTest {
 
 		assertLastRun("SUCCESS", 0, 0, 0);
 		assertThat(restaurant("A-1")).containsEntry("updated_at", updatedAt);
-		// 바뀐 게 없으면 문장을 보내지 않으므로 ON CONFLICT가 id 시퀀스를 소비하지도 않는다
+		// 바뀐 게 없으면 문장을 보내지 않아 ON CONFLICT가 id 시퀀스를 소비하지 않음
 		assertThat(idSequence()).isEqualTo(sequence);
 	}
 
@@ -174,7 +171,7 @@ class RestaurantCsvLoaderIntegrationTest {
 
 	@Test
 	void 다른_적재가_실행_중이면_실패로_기록한다() throws Exception {
-		// 다른 적재가 잠금을 잡고 있는 상황: 별도 커넥션의 트랜잭션에서 같은 키로 잠금을 잡는다
+		// 다른 적재가 실행 중인 상황: 별도 커넥션의 트랜잭션에서 같은 키로 잠금
 		try (Connection other = dataSource.getConnection()) {
 			other.setAutoCommit(false);
 			try (PreparedStatement lock = other.prepareStatement("SELECT pg_advisory_xact_lock(?)")) {
@@ -202,7 +199,7 @@ class RestaurantCsvLoaderIntegrationTest {
 
 		load(csv(B), NO_CLOSE_LIMIT);
 
-		// Restaurant의 @SQLRestriction("closed_at IS NULL") 때문에 폐업 음식점은 조회되지 않는다
+		// Restaurant의 @SQLRestriction("closed_at IS NULL") 때문에 폐업 음식점은 조회 제외
 		VenueCandidate candidate = transactionTemplate.execute(status -> em.find(VenueCandidate.class, candidateId));
 		assertThat(candidate).isNotNull();
 		assertThat(candidate.getRestaurant()).isNull();
@@ -256,7 +253,7 @@ class RestaurantCsvLoaderIntegrationTest {
 		return jdbcTemplate.queryForObject(sql, Long.class);
 	}
 
-	/** 회식 → 참여자 → 장소 후보를 만들어 음식점에 연결하고 후보 ID를 돌려준다 */
+	/** 회식 → 참여자 → 장소 후보를 만들어 음식점에 연결하고 후보 ID 반환 */
 	private Long venueCandidateFor(String licenseNo) {
 		Restaurant restaurant = em.createQuery("select r from Restaurant r where r.licenseNo = :licenseNo",
 			Restaurant.class).setParameter("licenseNo", licenseNo).getSingleResult();

@@ -28,33 +28,26 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 장소 탭 이동 시간을 카카오 대중교통 길찾기의 가장 빠른 경로로 계산한다 (회사에서, 내 귀가, 귀가 평균·최장).
- * <p>
- * 우리 추정은 지하철만 계산해 버스·GTX-A·급행을 다루지 못하고 실제와 차이가 크다. 사람들이 실제로 보는 숫자라 카카오로 계산한다.
- * 호출 수는 후보 × (내 출발 회사 1 + 참석자 수)이고, 같은 출발·도착은 한 번만 부른다. 하루 안에 받은 결과는 다시 쓴다.
- * <p>
- * <b>전부 아니면 전무</b>: 한 화면에 필요한 경로 중 하나라도 못 받으면(오늘 한도 부족, 카카오 장애, 시간 초과) 빈 값을 돌려주고
- * 부르는 쪽은 모든 후보를 우리 추정으로 보여준다. 카카오 시간(걷기 포함)과 추정(지하철만)이 섞이면 후보끼리 비교가 틀어지기 때문이다.
- * 이미 받은 경로는 캐시에 남아 다음 요청에서 다시 쓴다.
- * <p>
- * 동시에 {@value #PARALLEL}건까지 부른다: 한 건에 1초 가까이 걸려 45건을 차례로 부르면 화면이 30초 넘게 멈춘다.
- * 스레드는 이 클래스가 따로 만든다 (Executor 빈을 등록하면 Spring Boot 기본 작업 스레드 설정이 꺼진다).
+ * 장소 탭 이동 시간을 카카오 대중교통의 가장 빠른 경로로 계산. 같은 출발·도착은 한 번만 호출하고 하루 동안 재사용.
+ * 필요한 경로 중 하나라도 못 받으면 빈 값을 반환하고, 호출하는 쪽에서 모든 후보를 추정으로 표시
+ * (걷기를 포함한 카카오 시간과 지하철만 계산한 추정이 섞이면 후보끼리 비교 불가).
+ * Executor 빈을 등록하면 Spring Boot 기본 작업 스레드 설정이 꺼지므로 스레드는 직접 생성
  */
 @Slf4j
 @Component
 public class KakaoTravelTimes {
 
-	/** 이동 시간은 하루 안에 받은 경로까지 쓴다 (캐시 만료와 같다) */
+	/** 받은 경로의 재사용 기간 (캐시 만료와 동일) */
 	static final Duration MAX_AGE = Duration.ofDays(1);
 
-	/** 한 요청에서 기다리는 최대 시간. 넘으면 추정으로 보여주고, 하던 호출은 끝까지 해서 캐시에 넣는다 */
+	/** 한 요청의 최대 대기 시간. 넘으면 추정으로 표시하고, 진행 중인 호출은 끝까지 받아 캐시에 저장 */
 	static final Duration WAIT = Duration.ofSeconds(10);
 
 	static final int PARALLEL = 8;
 
 	/**
-	 * 카카오가 대중교통 경로를 주지 않을 때(너무 가깝거나 근처에 정거장이 없음) 걸어서 갈 만한 거리면 걷는 시간으로 본다.
-	 * 걷기는 직선거리 × 1.3을 분속 67m(시속 4km)로 나눈다.
+	 * 대중교통 경로가 없을 때(너무 가깝거나 근처에 정거장이 없음) 걷는 시간으로 계산할 최대 거리.
+	 * 걷는 시간 = 직선거리 × 1.3 ÷ 분속 67m (시속 4km)
 	 */
 	static final double WALK_ONLY_MAX_METERS = 2_000;
 	private static final double WALK_DETOUR = 1.3;
@@ -79,9 +72,7 @@ public class KakaoTravelTimes {
 	private record Leg(LatLng from, LatLng to) {
 	}
 
-	/**
-	 * @return 후보별 이동 시간 (plan의 후보 순서). 하나라도 카카오로 계산하지 못하면 빈 값
-	 */
+	/** plan의 후보 순서. 하나라도 카카오로 계산하지 못하면 빈 값 */
 	Optional<List<VenueTravelTimeResponse>> calculate(TravelPlan plan) {
 		Set<Leg> legs = new LinkedHashSet<>();
 		for (TravelPlan.Candidate candidate : plan.candidates()) {
@@ -94,7 +85,7 @@ public class KakaoTravelTimes {
 			transitRoutes.cached(leg.from(), leg.to(), MAX_AGE)
 				.ifPresentOrElse(cached -> routes.put(leg, cached), () -> missing.add(leg));
 		}
-		// 필요한 만큼 한꺼번에 확보한다: 모자라면 하나도 부르지 않는다 (일부만 받아도 추정으로 보여줘야 해서 한도만 쓴다)
+		// 일부만 받으면 한도만 쓰고 추정으로 표시해야 하므로, 필요한 만큼 한 번에 확보하지 못하면 호출하지 않음
 		if (!quota.tryAcquire(Use.TRAVEL_TIME, missing.size())) {
 			return Optional.empty();
 		}
@@ -121,7 +112,7 @@ public class KakaoTravelTimes {
 		return legs;
 	}
 
-	/** 빠진 경로를 동시에 부른다. 하나라도 실패하면 남은 호출은 하지 않는다 (어차피 추정으로 보여준다) */
+	/** 빠진 경로를 동시에 호출, 하나라도 실패하면 남은 호출 생략 */
 	private boolean fetchAll(List<Leg> missing, Map<Leg, CachedRoutes> routes) {
 		if (missing.isEmpty()) {
 			return true;
@@ -136,7 +127,7 @@ public class KakaoTravelTimes {
 					try {
 						routes.put(leg, transitRoutes.fetch(leg.from(), leg.to(), MAX_AGE));
 					} catch (RuntimeException e) {
-						// 카카오 장애·한도 초과는 KakaoTransitClient가 이미 원인을 남겼다
+						// 원인은 KakaoTransitClient에서 이미 기록
 						failed.set(true);
 					}
 				}, executor))
@@ -160,7 +151,7 @@ public class KakaoTravelTimes {
 		VenueTravelTimeResponse estimate = candidate.estimate();
 		LatLng venue = candidate.venue();
 		if (venue == null) {
-			// 위치를 모르는 후보: 추정도 모두 null이다
+			// 위치를 모르는 후보는 추정도 모두 null
 			return estimate;
 		}
 		Integer fromOffice = plan.myOffice() == null ? null : minutes(new Leg(plan.myOffice(), venue), routes);
@@ -173,12 +164,12 @@ public class KakaoTravelTimes {
 			? null
 			: (int) Math.round(commutes.stream().mapToInt(Integer::intValue).average().orElseThrow());
 		Integer longest = commutes.stream().max(Integer::compare).orElse(null);
-		// 막차(우리 시각표)는 카카오와 상관없이 추정 값을 그대로 쓴다
+		// 막차는 우리 시각표로 계산한 추정 값을 그대로 사용
 		return new VenueTravelTimeResponse(estimate.candidateId(), fromOffice, myCommute, average, longest,
 			commutes.size(), estimate.myLastTrain());
 	}
 
-	/** 가장 빠른 경로의 분. 대중교통 경로가 없으면 걸어갈 만한 거리일 때 걷는 시간, 아니면 null */
+	/** 가장 빠른 경로의 분. 대중교통 경로가 없으면 걸어갈 만한 거리일 때만 걷는 시간, 아니면 null */
 	private static Integer minutes(Leg leg, Map<Leg, CachedRoutes> routes) {
 		OptionalInt fastest = routes.get(leg).fastestMinutes();
 		if (fastest.isPresent()) {

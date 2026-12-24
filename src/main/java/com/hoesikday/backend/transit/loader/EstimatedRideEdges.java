@@ -11,18 +11,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * KRIC 시각표가 없는 구간을 좌표 거리로 추정한다.
- * <p>
- * 2호선 지선(성수~신설동, 신도림~까치산)은 KRIC 노선정보에는 있지만 시각표가 없다 (역 코드를 바꿔도 평일·휴일 모두 0건, 2026-12 확인).
- * 노선정보의 역 순서는 본선과 지선이 섞여 있어(순서 35에 뚝섬과 용답) 이웃 역을 정할 수 없으므로, 지선의 역 순서는 아래 표로 적는다.
- * <p>
- * 소요 시간 = 두 역의 직선거리 ÷ 같은 호선 시각표 구간들의 평균 속도(직선거리 합 ÷ 시간 합).
- * 평균 속도도 직선거리로 재므로 선로가 휘는 정도와 정차 시간이 함께 들어간다.
- * 시각표로 이미 만든 구간이 있으면 추정하지 않는다 (KRIC에 시각표가 생기면 자연히 시각표 값을 쓴다).
+ * KRIC 시각표가 없는 2호선 지선(성수~신설동, 신도림~까치산)의 구간 추정.
+ * 소요 시간 = 두 역의 직선거리 ÷ 같은 호선 시각표 구간의 평균 속도.
+ * 시각표로 만든 구간이 있으면 추정 제외
  */
 final class EstimatedRideEdges {
 
-	/** 호선 → 시각표가 없는 구간의 역 순서 (첫 역은 시각표가 있는 본선 역) */
+	/** 호선 → 시각표가 없는 구간의 역 순서 (첫 역은 본선 역). KRIC 노선정보는 본선과 지선의 순서가 섞여 있어 직접 작성 */
 	static final Map<String, List<List<String>>> NO_TIMETABLE = Map.of(
 		"2호선", List.of(
 			List.of("성수", "용답", "신답", "용두", "신설동"),
@@ -32,13 +27,7 @@ final class EstimatedRideEdges {
 	private EstimatedRideEdges() {
 	}
 
-	/**
-	 * @param line          호선
-	 * @param timetableEdges 이 호선의 시각표 구간 (평균 속도 계산용)
-	 * @param stationIds    이 호선의 역 이름 → 역 ID
-	 * @param coordinates   역 ID → 좌표
-	 * @return 추정한 구간 (양방향, 열차 수 0)
-	 */
+	/** stationIds: 역 이름 → 역 ID, coordinates: 역 ID → 좌표. 결과는 양방향, 열차 수 0 */
 	static List<RideEdge> estimate(String line, List<RideEdge> timetableEdges, Map<String, Long> stationIds,
 		Map<Long, LatLng> coordinates) {
 		List<List<String>> sections = NO_TIMETABLE.getOrDefault(line, List.of());
@@ -67,7 +56,7 @@ final class EstimatedRideEdges {
 		return estimated;
 	}
 
-	/** 시각표 구간들의 직선거리 합 ÷ 시간 합 (미터/분) */
+	/** 직선거리 합 ÷ 시간 합 (미터/분) */
 	static double averageSpeed(String line, List<RideEdge> edges, Map<Long, LatLng> coordinates) {
 		double meters = 0;
 		double minutes = 0;

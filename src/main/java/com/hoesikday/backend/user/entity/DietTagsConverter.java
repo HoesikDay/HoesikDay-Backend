@@ -10,9 +10,7 @@ import java.util.stream.Collectors;
 
 /**
  * 못 먹는 음식 목록 ↔ 컬럼 문자열 ("SEAFOOD,PORK", 없으면 "").
- * <p>
- * 태그로 사용자를 검색할 일이 없고 항상 사용자 단위로 읽으므로 별도 테이블 대신 한 컬럼에 저장한다.
- * EnumSet이라 순서는 enum 선언 순서로 고정되어, 같은 태그 조합은 항상 같은 문자열이 된다.
+ * 태그로 사용자를 검색하지 않아 별도 테이블 대신 한 컬럼에 저장
  */
 @Converter
 public class DietTagsConverter implements AttributeConverter<Set<DietTag>, String> {

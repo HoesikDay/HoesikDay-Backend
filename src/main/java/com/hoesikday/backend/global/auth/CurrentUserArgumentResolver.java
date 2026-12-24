@@ -10,7 +10,6 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
-/** {@link CurrentUser} 파라미터에 SecurityContext의 사용자 ID를 넣는다. */
 public class CurrentUserArgumentResolver implements HandlerMethodArgumentResolver {
 
 	@Override
@@ -30,7 +29,7 @@ public class CurrentUserArgumentResolver implements HandlerMethodArgumentResolve
 		if (annotation != null && !annotation.required()) {
 			return null;
 		}
-		// 접근 규칙에서 인증 없이 열어 둔 API에 @CurrentUser를 쓴 경우: 조용히 null을 넣지 않고 401로 드러낸다
+		// 인증 없이 열린 API에 @CurrentUser를 잘못 쓴 경우, null 대신 401로 오류 노출
 		throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
 	}
 }

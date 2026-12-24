@@ -30,7 +30,7 @@ class KakaoQuotaTest {
 	void 모자라면_하나도_가져가지_않는다() {
 		quota.tryAcquire(Use.TRAVEL_TIME, 8);
 
-		// 3건이 필요한데 2건 남았다: 일부만 쓰지 않는다
+		// 3건이 필요한데 2건만 남았으면 일부도 사용하지 않음
 		assertThat(quota.tryAcquire(Use.TRAVEL_TIME, 3)).isFalse();
 		assertThat(quota.used(Use.TRAVEL_TIME)).isEqualTo(8);
 		assertThat(quota.tryAcquire(Use.TRAVEL_TIME, 2)).isTrue();

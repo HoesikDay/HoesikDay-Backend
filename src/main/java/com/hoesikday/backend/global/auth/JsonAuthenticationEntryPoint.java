@@ -14,8 +14,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 인증이 필요한 API를 인증 없이 호출했을 때 401을 다른 오류와 같은 {@link ErrorResponse} 형식으로 응답한다.
- * Spring Security 필터에서 막히므로 GlobalExceptionHandler(컨트롤러 예외 처리)까지 오지 않아 여기서 직접 쓴다.
+ * 인증 실패(401)를 ErrorResponse 형식으로 응답.
+ * Security 필터에서 막힌 요청은 GlobalExceptionHandler까지 가지 않아 여기서 직접 작성
  */
 @Component
 @RequiredArgsConstructor

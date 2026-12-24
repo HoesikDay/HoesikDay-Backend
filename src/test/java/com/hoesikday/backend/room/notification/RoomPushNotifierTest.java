@@ -56,8 +56,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 회식 알림을 실제 DB와 함께 확인한다. 푸시 서버 호출({@link WebPushClient})만 가짜로 바꿔 누구에게 무엇이 갔는지 본다.
- * 알림은 전용 스레드에서 가므로 Mockito {@code timeout()}으로 기다린다.
+ * 회식 알림을 실제 DB로 확인, 푸시 서버 호출(WebPushClient)만 가짜로 대체.
+ * 알림은 전용 스레드에서 전송되므로 Mockito timeout()으로 대기
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -106,7 +106,7 @@ class RoomPushNotifierTest {
 	private CreateRoomResponse room;
 	private LocalDate date;
 	private long dateOptionId;
-	/** 다음 날 후보 (확정을 바꿀 때. 확정된 동안은 후보를 추가할 수 없어 미리 만든다) */
+	/** 확정을 바꿀 때 쓰는 다음 날 후보 (확정된 동안은 추가할 수 없어 미리 생성) */
 	private long nextDayOptionId;
 	private long venueId;
 
@@ -143,7 +143,7 @@ class RoomPushNotifierTest {
 	void 확정하면_방장을_뺀_멤버_모두에게_알린다() throws Exception {
 		roomConfirmationService.confirm(host.userId(), room.roomId(), dateOptionId, venueId);
 
-		// 불참 멤버도 확정 소식은 받는다. 방장(확정한 사람)과 다른 회식 사람은 받지 않는다
+		// 불참 멤버도 확정 소식은 수신, 방장(확정한 사람)과 다른 회식 사람은 제외
 		assertThat(sentTo(2)).containsExactlyInAnyOrder(endpoint(member), endpoint(absentee));
 		PushMessage message = lastMessage();
 		assertThat(message.title()).isEqualTo("송년회 확정");
@@ -159,7 +159,7 @@ class RoomPushNotifierTest {
 		sentTo(2);
 		clearInvocations(webPushClient);
 
-		// 같은 날짜·장소로 다시 확정: 알리지 않는다
+		// 같은 날짜·장소로 다시 확정하면 알림 없음
 		roomConfirmationService.confirm(host.userId(), room.roomId(), dateOptionId, venueId);
 		verify(webPushClient, after(500).never()).send(any(), any());
 
@@ -174,7 +174,7 @@ class RoomPushNotifierTest {
 		assertThat(lastMessage().body()).isEqualTo("날짜·장소 투표가 다시 열렸어요");
 		clearInvocations(webPushClient);
 
-		// 확정 전에 취소: 취소된 게 없으니 알리지 않는다
+		// 확정 전에 취소하면 알림 없음
 		roomConfirmationService.cancel(host.userId(), room.roomId());
 		verify(webPushClient, after(500).never()).send(any(), any());
 	}
@@ -211,7 +211,7 @@ class RoomPushNotifierTest {
 		List<Notification> due = notifier.remind(startAt.minusHours(3));
 		assertThat(notifier.remind(startAt.minusHours(2))).isEmpty();
 
-		// 방장도 받고, 불참 멤버는 받지 않는다
+		// 방장은 수신, 불참 멤버는 제외
 		assertThat(due).singleElement().satisfies(notification -> {
 			assertThat(notification.userIds()).containsExactlyInAnyOrder(host.userId(), member.userId());
 			assertThat(notification.message().title()).isEqualTo("송년회 곧 시작해요");
@@ -237,12 +237,12 @@ class RoomPushNotifierTest {
 		jdbcTemplate.update("UPDATE rooms SET confirmed_at = ? WHERE id = ?", startAt.minusHours(1), room.roomId());
 
 		assertThat(notifier.remind(startAt.minusMinutes(30))).isEmpty();
-		// 처리했다고 남겨서 다음 번에도 보지 않는다
+		// 처리 일시를 저장해 다음 실행에서 제외
 		assertThat(jdbcTemplate.queryForObject("SELECT reminded_at FROM rooms WHERE id = ?", LocalDateTime.class,
 			room.roomId())).isEqualTo(startAt.minusMinutes(30));
 
 		roomConfirmationService.confirm(host.userId(), room.roomId(), nextDayOptionId, venueId);
-		// 서버가 꺼져 있어 시작 시각이 지났으면 보내지 않는다
+		// 서버가 꺼져 있어 시작 시각이 지났으면 알림 없음
 		assertThat(notifier.remind(date.plusDays(1).atTime(19, 0))).isEmpty();
 	}
 
@@ -254,7 +254,7 @@ class RoomPushNotifierTest {
 		assertThat(notifier.remind(date.atTime(16, 0))).isEmpty();
 	}
 
-	/** 알림이 정확히 {@code count}번 갈 때까지 기다리고, 받은 구독 주소들을 돌려준다 */
+	/** 알림이 정확히 count번 전송될 때까지 기다린 뒤, 받은 구독 주소 반환 */
 	private List<String> sentTo(int count) {
 		ArgumentCaptor<PushTarget> targets = ArgumentCaptor.forClass(PushTarget.class);
 		verify(webPushClient, timeout(WAIT_MS).times(count)).send(targets.capture(), any());

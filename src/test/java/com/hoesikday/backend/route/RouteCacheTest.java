@@ -51,10 +51,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/**
- * 가는 길 캐시. 다른 테스트는 캐시를 끄고 돌므로(application-default.yaml) 여기서만 운영과 같은 Caffeine으로 켠다.
- * 캐시는 테스트끼리 공유되므로 매번 비운다.
- */
+/** 다른 테스트는 캐시를 끄므로 여기서만 운영과 같은 Caffeine 사용, 테스트마다 비움 */
 @SpringBootTest(properties = "spring.cache.type=caffeine")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -173,7 +170,7 @@ class RouteCacheTest {
 
 	@Test
 	void 회식이_끝난_뒤에는_끝나기_전에_받아_둔_택시비를_쓴다() throws Exception {
-		// 오늘 0시 시작 2시간 → 2시에 끝남. 카카오는 지난 출발 시각을 받지 않아 새로 부를 수 없다
+		// 오늘 0시 시작 2시간 → 2시에 끝남. 카카오는 지난 출발 시각을 받지 않아 새로 호출 불가
 		assumeTrue(LocalTime.now(TimeConfig.KOREA).isAfter(LocalTime.of(2, 1)), "새벽 2시 전에는 아직 안 끝났다");
 		LocalDate today = LocalDate.now(TimeConfig.KOREA);
 		jdbcTemplate.update("UPDATE date_options SET date = ? WHERE id = "
@@ -183,7 +180,7 @@ class RouteCacheTest {
 		// 받아 둔 요금이 없으면 추정
 		routes(host.token(), "HOME").andExpect(jsonPath("$.data.taxi.source").value("ESTIMATE"));
 
-		// 끝나기 전에 받아 둔 요금(역삼 숯불갈비 → 교대, 오늘 02:00 출발)이 있으면 그것을 쓴다
+		// 끝나기 전에 받아 둔 요금(역삼 숯불갈비 → 교대, 오늘 02:00 출발)이 있으면 재사용
 		cacheManager.getCache(CacheConfig.TAXI_FARE).put(
 			"37.50030,127.03680>37.49340,127.01400@" + today.format(DateTimeFormatter.BASIC_ISO_DATE) + "0200", 20_000);
 		routes(host.token(), "HOME")

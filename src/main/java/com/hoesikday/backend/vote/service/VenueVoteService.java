@@ -11,8 +11,6 @@ import com.hoesikday.backend.room.entity.RoomMember;
 import com.hoesikday.backend.room.entity.RoomType;
 import com.hoesikday.backend.room.event.RoomChangedEvent;
 import com.hoesikday.backend.room.event.RoomEventType;
-import com.hoesikday.backend.room.exception.RoomErrorCode;
-import com.hoesikday.backend.room.exception.RoomException;
 import com.hoesikday.backend.room.repository.RoomMemberRepository;
 import com.hoesikday.backend.room.service.RoomAccess;
 import com.hoesikday.backend.transit.dto.StationSummaryResponse;
@@ -44,13 +42,13 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 장소 후보 추가·삭제와 장소 투표 (좋아요 방식, 한 사람이 여러 후보에 투표할 수 있다) */
+/** 장소 후보와 투표 (한 사람이 여러 후보에 투표 가능) */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class VenueVoteService {
 
-	/** 후보 순서: 표 많은 순 → 먼저 올린 순 */
+	/** 표 많은 순 → 먼저 올린 순 */
 	private static final Comparator<VenueCandidateResponse> CANDIDATE_ORDER = Comparator
 		.comparingInt(VenueCandidateResponse::voteCount).reversed()
 		.thenComparing(VenueCandidateResponse::addedAt)
@@ -66,19 +64,11 @@ public class VenueVoteService {
 	private final Clock clock;
 	private final ApplicationEventPublisher eventPublisher;
 
-	/** 장소 후보 목록과 투표 현황 */
 	public VenueCandidatesResponse getCandidates(Long userId, Long roomId) {
 		return buildResponse(roomAccess.activeMember(roomId, userId));
 	}
 
-	/**
-	 * 장소 후보를 올린다. 공식 회식은 방장만, 번개는 참여자 전원이 올릴 수 있다.
-	 *
-	 * @throws VoteException       검색한 가게·직접 입력 중 하나로 오지 않았으면 400, 이미 올린 가게·확정된 회식이면 409
-	 * @throws RestaurantException 없거나 폐업한 음식점이면 404
-	 * @throws TransitException    없는 역이면 404
-	 * @throws RoomException       참여 중이 아니면 404, 공식 회식에서 방장이 아니면 403
-	 */
+	/** 공식 회식은 방장만, 번개는 참여자 전원 가능 */
 	@Transactional
 	public VenueCandidatesResponse addCandidate(Long userId, Long roomId, AddVenueCandidateRequest request) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
@@ -86,7 +76,7 @@ public class VenueVoteService {
 		VoteRules.requireOpen(me.getRoom());
 		VenueCandidate candidate = request.fromSearch() ? fromSearch(me, request) : manual(me, request);
 		try {
-			// 같은 가게를 동시에 올리면 둘 다 중복 확인을 통과한다. 그때는 부분 유니크 인덱스(schema.sql)가 막고 409로 돌려준다
+			// 같은 가게를 동시에 올리면 부분 유니크 인덱스(schema.sql)가 막고 409로 응답
 			venueCandidateRepository.saveAndFlush(candidate);
 		} catch (DataIntegrityViolationException e) {
 			throw new VoteException(VoteErrorCode.DUPLICATE_VENUE);
@@ -95,11 +85,8 @@ public class VenueVoteService {
 	}
 
 	/**
-	 * 장소 후보를 삭제한다 (soft delete). 방장은 모든 후보를, 번개에서는 내가 올린 후보만 지울 수 있다.
-	 * 확정된 회식에서는 지울 수 없다. 후보에 받은 표는 지우지 않는다 (후보가 목록에서 빠지므로 집계에도 나오지 않는다).
-	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 번개에서 남이 올린 후보면 403, 확정된 회식이면 409
-	 * @throws RoomException 참여 중이 아니면 404, 공식 회식에서 방장이 아니면 403
+	 * soft delete, 방장은 모든 후보, 번개의 참여자는 본인이 올린 후보만 가능.
+	 * 목록에서 빠지면 집계에도 나오지 않아 받은 표는 유지
 	 */
 	@Transactional
 	public VenueCandidatesResponse deleteCandidate(Long userId, Long roomId, Long candidateId) {
@@ -114,12 +101,7 @@ public class VenueVoteService {
 		return changed(me);
 	}
 
-	/**
-	 * 이 후보에 투표한다. 이미 투표했으면 그대로 둔다. 확정된 회식이거나 불참 중이면 할 수 없다.
-	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 회식·불참 중이면 409
-	 * @throws RoomException 참여 중이 아니면 404
-	 */
+	/** 이미 투표했으면 유지 */
 	@Transactional
 	public VenueCandidatesResponse vote(Long userId, Long roomId, Long candidateId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
@@ -130,12 +112,7 @@ public class VenueVoteService {
 		return changed(me);
 	}
 
-	/**
-	 * 이 후보의 내 표를 취소한다. 투표하지 않았어도 성공으로 본다. 확정된 회식이거나 불참 중이면 할 수 없다.
-	 *
-	 * @throws VoteException 이 회식의 후보가 아니면 404, 확정된 회식·불참 중이면 409
-	 * @throws RoomException 참여 중이 아니면 404
-	 */
+	/** 투표하지 않았어도 성공 */
 	@Transactional
 	public VenueCandidatesResponse cancelVote(Long userId, Long roomId, Long candidateId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
@@ -146,7 +123,7 @@ public class VenueVoteService {
 		return changed(me);
 	}
 
-	/** 검색으로 고른 가게: 이름·종류는 음식점 값을 복사하고, 가까운 역은 지금 계산해 저장한다 */
+	/** 이름·종류는 음식점 값을 복사하고, 가까운 역은 올릴 때 계산해 저장 */
 	private VenueCandidate fromSearch(RoomMember me, AddVenueCandidateRequest request) {
 		if (request.hasManualFields()) {
 			throw new VoteException(VoteErrorCode.VENUE_INPUT_INVALID);
@@ -172,7 +149,7 @@ public class VenueVoteService {
 			.build();
 	}
 
-	/** 직접 입력: 이름·가까운 역·종류가 모두 있어야 한다. 역은 대표 역(역 검색의 stationId)으로 저장한다 */
+	/** 이름·가까운 역·종류 모두 필수, 역은 대표 역(역 검색의 stationId)으로 저장 */
 	private VenueCandidate manual(RoomMember me, AddVenueCandidateRequest request) {
 		if (!request.hasAllManualFields()) {
 			throw new VoteException(VoteErrorCode.VENUE_INPUT_INVALID);
@@ -190,17 +167,14 @@ public class VenueVoteService {
 			.build();
 	}
 
-	/** 회식방 구독자에게 장소 후보가 바뀌었다고 알리고(트랜잭션 커밋 뒤에 보낸다) 응답을 만든다 */
+	/** 커밋 뒤 회식방 구독자에게 변경을 알리고 응답 생성 */
 	private VenueCandidatesResponse changed(RoomMember me) {
 		eventPublisher.publishEvent(RoomChangedEvent.of(me.getRoom().getId(),
 			RoomEventType.VENUE_CANDIDATES_CHANGED));
 		return buildResponse(me);
 	}
 
-	/**
-	 * 투표 현황을 만든다. 쿼리는 멤버·후보·표 세 번이고, 후보·멤버 수와 상관없이 늘지 않는다.
-	 * 집계·이름 목록에는 지금 참석 중인 멤버의 표만 넣는다 (나간 멤버, 불참 멤버 제외).
-	 */
+	/** 쿼리는 멤버·후보·표 3번으로 고정, 지금 참석 중인 멤버의 표만 집계 */
 	private VenueCandidatesResponse buildResponse(RoomMember me) {
 		Room room = me.getRoom();
 		List<RoomMember> voters = roomMemberRepository.findActiveMembersWithUser(room).stream()
@@ -208,7 +182,7 @@ public class VenueVoteService {
 			.sorted(RoomMember.DISPLAY_ORDER)
 			.toList();
 		Set<Long> voterIds = voters.stream().map(RoomMember::getId).collect(Collectors.toSet());
-		// 후보 ID → 표를 준 멤버 ID. 지금 투표할 수 있는 멤버의 표만 남긴다
+		// 후보 ID → 투표한 멤버 ID, 지금 참석 중인 멤버만 포함
 		Map<Long, Set<Long>> votesByCandidate = venueVoteRepository.findIdsByRoom(room).stream()
 			.filter(id -> voterIds.contains(id.getRoomMemberId()))
 			.collect(Collectors.groupingBy(VenueVoteId::getVenueCandidateId,
@@ -250,24 +224,24 @@ public class VenueVoteService {
 			confirmed);
 	}
 
-	/** 삭제 권한: 방장은 전부, 번개는 내가 올린 후보만 (공식 회식의 참석자는 지울 수 없다) */
+	/** 방장은 전부, 번개의 참여자는 본인이 올린 후보만 삭제 가능 */
 	private static boolean canDelete(RoomMember me, VenueCandidate candidate) {
 		return me.isHost() || (me.getRoom().getType() == RoomType.FLASH && isAddedBy(candidate, me));
 	}
 
-	/** 올린 사람은 ID만 비교한다 (프록시를 초기화하지 않는다) */
+	/** ID만 비교해 프록시 초기화 없음 */
 	private static boolean isAddedBy(VenueCandidate candidate, RoomMember member) {
 		return candidate.getAddedBy().getId().equals(member.getId());
 	}
 
-	/** 이 회식의 (삭제하지 않은) 장소 후보. 다른 회식의 후보 ID면 없는 후보로 본다 */
+	/** 다른 회식의 후보 ID면 없는 후보로 처리 */
 	private VenueCandidate findCandidate(Room room, Long candidateId) {
 		return venueCandidateRepository.findById(candidateId)
 			.filter(candidate -> candidate.getRoom().getId().equals(room.getId()))
 			.orElseThrow(() -> new VoteException(VoteErrorCode.VENUE_CANDIDATE_NOT_FOUND));
 	}
 
-	/** 확정된 장소인지. 확정 후보는 ID만 비교하므로 프록시를 초기화하지 않는다 */
+	/** ID만 비교해 프록시 초기화 없음 (추가 쿼리 방지) */
 	private static boolean isConfirmed(Room room, VenueCandidate candidate) {
 		VenueCandidate confirmed = room.getConfirmedVenue();
 		return confirmed != null && confirmed.getId().equals(candidate.getId());

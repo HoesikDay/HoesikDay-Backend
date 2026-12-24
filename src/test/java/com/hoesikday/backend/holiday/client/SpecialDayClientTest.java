@@ -19,7 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-/** 특일정보 API 응답 해석을 가짜 서버(MockRestServiceServer)로 확인한다. 실제 API는 부르지 않는다 */
+/** 특일정보 API 응답 해석을 가짜 서버로 확인 */
 class SpecialDayClientTest {
 
 	private static final String BASE_URL = "https://apis.example.test";
@@ -85,7 +85,7 @@ class SpecialDayClientTest {
 		client.getHolidays(2026, 3);
 		server.verify();
 
-		// Encoding 키(이미 %XX): 두 번 인코딩(%252B)하지 않는다
+		// Encoding 키(이미 %XX)는 두 번 인코딩(%252B)하지 않음
 		client = client("ab%2Bc%2Fd%3D%3D");
 		server.expect(requestTo(containsString("serviceKey=ab%2Bc%2Fd%3D%3D")))
 			.andRespond(withSuccess(emptyMonth(), MediaType.APPLICATION_JSON));
@@ -112,7 +112,7 @@ class SpecialDayClientTest {
 		server.expect(method(HttpMethod.GET)).andRespond(withServerError());
 		assertThatThrownBy(() -> third.getHolidays(2026, 1))
 			.isInstanceOf(SpecialDayApiException.class)
-			// 실패 메시지에 인증키가 든 URL을 남기지 않는다
+			// 실패 메시지에 인증키가 든 URL 미포함
 			.message().doesNotContain("secret-key");
 	}
 

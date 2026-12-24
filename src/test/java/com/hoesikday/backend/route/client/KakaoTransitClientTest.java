@@ -26,7 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-/** 카카오 대중교통 경로 조회 호출을 가짜 서버로 확인한다. 응답은 실제 응답(2026-12-17)을 줄인 것이다. */
+/** 카카오 대중교통 경로 조회 호출을 가짜 서버로 확인. 응답은 실제 응답(2026-12-17)을 줄여서 사용 */
 @ExtendWith(OutputCaptureExtension.class)
 class KakaoTransitClientTest {
 
@@ -52,7 +52,7 @@ class KakaoTransitClientTest {
 
 	@Test
 	void 경로를_읽고_키는_URL이_아닌_헤더로_보낸다() {
-		// requestTo가 정확히 같아야 하므로, 키가 쿼리에 붙으면 실패한다
+		// requestTo는 정확히 비교하므로, 키가 쿼리에 붙으면 실패
 		server.expect(requestTo(URL))
 			.andExpect(method(HttpMethod.GET))
 			.andExpect(header("Authorization", "KakaoAK " + KEY))

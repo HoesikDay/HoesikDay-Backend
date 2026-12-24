@@ -10,7 +10,7 @@ import javax.crypto.KeyAgreement;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/** 테스트용: 브라우저 쪽에서 하는 복호화 (RFC 8291). 서버가 만든 본문을 브라우저가 풀 수 있는지 확인한다 */
+/** 서버가 만든 본문을 브라우저가 풀 수 있는지 확인하기 위한 테스트용 복호화 (RFC 8291) */
 public final class WebPushDecryption {
 
 	private WebPushDecryption() {

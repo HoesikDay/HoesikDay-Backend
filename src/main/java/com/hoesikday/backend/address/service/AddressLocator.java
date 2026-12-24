@@ -15,14 +15,8 @@ import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 
 /**
- * 집·회사로 저장할 주소의 좌표를 찾는다.
- * <p>
- * 클라이언트가 보낸 좌표는 받지 않는다. 주소 검색 결과의 식별값(addressKey)만 받아 서버가 행안부에서 좌표를 직접 조회한다
- * (조작된 좌표로 이동 시간·막차가 틀리지 않게).
- * 화면이 미리 채운 주소(방장 회사, 내 정보 회사 등)를 그대로 보내면 이미 저장된 좌표를 다시 쓰고 행안부를 부르지 않는다.
- * <p>
- * 저장하지 않는 흐름(회식 만들기 단계 가게 검색, 가까운 역 미리보기)은 다시 쓸 좌표가 없어 같은 주소로 행안부를 거듭 부른다.
- * 그래서 찾은 좌표를 주소 식별값별로 캐시({@link CacheConfig#ADDRESS_COORD})에 둔다.
+ * 주소 식별값(addressKey)으로 좌표 조회.
+ * 조작된 좌표를 막기 위해 클라이언트 좌표는 받지 않고 서버가 행안부에서 직접 조회
  */
 @Service
 public class AddressLocator {
@@ -39,25 +33,14 @@ public class AddressLocator {
 			"spring.cache.cache-names에 " + CacheConfig.ADDRESS_COORD + "가 없습니다.");
 	}
 
-	/**
-	 * @param roadAddress 도로명 주소 (앞뒤 공백은 지운다)
-	 * @param addressKey  주소 식별값
-	 * @param reusable    이미 저장된 주소들 (null은 무시). 식별값이 같고 좌표가 있으면 그 좌표를 쓴다
-	 * @throws AddressException 둘 중 하나만 옴·식별값 형식 틀림(400 ADDRESS_400_1), 좌표 없음(400 ADDRESS_400_2),
-	 *                          행안부 장애(503 ADDRESS_503_2)
-	 */
+	/** reusable(이미 저장된 주소) 중 식별값이 같고 좌표가 있으면 행안부 호출 없이 재사용 */
 	public LocatedAddress locate(String roadAddress, String addressKey, LocatedAddress... reusable) {
-		if (isBlank(roadAddress) || isBlank(addressKey)) {
+		if (isBlank(roadAddress)) {
 			throw new AddressException(AddressErrorCode.ADDRESS_INCOMPLETE);
 		}
+		BuildingKey buildingKey = parseKey(addressKey, AddressErrorCode.ADDRESS_INCOMPLETE);
 		String road = roadAddress.strip();
 		String key = addressKey.strip();
-		BuildingKey buildingKey;
-		try {
-			buildingKey = BuildingKey.parse(key);
-		} catch (IllegalArgumentException e) {
-			throw new AddressException(AddressErrorCode.ADDRESS_INCOMPLETE);
-		}
 
 		Optional<LocatedAddress> known = Arrays.stream(reusable)
 			.filter(Objects::nonNull)
@@ -70,38 +53,32 @@ public class AddressLocator {
 		return new LocatedAddress(road, key, fetchLocation(buildingKey));
 	}
 
-	/**
-	 * 주소 식별값만으로 좌표를 찾는다 (저장하지 않는 미리보기용). 행안부 좌표 API를 한 번 부른다.
-	 *
-	 * @throws AddressException 식별값이 없거나 형식 틀림(400 ADDRESS_400_3), 좌표 없음(400 ADDRESS_400_2),
-	 *                          행안부 장애(503 ADDRESS_503_2)
-	 */
+	/** 저장하지 않는 미리보기용 좌표 조회 */
 	public Point locate(String addressKey) {
+		return fetchLocation(parseKey(addressKey, AddressErrorCode.ADDRESS_KEY_INVALID));
+	}
+
+	/** 비어 있거나 형식이 틀리면 errorCode로 예외 발생 */
+	private static BuildingKey parseKey(String addressKey, AddressErrorCode errorCode) {
 		if (isBlank(addressKey)) {
-			throw new AddressException(AddressErrorCode.ADDRESS_KEY_INVALID);
+			throw new AddressException(errorCode);
 		}
-		BuildingKey buildingKey;
 		try {
-			buildingKey = BuildingKey.parse(addressKey.strip());
+			return BuildingKey.parse(addressKey.strip());
 		} catch (IllegalArgumentException e) {
-			throw new AddressException(AddressErrorCode.ADDRESS_KEY_INVALID);
+			throw new AddressException(errorCode);
 		}
-		return fetchLocation(buildingKey);
 	}
 
 	/**
-	 * 캐시에 있으면 그 좌표를, 없으면 행안부에서 찾아 캐시에 넣고 돌려준다.
-	 * <p>
-	 * {@code @Cacheable}을 쓰지 않는 이유: 같은 주소가 동시에 와도 한 번만 부르는 sync와, 좌표 없음을 넣지 않는 unless를
-	 * 함께 쓸 수 없다. {@link Cache#get(Object, java.util.concurrent.Callable)}은 같은 키의 계산을 한 번만 하고,
-	 * 계산 중 예외가 나면 아무것도 넣지 않는다. 그래서 좌표 없음(400)·행안부 장애(503)는 예외로 두면 캐시에 남지 않고
-	 * 다음 요청에서 다시 부른다. 이 메서드는 Caffeine·Redis 캐시가 모두 지원해 캐시를 옮겨도 이 코드는 그대로다.
+	 * @Cacheable은 동시 요청을 한 번만 처리하는 sync와 좌표 없음을 제외하는 unless를 함께 쓸 수 없어 미사용.
+	 * Cache.get은 같은 키를 한 번만 계산하고, 예외(좌표 없음, 행안부 장애)가 나면 저장하지 않음
 	 */
 	private Point fetchLocation(BuildingKey buildingKey) {
 		try {
 			return coordCache.get(buildingKey.value(), () -> lookUp(buildingKey)).toPoint();
 		} catch (Cache.ValueRetrievalException e) {
-			// 계산 중 난 예외는 한 번 감싸서 온다. 원래 오류(400·503)로 돌려준다
+			// 캐시가 감싼 예외에서 원래 오류(400·503)를 꺼내 전달
 			if (e.getCause() instanceof AddressException addressException) {
 				throw addressException;
 			}
@@ -109,7 +86,6 @@ public class AddressLocator {
 		}
 	}
 
-	/** 행안부 좌표(UTM-K)를 WGS84로 바꾼다 (변환은 PostGIS라 DB 왕복도 한 번 있다. 캐시하면 둘 다 아낀다) */
 	private CachedLocation lookUp(BuildingKey buildingKey) {
 		Point location = jusoCoordClient.find(buildingKey)
 			.map(coordinateTransformer::toWgs84)

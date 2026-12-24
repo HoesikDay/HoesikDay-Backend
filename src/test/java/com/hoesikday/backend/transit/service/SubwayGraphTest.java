@@ -13,7 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 지하철 그래프의 최단 시간 계산 (실제 PostgreSQL에 역·구간을 넣고 그래프를 다시 읽는다) */
+/** 실제 PostgreSQL에 역·구간을 넣고 그래프를 다시 읽어 확인 */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class SubwayGraphTest {
@@ -42,7 +42,7 @@ class SubwayGraphTest {
 		gangnamSinbundang = PlaceFixtures.station(jdbcTemplate, "강남", "신분당선", 37.4966, 127.0283);
 		yangjae = PlaceFixtures.station(jdbcTemplate, "양재", "신분당선", 37.4846, 127.0342);
 		gyodae = PlaceFixtures.station(jdbcTemplate, "교대", "2호선", 37.4934, 127.0140);
-		// 6호선 응암 순환: 응암 → 역촌 → 불광 → 응암, 한 방향으로만 돈다
+		// 6호선 응암 순환: 응암 → 역촌 → 불광 → 응암, 한 방향으로만 운행
 		eungam = PlaceFixtures.station(jdbcTemplate, "응암", "6호선", 37.5986, 126.9156);
 		yeokchon = PlaceFixtures.station(jdbcTemplate, "역촌", "6호선", 37.6060, 126.9227);
 		bulgwang = PlaceFixtures.station(jdbcTemplate, "불광", "6호선", 37.6104, 126.9298);
@@ -63,7 +63,7 @@ class SubwayGraphTest {
 
 	@AfterEach
 	void tearDown() {
-		// 다른 테스트가 빈 그래프로 시작하도록 되돌린다
+		// 다른 테스트가 빈 그래프로 시작하도록 초기화
 		jdbcTemplate.execute("TRUNCATE subway_stations CASCADE");
 		subwayGraph.reload();
 	}
@@ -79,9 +79,9 @@ class SubwayGraphTest {
 
 	@Test
 	void 같은_역_묶음은_어느_노선으로든_타고_내린다() {
-		// 강남 신분당선에서 출발해도 강남 2호선에서 바로 탈 수 있다 (환승 시간 없음)
+		// 강남 신분당선에서 출발해도 강남 2호선에서 바로 탑승 가능 (환승 시간 없음)
 		assertThat(subwayGraph.from(gangnamSinbundang).minutes(yeoksam).getAsDouble()).isCloseTo(1.5, within(0.001));
-		// 도착도 묶음의 어느 역이든 된다: 양재 → 강남(신분당선)에서 내리면 강남 2호선까지 환승하지 않는다
+		// 도착도 묶음의 어느 역이든 가능: 양재 → 강남(신분당선)에서 내리면 2호선까지 환승 불필요
 		assertThat(subwayGraph.from(yangjae).minutes(gangnam2).getAsDouble()).isCloseTo(3.0, within(0.001));
 	}
 

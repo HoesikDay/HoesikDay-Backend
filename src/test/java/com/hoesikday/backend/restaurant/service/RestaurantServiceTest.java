@@ -11,7 +11,7 @@ class RestaurantServiceTest {
 		assertThat(RestaurantService.isShortKeyword("회")).isTrue();
 		assertThat(RestaurantService.isShortKeyword("곱창")).isTrue();
 		assertThat(RestaurantService.isShortKeyword("BB")).isTrue();
-		// 이모지처럼 두 칸(char)을 쓰는 글자도 한 글자로 센다
+		// 이모지처럼 두 칸(char)을 쓰는 글자도 한 글자로 계산
 		assertThat(RestaurantService.isShortKeyword("🍺회")).isTrue();
 	}
 

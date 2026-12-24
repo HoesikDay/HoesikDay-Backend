@@ -27,10 +27,8 @@ public class PushController {
 	@Operation(
 		summary = "VAPID 공개키",
 		description = """
-			브라우저 구독을 만들 때 쓰는 서버 공개키입니다.
-			`registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey })`로 넘깁니다.
-
-			- 서버에 키가 설정되지 않았으면 `publicKey`가 null입니다. 이때는 알림 켜기를 보여 주지 않습니다.
+			- `pushManager.subscribe()`의 `applicationServerKey`에 넣는 서버 공개키
+			- 서버에 키가 없으면 `publicKey`는 null, 알림 켜기 버튼 숨김 필요
 			""")
 	@GetMapping("/public-key")
 	public ApiResponse<PushPublicKeyResponse> publicKey(@CurrentUser Long userId) {
@@ -40,21 +38,21 @@ public class PushController {
 	@Operation(
 		summary = "알림 켜기 (구독 저장)",
 		description = """
-			브라우저 구독(`PushSubscription.toJSON()`)을 그대로 보냅니다. **사용자마다 하나**만 저장하고,
-			다시 보내면 새 값으로 바꿉니다. 브라우저가 구독을 갱신했을 때(`pushsubscriptionchange`)도 다시 보냅니다.
+			- 브라우저의 `PushSubscription.toJSON()` 값을 그대로 전송
+			- 사용자마다 하나만 저장, 다시 보내면 새 값으로 변경
+			- 브라우저가 구독을 갱신했을 때(`pushsubscriptionchange`)도 다시 전송 필요
 
-			받는 알림:
+			**받는 알림**
+			- 확정·확정 바꾸기·확정 취소: 방장을 제외한 참여 멤버 (불참 포함)
+			- 회식 시작 3시간 전: 확정된 회식의 참석 멤버 (불참 제외)
 
-			| 언제 | 받는 사람 |
-			|---|---|
-			| 확정 · 확정 바꾸기 · 확정 취소 | 참여 중인 멤버 (한 방장 제외, 불참 포함) |
-			| 회식 시작 3시간 전 | 확정된 회식의 참석 멤버 (불참 제외) |
+			**알림 본문**
+			- JSON `{"title","body","url","tag"}`, 누르면 `url`(예: `/meetings/12`)로 이동
+			- 회식마다 `tag`가 하나라 같은 회식의 알림은 새 알림으로 교체
 
-			알림 본문은 JSON `{"title","body","url","tag"}`입니다. 서비스 워커가 `title`·`body`로 보여 주고,
-			누르면 `url`(예: `/meetings/12`)을 엽니다. 같은 `tag`(회식마다 하나)의 알림은 새 알림으로 바뀝니다.
-
-			- 지원하는 푸시 서버(Chrome·Firefox·Safari·Edge)가 아니거나 https가 아니면 400 `PUSH_400_2`입니다.
-			- 키 형식이 틀리면 400 `PUSH_400_1`입니다.
+			**오류**
+			- 400 `PUSH_400_1`: 키 형식이 잘못됨
+			- 400 `PUSH_400_2`: 지원하지 않는 푸시 서버(Chrome·Firefox·Safari·Edge 외)이거나 https가 아님
 			""")
 	@PutMapping("/subscription")
 	public ApiResponse<Void> subscribe(@CurrentUser Long userId, @Valid @RequestBody PushSubscriptionRequest request) {
@@ -64,7 +62,7 @@ public class PushController {
 
 	@Operation(
 		summary = "알림 끄기 (구독 삭제)",
-		description = "이 사용자의 구독을 지웁니다. 구독이 없어도 성공입니다. 회식방별로 끄는 기능은 없습니다.")
+		description = "내 구독 삭제, 구독이 없어도 성공. 회식방별로 끄는 기능은 없음")
 	@DeleteMapping("/subscription")
 	public ApiResponse<Void> unsubscribe(@CurrentUser Long userId) {
 		pushSubscriptionService.unsubscribe(userId);

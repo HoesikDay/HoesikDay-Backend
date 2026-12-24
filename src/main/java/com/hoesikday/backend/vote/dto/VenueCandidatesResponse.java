@@ -5,7 +5,7 @@ import java.util.List;
 
 @Schema(description = "장소 후보 목록과 투표 현황")
 public record VenueCandidatesResponse(
-	@Schema(description = "회식이 확정됐는지. 확정된 동안은 후보 추가·삭제와 투표를 할 수 없다 (방장이 확정을 취소하면 다시 열린다)",
+	@Schema(description = "회식 확정 여부, true면 후보 추가·삭제와 투표 불가",
 		example = "false")
 	boolean roomConfirmed,
 

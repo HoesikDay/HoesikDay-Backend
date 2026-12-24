@@ -9,14 +9,12 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * VAPID 인증 헤더 (RFC 8292). 푸시 서버에 "이 알림은 이 서버가 보냈다"를 증명한다.
- * <p>
- * 푸시 서버 주소(origin)를 대상으로 하는 JWT를 VAPID 개인키로 ES256 서명하고,
- * {@code Authorization: vapid t=<JWT>, k=<공개키>}로 보낸다. 브라우저 구독은 같은 공개키로 만든 것이어야 한다.
+ * 알림을 보낸 서버를 증명하는 VAPID 인증 헤더 생성 (RFC 8292).
+ * 푸시 서버 주소(origin)를 대상으로 하는 JWT를 ES256으로 서명, 브라우저 구독도 같은 공개키로 만들어야 함
  */
 public final class VapidSigner {
 
-	/** JWT 유효 시간. RFC 8292는 24시간을 넘기지 말라고 한다 */
+	/** RFC 8292의 최대 유효 시간은 24시간 */
 	private static final Duration EXPIRY = Duration.ofHours(12);
 	private static final String HEADER = EcKeys.encodeBase64Url(
 		"{\"typ\":\"JWT\",\"alg\":\"ES256\"}".getBytes(StandardCharsets.UTF_8));
@@ -25,20 +23,15 @@ public final class VapidSigner {
 	private final String publicKey;
 	private final String subject;
 
-	/**
-	 * @param publicKey  VAPID 공개키 (base64url, 65바이트 점)
-	 * @param privateKey VAPID 개인키 (base64url, 32바이트 d)
-	 * @param subject    연락처 ({@code mailto:} 또는 {@code https:}). 푸시 서버가 문제가 있을 때 연락한다
-	 */
+	/** publicKey(65바이트 점)와 privateKey(32바이트 d)는 base64url, subject는 mailto: 또는 https: 형식의 연락처 */
 	public VapidSigner(String publicKey, String privateKey, String subject) {
 		this.privateKey = EcKeys.privateKey(EcKeys.decodeBase64Url(privateKey));
-		// 형식만 확인하고 그대로 보낸다
+		// 형식만 확인하고 원래 값 그대로 전송
 		EcKeys.publicKey(EcKeys.decodeBase64Url(publicKey));
 		this.publicKey = publicKey.strip().replace("=", "");
 		this.subject = subject;
 	}
 
-	/** {@code endpoint}로 보낼 Authorization 헤더 값 */
 	public String authorization(URI endpoint, Instant now) {
 		return "vapid t=" + token(endpoint, now) + ", k=" + publicKey;
 	}
@@ -49,7 +42,7 @@ public final class VapidSigner {
 			+ ",\"sub\":\"" + subject + "\"}";
 		String signingInput = HEADER + "." + EcKeys.encodeBase64Url(claims.getBytes(StandardCharsets.UTF_8));
 		try {
-			// JWT(ES256)는 DER이 아니라 r || s (64바이트)를 쓴다
+			// JWT(ES256)는 DER이 아닌 r || s (64바이트) 형식 사용
 			Signature signature = Signature.getInstance("SHA256withECDSAinP1363Format");
 			signature.initSign(privateKey);
 			signature.update(signingInput.getBytes(StandardCharsets.US_ASCII));

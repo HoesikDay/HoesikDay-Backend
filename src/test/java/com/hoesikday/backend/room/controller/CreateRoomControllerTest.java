@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 회식 만들기 API를 실제 PostgreSQL 컨테이너와 함께 확인한다. */
+/** 회식 만들기 API를 실제 PostgreSQL 컨테이너로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -95,7 +95,7 @@ class CreateRoomControllerTest {
 		createRoom(host.token(), OFFICIAL_ROOM).andExpect(status().isCreated());
 		assertThat(officeOf(host.userId())).isEqualTo("서울특별시 강남구 테헤란로 152");
 
-		// 다른 회사로 회식을 또 만들어도 내 정보 회사는 그대로다
+		// 다른 회사로 회식을 또 만들어도 내 정보 회사는 유지
 		createRoom(host.token(), OFFICIAL_ROOM.replace("테헤란로 152", "판교역로 10")).andExpect(status().isCreated());
 		assertThat(officeOf(host.userId())).isEqualTo("서울특별시 강남구 테헤란로 152");
 		assertThat(jdbcTemplate.queryForList("SELECT office_road_address FROM rooms ORDER BY id", String.class))

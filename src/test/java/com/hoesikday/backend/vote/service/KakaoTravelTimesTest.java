@@ -100,7 +100,7 @@ class KakaoTravelTimesTest {
 		assertThat(kakaoTravelTimes.calculate(plan())).isEmpty();
 
 		assertThat(kakaoTravelTimes.calculate(plan())).isPresent();
-		// 실패 뒤 남은 호출을 건너뛰었을 수 있어 정확한 횟수는 정하지 않는다: 두 번째에는 빠진 것만 부른다
+		// 실패 뒤 남은 호출을 건너뛸 수 있어 최대 횟수만 확인: 두 번째에는 빠진 경로만 호출
 		assertThat(kakao.calls()).hasSizeLessThanOrEqualTo(6);
 	}
 
@@ -140,7 +140,7 @@ class KakaoTravelTimesTest {
 		assertThat(kakao.calls()).hasSize(1);
 	}
 
-	/** 나는 참석 중이고, 다른 참석자 한 명 */
+	/** 나와 다른 참석자 한 명 */
 	private static TravelPlan plan() {
 		return new TravelPlan(true, OFFICE, MY_HOME, List.of(MY_HOME, OTHER_HOME),
 			List.of(new TravelPlan.Candidate(ESTIMATE, VENUE)));
@@ -151,7 +151,7 @@ class KakaoTravelTimesTest {
 			new KakaoQuota(new KakaoDailyLimitProperties(travelTimeLimit, 0, 0), clock));
 	}
 
-	/** 도착(회사 → 장소는 장소, 장소 → 집은 집) 좌표마다 걸리는 분. 없는 도착은 경로 없음 */
+	/** 도착 좌표별 소요 시간(분), 없는 도착은 경로 없음 */
 	private void respondInMinutes(Map<LatLng, Integer> minutesByDestination) {
 		kakao.respondWith(call -> Optional.ofNullable(minutesByDestination.get(call.to()))
 			.map(minutes -> List.of(subway(minutes * 60)))

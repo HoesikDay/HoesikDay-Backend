@@ -32,15 +32,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 장소 후보별 이동 시간의 우리 추정치와 내 막차를 계산하고, 카카오로 다시 계산할 때 쓸 좌표를 DB에서 읽는다.
- * <p>
- * 추정치는 역 사이 지하철 시간만 계산한 값이다 (도보·배차 간격·대기 시간 제외). 다익스트라 횟수는 후보 수와 상관없이
- * 내 출발 회사 1번 + 귀가를 계산할 참석자 수만큼이다: 한 출발점에서 한 번 계산하면 모든 후보 역까지의 시간이 나온다.
- * 카카오로 계산하지 못할 때(확정 후, 오늘 한도 초과, 카카오 장애) 이 값을 그대로 보여준다.
- * <p>
- * 막차는 실제 열차 시각표로 내 집 하나에 대해 한 번 계산한다 ({@link LastTrainCalculator}).
- * 좌표는 엔티티의 Point가 아니라 숫자({@link LatLng})로 복사해 돌려준다: 카카오는 이 트랜잭션이 끝난 뒤에 부른다
- * (카카오 응답을 기다리는 동안 DB 연결을 잡고 있지 않게).
+ * 이동 시간 추정(역 사이 지하철 시간만)과 내 막차를 계산하고, 카카오 계산용 좌표를 함께 조회.
+ * 출발점마다 다익스트라를 한 번만 실행해, 계산 횟수는 후보 수와 무관.
+ * 카카오를 기다리는 동안 DB 연결을 잡지 않도록, 좌표는 LatLng로 복사해 트랜잭션 밖으로 전달
  */
 @Component
 @RequiredArgsConstructor
@@ -55,13 +49,10 @@ public class VenueTravelEstimator {
 	private final LastTrainCalculator lastTrainCalculator;
 	private final HolidayRepository holidayRepository;
 
-	/**
-	 * @throws com.hoesikday.backend.room.exception.RoomException 참여 중이 아니면 404
-	 */
 	public TravelPlan plan(Long userId, Long roomId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		Room room = me.getRoom();
-		// 확정되면(완료 포함) 더 고를 일이 없어 카카오 한도를 쓰지 않는다. 확정 장소의 실제 경로는 확정 탭 가는 길에서 본다
+		// 확정된 회식은 더 고를 일이 없어 카카오 한도 절약
 		boolean kakaoAllowed = !room.isConfirmed();
 		List<VenueCandidate> candidates = venueCandidateRepository.findByRoom(room).stream()
 			.sorted(Comparator.comparing(VenueCandidate::getId))
@@ -70,7 +61,7 @@ public class VenueTravelEstimator {
 			return new TravelPlan(kakaoAllowed, null, null, List.of(), List.of());
 		}
 
-		// 회사 → 장소는 내 출발 회사 기준이다 (멤버마다 이 회식에서 출발하는 회사가 다를 수 있다)
+		// 회사는 멤버마다 다를 수 있어 내 출발 회사 기준
 		Optional<Reach> fromOffice = stationService.nearestStationId(me.departureOfficeLocation())
 			.map(subwayGraph::from);
 		Optional<Long> myHomeStationId = stationService.homeStationId(me.getUser());
@@ -85,9 +76,9 @@ public class VenueTravelEstimator {
 			.map(home -> lastTrainCalculator.lastDepartures(home, dayType, candidateStationIds))
 			.orElse(Map.of());
 		Point myHome = homeLocation(me.getUser());
-		// 귀가 평균·최장: 지금 참석 중인 멤버 (나간 멤버·불참 멤버 제외). 나는 이미 계산했으면 다시 계산하지 않는다
+		// 귀가 평균·최장은 참석 중인 멤버 기준, 이미 계산한 내 귀가는 재사용
 		List<Reach> commutes = new ArrayList<>();
-		// 카카오용: 참석 중인 멤버의 집 좌표 (같은 좌표인 사람도 한 명씩 평균에 들어간다)
+		// 카카오용 집 좌표 (같은 좌표인 사람도 한 명씩 평균에 포함)
 		List<LatLng> attendingHomes = new ArrayList<>();
 		for (RoomMember member : roomMemberRepository.findActiveMembersWithUser(room)) {
 			if (!member.isAttending()) {
@@ -115,17 +106,17 @@ public class VenueTravelEstimator {
 		Optional<Reach> myCommute, List<Reach> commutes, Map<Long, Integer> myLastTrains) {
 		SubwayStation station = candidate.getStation();
 		if (station == null) {
-			// 가까운 역이 없는 음식점 후보: 지하철로 계산할 수 없다
+			// 가까운 역이 없는 후보는 지하철로 계산 불가
 			return new VenueTravelTimeResponse(candidate.getId(), null, null, null, null, 0, null);
 		}
-		// 역은 ID만 쓴다 (프록시를 초기화하지 않는다)
+		// ID만 사용해 프록시 초기화 없음
 		long stationId = station.getId();
 		List<Double> commuteMinutes = commutes.stream()
 			.map(reach -> reach.minutes(stationId))
 			.filter(OptionalDouble::isPresent)
 			.map(OptionalDouble::getAsDouble)
 			.toList();
-		// 평균·최장은 반올림하기 전 값으로 계산한다
+		// 평균·최장은 반올림 전 값으로 계산
 		OptionalDouble average = commuteMinutes.stream().mapToDouble(Double::doubleValue).average();
 		OptionalDouble longest = commuteMinutes.stream().mapToDouble(Double::doubleValue).max();
 		return new VenueTravelTimeResponse(
@@ -138,7 +129,7 @@ public class VenueTravelEstimator {
 			clock(myLastTrains.get(stationId)));
 	}
 
-	/** 시각표 요일 구분: 확정 날짜가 토·일·공휴일이면 휴일, 평일이거나 확정 전이면 평일 */
+	/** 확정 날짜가 토·일·공휴일이면 휴일, 평일이거나 확정 전이면 평일 */
 	private DayType dayType(LocalDate date) {
 		if (date == null) {
 			return DayType.WEEKDAY;
@@ -147,7 +138,7 @@ public class VenueTravelEstimator {
 		return weekend || holidayRepository.existsById(date) ? DayType.HOLIDAY : DayType.WEEKDAY;
 	}
 
-	/** 장소 좌표: 검색한 가게면 가게 좌표, 직접 입력이면 고른 역 좌표 (가는 길과 같다) */
+	/** 검색한 가게는 가게 좌표, 직접 입력은 고른 역 좌표 */
 	private static Point venueLocation(VenueCandidate candidate) {
 		if (candidate.getRestaurant() != null && candidate.getRestaurant().getLocation() != null) {
 			return candidate.getRestaurant().getLocation();
@@ -155,7 +146,7 @@ public class VenueTravelEstimator {
 		return Optional.ofNullable(candidate.getStation()).map(SubwayStation::getLocation).orElse(null);
 	}
 
-	/** 집 좌표: 근처역으로 등록했으면 그 역 좌표, 주소로 등록했으면 주소 좌표 */
+	/** 근처역으로 등록했으면 역 좌표, 주소로 등록했으면 주소 좌표 */
 	private static Point homeLocation(User user) {
 		if (user.getHomeType() == HomeType.STA) {
 			return Optional.ofNullable(user.getHomeStation()).map(SubwayStation::getLocation).orElse(null);

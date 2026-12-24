@@ -41,20 +41,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * KRIC 노선정보·시각표로 subway_edges(열차 이동 구간 + 환승)와 train_connections(평일·휴일 열차 연결)를 다시 만든다.
- * <ol>
- *   <li>노선마다 저장된 평일·휴일 시각표 파일을 읽는다. 없으면 KRIC에서 받아 저장한다 ({@link KricTimetableStore}).
- *       휴일 시각표가 없는 노선(2호선)은 휴일에도 평일 시각표를 쓴다</li>
- *   <li>KRIC 역을 우리 역에 연결한다. 모르는 역이 있으면 DB를 건드리기 전에 멈춘다 ({@link KricStationMatcher})</li>
- *   <li>열차 순서로 이동 구간을 만든다 ({@link RideEdgeBuilder}). 시각표가 없는 2호선 지선은 좌표 거리로 추정한다
- *       ({@link EstimatedRideEdges})</li>
- *   <li>이름·지역이 같은 역(호선만 다른 같은 역)끼리 환승 구간을 만든다. 시간은 설정값 하나를 쓴다</li>
- *   <li>막차 계산용 열차 연결을 요일 구분마다 만든다 ({@link TrainConnectionBuilder}). 구간과 같은 시각표·같은 역 연결을 쓴다</li>
- *   <li>한 트랜잭션에서 기존 구간·연결을 지우고 새로 넣는다. 둘을 가리키는 데이터가 없어 ID가 바뀌어도 되고,
- *       같은 파일로 다시 적재하면 같은 결과가 된다</li>
- * </ol>
- * load-subway-edges profile로 실행할 때만 빈으로 등록되므로 평소 서버 실행에는 영향이 없다.
- * 역(subway_stations)을 먼저 적재해야 한다.
+ * KRIC 시각표로 subway_edges(이동 구간 + 환승)와 train_connections(열차 연결) 재생성.
+ * load-subway-edges profile 전용, 역(subway_stations)을 먼저 적재해야 함.
+ * 두 테이블을 참조하는 데이터가 없어, 한 트랜잭션에서 전부 지우고 다시 저장
  */
 @Slf4j
 @Component
@@ -64,10 +53,10 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 
 	static final String PROFILE = "load-subway-edges";
 
-	/** 동시 실행을 막는 PostgreSQL advisory lock 키 (이 적재 작업 전용으로 정한 임의의 값, 역·음식점 적재와 다르다) */
+	/** 동시 실행을 막는 PostgreSQL advisory lock 키 (이 적재 전용 임의의 값) */
 	static final long LOAD_LOCK_KEY = 0x5355_4257_4159L;
 
-	/** 이보다 긴 구간은 데이터가 이상할 수 있어 경고로 남긴다 (역 사이가 10분 넘는 곳은 드물다) */
+	/** 역 사이가 10분을 넘는 곳은 드물어, 데이터 이상 확인용으로 경고 기록 */
 	private static final BigDecimal SUSPICIOUS_MINUTES = BigDecimal.TEN;
 
 	private static final String STATIONS_SQL = """
@@ -80,7 +69,7 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 		INSERT INTO train_connections (day_type, trip, from_station_id, departure_seconds, to_station_id, arrival_seconds)
 		VALUES (?, ?, ?, ?, ?, ?)
 		""";
-	/** 열차 연결은 수십만 줄이라 나눠서 보낸다 */
+	/** 열차 연결은 수십만 줄이라 나눠서 저장 */
 	private static final int CONNECTION_BATCH_SIZE = 5_000;
 
 	private final JdbcTemplate jdbcTemplate;
@@ -117,11 +106,11 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 			LineTimetable weekday = store.load(lineCode, DayType.WEEKDAY, properties.refresh());
 			LineTimetable holiday = store.load(lineCode, DayType.HOLIDAY, properties.refresh());
 			timetables.put(lineCode, weekday);
-			// 휴일 시각표가 없는 노선(2호선)은 휴일에도 평일처럼 다닌다고 본다
+			// 휴일 시각표가 없는 노선(2호선)은 휴일에도 평일 시각표 사용
 			holidayTimetables.put(lineCode, holiday.hasNoStops() ? weekday : holiday);
 		}
 
-		// 모든 노선의 역을 먼저 연결해 본다: 모르는 역이 있으면 한 번에 다 알리고 DB는 그대로 둔다
+		// 모르는 역이 있으면 DB를 바꾸기 전에 중단하도록 모든 노선의 역을 먼저 연결
 		KricStationMatcher matcher = new KricStationMatcher(stations);
 		Map<KricRouteStation, Long> stationIds = matcher.matchAll(Stream.concat(timetables.values().stream(),
 				holidayTimetables.values().stream())
@@ -183,7 +172,7 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 			.collect(Collectors.toMap(StationRow::name, StationRow::id));
 	}
 
-	/** 시각표 정차를 우리 역 ID로 바꾼다. 우리 역과 연결되지 않는 정차(수도권 밖 등)는 뺀다 */
+	/** 시각표 정차를 우리 역 ID로 변환, 연결되지 않는 정차(수도권 밖 등)는 제외 */
 	private static List<TrainStop> trainStops(LineTimetable timetable, Map<KricRouteStation, Long> stationIds) {
 		List<TrainStop> stops = new ArrayList<>();
 		for (StationTimetable station : timetable.stations()) {
@@ -198,7 +187,7 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 		return stops;
 	}
 
-	/** 이름·지역이 같은 역(호선만 다른 같은 역)끼리 양방향 환승. 검색·가까운 역 묶음과 같은 기준이다 */
+	/** 이름·지역이 같은 역끼리 양방향 환승 구간 생성 */
 	static List<Edge> transfers(List<StationRow> stations, BigDecimal minutes) {
 		Map<String, List<StationRow>> groups = stations.stream()
 			.collect(Collectors.groupingBy(station -> station.name() + "|" + station.region(), TreeMap::new,
@@ -217,7 +206,7 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 	}
 
 	private void replace(List<Edge> edges, Map<DayType, List<Connection>> connections) {
-		// 다른 적재가 실행 중이면 기다리지 않고 실패한다
+		// 다른 적재가 실행 중이면 대기 없이 실패
 		if (!Boolean.TRUE.equals(jdbcTemplate.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean.class,
 			LOAD_LOCK_KEY))) {
 			throw new IllegalStateException("다른 지하철 구간 적재가 실행 중입니다. 끝난 뒤 다시 실행하세요.");
@@ -295,7 +284,6 @@ public class SubwayEdgeLoader implements ApplicationRunner {
 				.toList()));
 	}
 
-	/** subway_edges 한 줄 */
 	record Edge(long fromStationId, long toStationId, EdgeKind kind, BigDecimal minutes) {
 	}
 }

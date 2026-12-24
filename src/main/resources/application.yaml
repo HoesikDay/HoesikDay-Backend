@@ -2,9 +2,9 @@ spring:
   application:
     name: backend
   config:
-    # 프로젝트 루트의 .env(KEY=VALUE)를 설정으로 읽는다: DB 계정·외부 API 키를 실행 방법(터미널, IntelliJ)과 상관없이 같게 쓴다.
-    # optional: 파일이 없으면(운영 서버 등) 건너뛴다. 같은 이름의 환경변수가 있으면 환경변수가 우선한다.
-    # 상대 경로라 실행 위치(작업 디렉터리)가 프로젝트 루트여야 한다.
+    # 실행 방법(터미널, IntelliJ)과 상관없이 같은 DB 계정·외부 API 키를 쓰도록 프로젝트 루트의 .env 사용.
+    # 파일이 없으면(운영 서버 등) 생략, 같은 이름의 환경변수가 우선.
+    # 상대 경로라 프로젝트 루트에서 실행 필요
     import: optional:file:.env[.properties]
   datasource:
     url: jdbc:postgresql://localhost:5432/${POSTGRES_DB:hoesikday}
@@ -23,93 +23,93 @@ spring:
 
   sql:
     init:
-      # 기본값(embedded)은 내장 DB에서만 schema.sql을 실행하므로 PostgreSQL에서도 실행되게 한다
+      # 기본값(embedded)은 내장 DB에서만 schema.sql을 실행하므로 변경
       mode: always
 
   cache:
-    # 서버 한 대라 서버 메모리(Caffeine)에 둔다. 코드는 Spring Cache 인터페이스만 쓰므로 Redis로 옮길 때는 이 설정을 바꾼다
+    # 서버가 한 대라 서버 메모리(Caffeine) 사용
     type: caffeine
     cache-names: address-coord, taxi-fare
     caffeine:
-      # address-coord: 주소 식별값 → 위도·경도. 건물 좌표는 거의 안 바뀌어 하루 동안 다시 쓴다. 1만 개를 넘으면 덜 쓴 것부터 지운다
-      # taxi-fare: 확정 장소·내 집·출발 시각 → 카카오모빌리티 택시 요금. 출발 시각이 회식이 끝나는 시각으로 정해져 있어 하루 동안 다시 쓴다
+      # address-coord: 주소 식별값 → 위도·경도. 건물 좌표는 거의 바뀌지 않아 하루 유지
+      # taxi-fare: 확정 장소·내 집·출발 시각 → 카카오모빌리티 택시 요금. 출발 시각이 회식 종료 시각으로 고정이라 하루 유지
       spec: maximumSize=10000,expireAfterWrite=1d
 
 hoesikday:
   cache:
-    # transit-route: 출발·도착 좌표 → 카카오 대중교통 경로 (가는 길과 장소 탭 이동 시간이 함께 쓴다).
-    # 카카오 운영정책상 캐시는 사용자 편의 목적이고 최신 상태를 유지해야 해서 하루를 넘기지 않는다.
-    # 얼마나 지난 결과까지 쓸지는 기능마다 코드에서 정한다 (가는 길 1시간, 이동 시간 1일). 하루 한도가 1,000건이라 5천 개면 넉넉하다
+    # transit-route: 출발·도착 좌표 → 카카오 대중교통 경로 (가는 길과 장소 탭 이동 시간이 공유).
+    # 카카오 운영정책상 캐시를 최신 상태로 유지해야 해서 최대 하루.
+    # 기능별 유효 시간은 코드에서 지정 (가는 길 1시간, 이동 시간 1일)
     transit-route-spec: maximumSize=5000,expireAfterWrite=1d
 
 kakao-map:
-  # 카카오맵 REST API (대중교통 경로 조회). REST API 키는 .env에 둔다 (어드민 키 아님).
-  # 카카오 디벨로퍼스 앱 관리의 [카카오맵] > [사용 설정]을 켜야 한다
+  # 카카오맵 대중교통 경로 조회. 어드민 키가 아닌 REST API 키 사용.
+  # 카카오 디벨로퍼스 앱 관리의 [카카오맵] > [사용 설정] 활성화 필요
   base-url: https://dapi.kakao.com
   rest-api-key: ${KAKAO_REST_API_KEY:}
   connect-timeout: 2s
-  # 사용자가 화면을 열 때 부르므로 짧게 둔다
+  # 사용자가 화면을 열 때 호출하므로 짧게 설정
   read-timeout: 5s
-  # 기능별 하루 상한. 대중교통(travel-time·route)은 무료 하루 1,000건을 나눈다 (유료 설정은 하지 않았다: 넘으면 카카오가 400으로 막고 요금은 나오지 않는다)
+  # 기능별 하루 상한. travel-time과 route는 무료 하루 1,000건을 나눠 사용 (유료 설정을 안 해서 넘으면 과금 없이 400)
   daily-limit:
-    # 장소 탭 이동 시간 (확정 전 회식만, 후보 × 참석자만큼)
+    # 장소 탭 이동 시간 (확정 전 회식만, 후보 × 참석자만큼 호출)
     travel-time: 800
     # 확정 탭 가는 길
     route: 200
-    # 확정 탭 택시비 (카카오모빌리티 미래 운행 정보 길찾기, 무료 하루 5,000건. 넘으면 막는지 과금하는지 문서에 없어 낮게 둔다)
+    # 확정 탭 택시비 (무료 하루 5,000건). 넘으면 과금되는지 문서에 없어 낮게 설정
     taxi-fare: 3000
 
 kakao-mobility:
-  # 카카오모빌리티 길찾기 API (확정 탭 택시비). 키는 위 kakao-map.rest-api-key를 그대로 쓴다 (카카오 디벨로퍼스 앱 키)
+  # 카카오모빌리티 길찾기 (확정 탭 택시비). 키는 kakao-map.rest-api-key와 공유
   base-url: https://apis-navi.kakaomobility.com
   connect-timeout: 2s
   read-timeout: 5s
 
 juso:
-  # 행정안전부 도로명주소 API (business.juso.go.kr). 승인키는 .env에 둔다
+  # 행정안전부 도로명주소 API (주소 검색, 좌표제공)
   base-url: https://business.juso.go.kr
   search-key: ${JUSO_SEARCH_API_KEY:}
   coord-key: ${JUSO_COORD_API_KEY:}
   connect-timeout: 2s
-  # 사용자가 입력할 때마다 부르므로 짧게 둔다
+  # 사용자가 입력할 때마다 호출하므로 짧게 설정
   read-timeout: 3s
 
 holiday:
   api:
-    # 한국천문연구원 특일정보 API (공공데이터포털). 인증키는 .env에 둔다 (Encoding·Decoding 키 모두 된다)
+    # 한국천문연구원 특일정보 API (공공데이터포털). Encoding·Decoding 키 모두 사용 가능
     base-url: https://apis.data.go.kr
     service-key: ${DATA_GO_KR_SERVICE_KEY:}
     connect-timeout: 3s
-    # 사용자 요청이 아니라 새벽 갱신에서 부르므로 넉넉히 둔다
+    # 사용자 요청이 아닌 공휴일 갱신에서 호출하므로 넉넉하게 설정
     read-timeout: 10s
   sync:
-    # 서버 시작 직후 + 매일 새벽 4시에 올해·내년 공휴일을 갱신한다
+    # 서버 시작 직후와 매일 새벽 4시에 올해·내년 공휴일 갱신
     enabled: true
 
 kric:
   api:
-    # 국가철도공단 철도산업정보센터 Open API (노선정보·열차별 운행시각표). 서비스 키는 .env에 둔다
+    # 국가철도공단 철도산업정보센터 API (노선정보, 열차별 운행시각표)
     base-url: https://openapi.kric.go.kr
     service-key: ${KRIC_API_KEY:}
     connect-timeout: 3s
     read-timeout: 10s
-    # 빠르게 연달아 부르면 JSON 대신 GIF 오류 페이지가 온다. 수동 적재에서만 부르므로 천천히 부른다
+    # 빠르게 연달아 호출하면 JSON 대신 GIF 오류 페이지가 와서 간격 필요
     request-interval: 300ms
     max-attempts: 5
 
 web-push:
-  # 웹 푸시 VAPID 키 (.env). 셋 중 하나라도 없으면 알림을 보내지 않고 로그만 남긴다. 만드는 방법은 README
+  # VAPID 키. 셋 중 하나라도 없으면 알림을 보내지 않고 로그만 기록
   public-key: ${VAPID_PUBLIC_KEY:}
   private-key: ${VAPID_PRIVATE_KEY:}
-  # 푸시 서버가 문제가 있을 때 연락할 주소 (mailto: 또는 https:)
+  # 문제가 있을 때 푸시 서버가 연락할 주소 (mailto: 또는 https:)
   subject: ${VAPID_SUBJECT:}
   connect-timeout: 3s
   read-timeout: 5s
-  # 브라우저가 꺼져 있을 때 푸시 서버가 알림을 들고 있을 시간
+  # 브라우저가 꺼져 있을 때 푸시 서버의 알림 보관 시간
   ttl: 24h
 
 cors:
-  # 프론트 주소. 여러 개면 쉼표로 구분한다 (예: http://localhost:3000,https://hoesikday.com)
+  # 프론트 주소, 여러 개면 쉼표로 구분 (예: http://localhost:3000,https://hoesikday.com)
   allowed-origins: ${FRONTEND_ORIGIN:http://localhost:3000}
 
 logging:
@@ -118,8 +118,8 @@ logging:
     org.hibernate.orm.jdbc.bind: trace
 springdoc:
   swagger-ui:
-    # API·메서드를 이름순으로 보여준다 (기본값은 코드에 선언한 순서)
+    # 이름순 정렬 (기본값은 코드에 선언한 순서)
     tags-sorter: alpha
     operations-sorter: alpha
-  # 응답의 기본 media type을 application/json으로 표시한다 (기본값 */*)
+  # 응답 형식 표시, 기본값은 */*
   default-produces-media-type: application/json

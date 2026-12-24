@@ -36,7 +36,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 회식 설정의 "안 돼요" 익명 토글과 회식방 나가기 시 날짜 투표 삭제를 확인한다. */
+/** 회식 설정의 "안 돼요" 익명 토글과 나가기 시 날짜 투표 삭제 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -120,7 +120,7 @@ class AnonymousAndLeaveVoteTest {
 
 		leave(guest.token(), flash).andExpect(status().isOk());
 
-		// 나간 회식의 내 투표 2개만 지워지고, 방장의 투표와 다른 회식의 내 투표는 남는다
+		// 나간 회식의 내 투표 2개만 삭제, 방장의 투표와 다른 회식의 내 투표는 유지
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM date_votes", Long.class)).isEqualTo(2);
 		assertThat(jdbcTemplate.queryForObject(
 			"SELECT count(*) FROM date_options WHERE deleted_at IS NULL AND room_id = ?", Long.class, flash.roomId()))
@@ -141,7 +141,7 @@ class AnonymousAndLeaveVoteTest {
 		return room;
 	}
 
-	/** 내일부터 하루씩 뒤의 날짜를 후보로 추가하고 ID를 돌려준다 */
+	/** 내일부터 하루씩 뒤의 날짜를 후보로 추가하고 ID 반환 */
 	private long addOption(CreateRoomResponse room, CreateUserResponse by) {
 		long count = jdbcTemplate.queryForObject("SELECT count(*) FROM date_options WHERE room_id = ?", Long.class,
 			room.roomId());

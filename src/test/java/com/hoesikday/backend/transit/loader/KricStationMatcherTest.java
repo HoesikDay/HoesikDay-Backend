@@ -9,7 +9,6 @@ import com.hoesikday.backend.transit.loader.KricStationMatcher.UnmatchedStations
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** KRIC 역을 우리 역(이름 + 호선)에 연결하는 규칙 */
 class KricStationMatcherTest {
 
 	private final KricStationMatcher matcher = new KricStationMatcher(List.of(
@@ -35,7 +34,7 @@ class KricStationMatcherTest {
 	@Test
 	void 마침표는_가운뎃점으로_바꾸고_이름이_바뀐_역은_별칭으로_맞춘다() {
 		assertThat(matcher.match(kric("E1", "시청.용인대"))).contains(3L);
-		// 마침표가 이름의 일부인 역은 그대로 맞춘다
+		// 마침표가 이름의 일부인 역은 그대로 연결
 		assertThat(matcher.match(kric("UI", "4.19민주묘지"))).contains(7L);
 		assertThat(matcher.match(kric("4", "신길온천"))).contains(4L);
 		assertThat(matcher.match(kric("7", "총신대입구(이수)"))).contains(5L);

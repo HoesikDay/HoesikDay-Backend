@@ -11,7 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 공휴일 조회 (DB에 받아 둔 것만 본다. 사용자 요청마다 외부 API를 부르지 않는다) */
+/** 요청마다 외부 API를 호출하지 않고 DB에 저장된 공휴일만 조회 */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -22,11 +22,7 @@ public class HolidayService {
 
 	private final HolidayRepository holidayRepository;
 
-	/**
-	 * 기간 안의 공휴일 (양 끝 포함), 날짜순.
-	 *
-	 * @throws HolidayException from이 to보다 늦거나 기간이 366일을 넘으면 400
-	 */
+	/** 시작과 끝 날짜 포함, 날짜순 */
 	public List<HolidayResponse> getHolidays(LocalDate from, LocalDate to) {
 		if (from.isAfter(to) || ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) {
 			throw new HolidayException(HolidayErrorCode.INVALID_RANGE);

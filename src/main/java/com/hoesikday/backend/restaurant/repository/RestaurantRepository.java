@@ -9,11 +9,8 @@ import org.springframework.data.repository.query.Param;
 public interface RestaurantRepository extends JpaRepository<Restaurant, Long> {
 
 	/**
-	 * page CTE(이번 페이지의 가게, distance 포함)에 가게마다 가장 가까운 역을 붙여 {@link RestaurantSearchRow}로 돌려준다.
-	 * 음식점 검색과 동네 음식점 목록이 같은 모양으로 답하도록 함께 쓴다.
-	 * <p>
-	 * 가까운 역은 이번 페이지만 고른 뒤에 계산한다. 결과 전체(수천 건)에 역 찾기를 돌리지 않기 위해서다.
-	 * 역은 같은 이름·지역 묶음의 대표 역 ID(가장 작은 ID, 역 검색의 stationId와 같다)로 돌려준다.
+	 * page CTE(이번 페이지의 가게)에 가장 가까운 역을 붙이는 공통 쿼리.
+	 * 결과 전체에 역 찾기를 돌리지 않도록 페이지를 고른 뒤 계산. 역은 같은 이름·지역 묶음의 대표 역 ID
 	 */
 	String SELECT_PAGE_WITH_NEAREST_STATION = """
 		SELECT page.id AS id, page.display_name AS name, page.category AS category, page.road_address AS roadAddress,
@@ -29,15 +26,9 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, Long> {
 		ORDER BY page.distance NULLS LAST, page.display_name, page.id""";
 
 	/**
-	 * 이름에 검색어가 들어간 영업 중인 음식점을 기준 좌표에서 가까운 순으로 한 페이지 찾고, 가게마다 가장 가까운 역을 붙인다.
-	 * <p>
-	 * <ul>
-	 *   <li>{@code ILIKE}는 trigram 인덱스(idx_restaurants_display_name_trgm)를 탄다. pattern은 %·_·\를 이스케이프한 값이다</li>
-	 *   <li>거리순 정렬 {@code <->}은 지구 위 실제 거리(미터) 기준이다. 기준 좌표가 null이면(예전 회식) 거리가 모두 null이라
-	 *       이름순으로 정렬된다</li>
-	 *   <li>가까운 역은 이번 페이지만 고른 뒤에 붙인다 ({@link #SELECT_PAGE_WITH_NEAREST_STATION})</li>
-	 *   <li>폐업 처리된 가게(closed_at)는 네이티브 쿼리라 @SQLRestriction이 적용되지 않으므로 직접 뺀다</li>
-	 * </ul>
+	 * 이름에 검색어가 들어간 가게를 기준 좌표에서 가까운 순으로 조회, 기준 좌표가 null이면(예전 회식) 이름순.
+	 * ILIKE는 trigram 인덱스를 타며, pattern은 %·_·\를 이스케이프한 값.
+	 * 네이티브 쿼리라 @SQLRestriction이 적용되지 않아 폐업 가게는 직접 제외
 	 */
 	@Query(value = """
 		WITH page AS (
@@ -55,15 +46,9 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, Long> {
 		@Param("limit") int limit, @Param("offset") int offset);
 
 	/**
-	 * {@link #searchNear}와 같지만, 두 글자 이하 검색어용이다. 정렬을 {@code location <-> 기준 좌표}(KNN)로 한다.
-	 * <p>
-	 * 두 글자 이하는 trigram(3글자 조각)이 나오지 않아 이름 인덱스를 못 타고 가게 전체를 읽는다.
-	 * KNN 정렬이면 위치 인덱스(idx_restaurants_location)로 가까운 가게부터 읽다가 한 페이지가 차면 멈춘다
-	 * (곱창: 약 99,000행 → 약 3,200행). 이름이 맞는 가게가 적다고 보이면 PostgreSQL이 전체 읽기를 고르는데,
-	 * 그때도 지금과 같은 계획이라 더 느려지지 않는다. 인덱스를 강제하면 결과가 없는 검색어가 인덱스를 끝까지 훑어 더 느리다.
-	 * <p>
-	 * 기준 좌표가 꼭 있어야 한다 (없으면 {@link #searchNear}로 이름순).
-	 * 세 글자 이상은 이름 인덱스가 더 빨라서(숯불갈비: 9.0ms vs 17.6ms) {@link #searchNear}를 쓴다.
+	 * 두 글자 이하 검색어용. trigram 인덱스를 못 타므로 KNN 정렬로 위치 인덱스를 가까운 가게부터 읽고 한 페이지가 차면 중단.
+	 * 이름이 맞는 가게가 적으면 PostgreSQL이 전체 읽기를 선택하며, 인덱스를 강제하면 결과가 없는 검색어가 더 느림.
+	 * 기준 좌표 필수. 세 글자 이상은 이름 인덱스가 더 빨라 searchNear 사용
 	 */
 	@Query(value = """
 		WITH page AS (
@@ -82,18 +67,10 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, Long> {
 		@Param("stationMaxMeters") double stationMaxMeters, @Param("limit") int limit, @Param("offset") int offset);
 
 	/**
-	 * 한 역(같은 이름·지역 묶음) 둘레의 영업 중인 음식점을 역에서 가까운 순으로 한 페이지 찾고, 가게마다 가장 가까운 역을 붙인다.
-	 * <ul>
-	 *   <li>묶음의 어느 노선 역이든 radiusMeters 안이면 들어가고, 거리는 묶음 역 중 가장 가까운 역까지다
-	 *       (강남처럼 노선마다 출구 위치가 다른 역)</li>
-	 *   <li>역(묶음의 역 몇 개)에서 출발해 {@code ST_DWithin}으로 가게를 찾아 공간 인덱스(idx_restaurants_location)를 탄다.
-	 *       가게마다 EXISTS로 역을 확인하면 가게 전체(약 9만 9천 곳)를 훑는다: 강남 기준 167ms → 18ms (2026-12-09 실측)</li>
-	 *   <li>두 노선 역 모두 1km 안인 가게는 두 번 나오므로 가게별로 묶어 가까운 거리만 남긴다</li>
-	 *   <li>category가 null이면 모든 종류다. 바인딩 타입을 알 수 없는 null이라 text로 CAST한다</li>
-	 *   <li>pattern이 null이면 모든 가게, 아니면 이름 검색이다 (%·_·\를 이스케이프한 '%검색어%').
-	 *       역 둘레 가게(수천 곳)를 공간 인덱스로 먼저 좁힌 뒤 거르므로 trigram 인덱스는 쓰지 않아도 된다</li>
-	 *   <li>붙이는 가까운 역은 기준 역과 다를 수 있다 (기준 역 1km 끝의 가게는 옆 역이 더 가깝다)</li>
-	 * </ul>
+	 * 역 묶음에서 radiusMeters 안의 가게를 가까운 순으로 조회, 거리는 묶음 역 중 가장 가까운 역 기준.
+	 * 공간 인덱스를 타도록 역에서 출발해 ST_DWithin으로 검색 (가게마다 EXISTS로 확인하면 가게 전체를 읽음).
+	 * 여러 노선 역에 겹친 가게는 가까운 거리만 유지, 붙이는 가까운 역은 기준 역과 다를 수 있음.
+	 * category와 pattern이 null이면 조건 없음. null은 바인딩 타입을 알 수 없어 text로 CAST
 	 */
 	@Query(value = """
 		WITH area AS (
@@ -118,7 +95,6 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, Long> {
 		@Param("radiusMeters") double radiusMeters, @Param("category") String category,
 		@Param("pattern") String pattern, @Param("stationMaxMeters") double stationMaxMeters, @Param("limit") int limit, @Param("offset") int offset);
 
-	/** 음식점 검색 결과 한 줄 (네이티브 쿼리 결과를 이름으로 받는다) */
 	interface RestaurantSearchRow {
 
 		Long getId();

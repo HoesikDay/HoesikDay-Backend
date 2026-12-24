@@ -21,7 +21,7 @@ class TrainConnectionBuilderTest {
 	@Test
 	void 같은_열차의_정차를_시각순으로_이어_출발_시각에서_다음_역_도착_시각까지_연결한다() {
 		List<TrainStop> stops = new ArrayList<>();
-		// 정차 순서가 섞여 와도 시각순으로 잇는다. 자정을 넘긴 정차는 다음 날이다
+		// 정차 순서가 섞여 와도 시각순으로 연결, 자정을 넘긴 정차는 다음 날
 		stops.add(stop("1001", C, "000200", null));
 		stops.add(stop("1001", A, null, "235500"));
 		stops.add(stop("1001", B, "235800", "235830"));
@@ -35,7 +35,7 @@ class TrainConnectionBuilderTest {
 		assertThat(result.connections()).contains(
 			new Connection(10, A, 86_100, B, 86_280),
 			new Connection(10, B, 86_310, C, 86_520));
-		// 운행마다 번호를 매기고, 다음 노선은 이어서 매긴다
+		// 운행마다 번호를 매기고 다음 노선은 이어서 부여
 		assertThat(result.connections()).extracting(Connection::trip).containsOnly(10, 11, 12);
 		assertThat(result.nextTrip()).isEqualTo(13);
 	}
@@ -64,7 +64,7 @@ class TrainConnectionBuilderTest {
 			stops.add(stop(train, B, "100200", "100230"));
 			stops.add(stop(train, C, "100400", null));
 		}
-		// 5056: C 시각이 다른 역(D)과 뒤바뀌어 A → D → B → C 순서가 된다
+		// 5056: C 시각이 다른 역(D)과 뒤바뀌어 A → D → B → C 순서
 		stops.add(stop("5056", A, null, "110000"));
 		stops.add(stop("5056", B, "110200", "110230"));
 		stops.add(stop("5056", D, "110100", "110110"));

@@ -18,10 +18,8 @@ import java.util.Arrays;
 import java.util.Base64;
 
 /**
- * 웹 푸시에 쓰는 P-256 키를 원시 바이트와 JDK 키 객체로 바꾼다.
- * <p>
- * 브라우저 구독의 {@code p256dh}와 VAPID 공개키는 압축하지 않은 점(65바이트: {@code 0x04 || x || y}),
- * VAPID 개인키는 스칼라 d(32바이트)를 base64url로 쓴다. JDK에는 이 형식을 바로 읽는 API가 없어 직접 바꾼다.
+ * 웹 푸시용 P-256 키를 원시 바이트와 JDK 키 객체로 변환. JDK에 이 형식을 바로 읽는 API가 없어 직접 구현.
+ * 공개키는 압축하지 않은 점(65바이트: 0x04 || x || y), 개인키는 스칼라 d(32바이트)
  */
 public final class EcKeys {
 
@@ -38,7 +36,7 @@ public final class EcKeys {
 		}
 		BigInteger x = new BigInteger(1, Arrays.copyOfRange(uncompressed, 1, 1 + COORDINATE_LENGTH));
 		BigInteger y = new BigInteger(1, Arrays.copyOfRange(uncompressed, 1 + COORDINATE_LENGTH, PUBLIC_KEY_LENGTH));
-		// KeyFactory는 곡선 위의 점인지 확인하지 않는다. 곡선 밖의 점으로 ECDH를 하면 암호화가 깨지므로 직접 확인한다
+		// KeyFactory는 곡선 위의 점인지 확인하지 않으므로, 잘못된 점으로 암호화가 깨지지 않도록 직접 확인
 		if (!isOnCurve(x, y)) {
 			throw new IllegalArgumentException("P-256 곡선 위의 점이 아닙니다.");
 		}
@@ -57,7 +55,7 @@ public final class EcKeys {
 		}
 	}
 
-	/** 공개키를 압축하지 않은 점(65바이트)으로 */
+	/** 압축하지 않은 점 (65바이트) */
 	public static byte[] encode(ECPublicKey key) {
 		byte[] out = new byte[PUBLIC_KEY_LENGTH];
 		out[0] = 0x04;
@@ -66,7 +64,7 @@ public final class EcKeys {
 		return out;
 	}
 
-	/** 개인키의 스칼라 d (32바이트) */
+	/** 스칼라 d (32바이트) */
 	public static byte[] encode(ECPrivateKey key) {
 		byte[] out = new byte[COORDINATE_LENGTH];
 		copyFixed(key.getS(), out, 0);
@@ -84,7 +82,7 @@ public final class EcKeys {
 	}
 
 	public static byte[] decodeBase64Url(String value) {
-		// 패딩(=)이 있어도 없어도 읽는다
+		// 패딩(=) 유무와 관계없이 처리
 		return Base64.getUrlDecoder().decode(value.strip().replace("=", ""));
 	}
 
@@ -92,7 +90,7 @@ public final class EcKeys {
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
 	}
 
-	/** BigInteger를 앞을 0으로 채운 32바이트로 (부호 바이트가 붙거나 짧을 수 있다) */
+	/** 부호 바이트가 붙거나 길이가 짧을 수 있어 32바이트로 맞춰 복사 */
 	private static void copyFixed(BigInteger value, byte[] out, int offset) {
 		byte[] bytes = value.toByteArray();
 		int length = Math.min(bytes.length, COORDINATE_LENGTH);

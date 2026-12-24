@@ -56,10 +56,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * 확정 탭 가는 길 API를 실제 PostgreSQL 컨테이너와 가짜 카카오 클라이언트로 확인한다 (캐시는 꺼져 있다).
- * <p>
- * 회식 회사(테헤란로 152)는 (37.50002, 127.03651), 확정 장소 "역삼 숯불갈비"는 (37.5003, 127.0368)이다.
- * 좌표는 행안부 좌표 변환·DB를 거쳐 끝자리가 달라질 수 있어 링크는 앞자리만 확인한다.
+ * 확정 탭 가는 길 API를 실제 PostgreSQL 컨테이너와 가짜 카카오 클라이언트로 확인 (캐시 미사용).
+ * 회식 회사(테헤란로 152)는 (37.50002, 127.03651), 확정 장소 "역삼 숯불갈비"는 (37.5003, 127.0368).
+ * 좌표 변환으로 끝자리가 달라질 수 있어 링크는 앞자리만 확인
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -178,7 +177,7 @@ class RouteControllerTest {
 
 		routes(pangyoHome.token(), "PLACE").andExpect(status().isOk());
 
-		// 판교(위도 37.4 근처), 회식 회사(강남 37.50002)가 아니다
+		// 회식 회사(강남 37.50002)가 아닌 판교(위도 37.4 근처)
 		assertThat(onlyCall().from().latitude()).isLessThan(37.45);
 	}
 
@@ -211,7 +210,7 @@ class RouteControllerTest {
 			.andExpect(jsonPath("$.code").value("ROUTE_400_1"));
 		assertThat(kakao.calls()).isEmpty();
 
-		// 회사에서 가기는 된다
+		// 회사에서 가는 길은 조회 가능
 		routes(noHome.token(), "PLACE").andExpect(status().isOk());
 	}
 
@@ -236,7 +235,7 @@ class RouteControllerTest {
 
 	@Test
 	void 회식_날짜가_지났으면_409이고_카카오를_부르지_않는다() throws Exception {
-		// 지난 날짜로는 확정할 수 없어 확정된 날짜를 직접 어제로 바꾼다
+		// 지난 날짜로는 확정할 수 없어 확정된 날짜를 직접 어제로 변경
 		jdbcTemplate.update("UPDATE date_options SET date = ? WHERE id = ?", LocalDate.now().minusDays(1),
 			dateOptionId);
 
@@ -334,7 +333,7 @@ class RouteControllerTest {
 
 	@Test
 	void 회식이_이미_끝났으면_카카오를_부르지_않는다() throws Exception {
-		// 오늘 0시 시작 2시간 → 2시에 끝남. 카카오는 지난 출발 시각을 받지 않는다
+		// 오늘 0시 시작 2시간 → 2시에 끝남. 카카오는 지난 출발 시각을 받지 않음
 		assumeTrue(LocalTime.now(TimeConfig.KOREA).isAfter(LocalTime.of(2, 1)), "새벽 2시 전에는 아직 안 끝났다");
 		jdbcTemplate.update("UPDATE date_options SET date = ? WHERE id = ?", LocalDate.now(TimeConfig.KOREA),
 			dateOptionId);

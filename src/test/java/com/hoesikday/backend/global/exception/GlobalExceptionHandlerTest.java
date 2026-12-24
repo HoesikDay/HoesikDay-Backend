@@ -22,14 +22,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 오류 응답이 상태 코드에 맞게, ErrorResponse({code, message}) 형식으로 나오는지 확인한다.
- * 운영 코드에는 이런 오류를 일으키는 API가 아직 적어서 테스트 전용 컨트롤러로 재현한다.
- */
+/** 오류 응답의 상태 코드와 ErrorResponse 형식을 테스트 전용 컨트롤러로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, GlobalExceptionHandlerTest.ErrorTestController.class})
-// 인증된 요청으로 보낸다: 인증이 없으면 오류 처리까지 가지 않고 401이 된다
+// 인증이 없으면 오류 처리 전에 401이 되므로 인증된 요청 사용
 @WithMockUser
 class GlobalExceptionHandlerTest {
 

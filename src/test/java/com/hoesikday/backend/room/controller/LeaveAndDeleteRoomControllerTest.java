@@ -29,7 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 회식방 나가기·회식 삭제 API를 실제 PostgreSQL 컨테이너와 함께 확인한다. */
+/** 회식방 나가기·회식 삭제 API를 실제 PostgreSQL 컨테이너로 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -100,7 +100,7 @@ class LeaveAndDeleteRoomControllerTest {
 		leave(guest.token(), 999_999L).andExpect(status().isNotFound());
 
 		leave(guest.token(), room.roomId()).andExpect(status().isOk());
-		// 이미 나갔으면 참여 중이 아니다
+		// 이미 나갔으면 404
 		leave(guest.token(), room.roomId()).andExpect(status().isNotFound());
 	}
 

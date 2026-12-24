@@ -23,7 +23,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 
-/** 가는 길(1시간)과 이동 시간(1일)이 한 캐시를 나눠 쓰되, 얼마나 지난 결과까지 쓸지는 따로 정하는지 */
+/** 가는 길(1시간)과 이동 시간(1일)이 캐시를 공유하되, 재사용 기간은 따로 적용되는지 확인 */
 class TransitRoutesTest {
 
 	private static final LatLng OFFICE = new LatLng(37.4979, 127.0276);

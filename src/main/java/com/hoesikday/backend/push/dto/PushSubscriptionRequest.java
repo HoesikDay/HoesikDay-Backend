@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** 브라우저 {@code PushSubscription.toJSON()} 그대로 (expirationTime 등 다른 값은 무시한다) */
+/** expirationTime 등 다른 값은 무시 */
 @Schema(description = "웹 푸시 구독 (브라우저 PushSubscription.toJSON() 그대로)")
 public record PushSubscriptionRequest(
 	@Schema(description = "푸시 서버 주소", example = "https://fcm.googleapis.com/fcm/send/dQw4w9WgXcQ:APA91b...")

@@ -37,15 +37,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 정제 CSV로 restaurants 테이블을 동기화한다.
- * <ul>
- *   <li>CSV에 있는 가게: 새 가게는 추가하고, 이미 있는 가게는 내용이 바뀐 경우에만 갱신한다
- *       (폐업 처리됐던 가게는 다시 영업 중으로)</li>
- *   <li>CSV에 없는 영업 중 가게: closed_at을 기록해 폐업 처리한다 (장소 후보가 참조할 수 있어 지우지 않는다)</li>
- *   <li>실행마다 restaurant_sync_runs에 결과(추가·갱신·폐업 건수, 성공/실패)를 남긴다</li>
- *   <li>여러 적재가 동시에 실행되면 먼저 시작한 하나만 진행하고 나머지는 실패로 기록한다</li>
- * </ul>
- * load-restaurants profile로 실행할 때만 빈으로 등록되므로 평소 서버 실행에는 영향이 없다.
+ * 정제 CSV로 restaurants 동기화 (load-restaurants profile 전용).
+ * 바뀐 가게만 갱신, CSV에 없는 가게는 장소 후보가 참조할 수 있어 삭제 대신 폐업 처리.
+ * 실행 결과는 성공·실패 모두 restaurant_sync_runs에 기록
  */
 @Slf4j
 @Component
@@ -56,7 +50,7 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 
 	static final String PROFILE = "load-restaurants";
 
-	/** restaurant_sync_runs.source 값 (공공데이터포털, VARCHAR(10)) */
+	/** 공공데이터포털, VARCHAR(10) */
 	private static final String SOURCE = "DATA_GO_KR";
 
 	private static final int BATCH_SIZE = 1_000;
@@ -65,12 +59,12 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 		List.of("license_no", "name", "category", "road_address", "longitude", "latitude");
 
 	/**
-	 * 동시 실행을 막는 PostgreSQL advisory lock 키 (이 적재 작업 전용으로 정한 임의의 값).
-	 * 트랜잭션 단위 잠금이라 커밋·롤백 때 자동으로 풀린다. (테스트에서 잠금을 재현하려고 package-private)
+	 * 동시 실행을 막는 PostgreSQL advisory lock 키 (이 적재 전용 임의의 값).
+	 * 트랜잭션 단위 잠금이라 커밋·롤백 때 자동 해제
 	 */
 	static final long LOAD_LOCK_KEY = 0x5245_5354_4C4FL;
 
-	/** 비교에 쓰는 현재 테이블 값. location은 geometry로 바꿔 경도(ST_X)·위도(ST_Y)를 꺼낸다 */
+	/** CSV와 비교할 현재 값. location은 geometry로 바꿔 경도(ST_X)·위도(ST_Y) 추출 */
 	private static final String EXISTING_SQL = """
 		SELECT license_no, display_name, category, road_address,
 		       ST_X(location::geometry) AS longitude, ST_Y(location::geometry) AS latitude,
@@ -79,10 +73,9 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 		""";
 
 	/**
-	 * 새 가게와 내용이 바뀐 가게만 실행한다 (바뀌지 않은 가게는 보내지 않는다).
-	 * kakao_place_id, created_at은 갱신하지 않는다 (카카오 매칭 결과와 최초 적재 시각 보존).
-	 * closed_at = NULL: 폐업 처리됐다가 원본에 다시 나타난 가게를 영업 중으로 되돌린다.
-	 * ST_MakePoint는 (경도, 위도) 순서다.
+	 * 새 가게와 내용이 바뀐 가게에만 실행. ST_MakePoint는 (경도, 위도) 순서.
+	 * 카카오 매칭 결과(kakao_place_id)와 최초 적재 시각(created_at)은 유지.
+	 * closed_at = NULL은 폐업 처리 후 원본에 다시 나타난 가게의 영업 재개용
 	 */
 	private static final String UPSERT_SQL = """
 		INSERT INTO restaurants (license_no, display_name, category, road_address, location, created_at, updated_at)
@@ -111,21 +104,21 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 			throw new IllegalStateException("음식점 정제 CSV가 없습니다: " + csvPath);
 		}
 
-		// 실행 이력은 적재 트랜잭션 밖에서 저장한다: 적재가 롤백돼도 실패 기록은 남아야 한다
+		// 적재가 롤백돼도 실패 기록이 남도록 실행 이력은 트랜잭션 밖에서 저장
 		RestaurantSyncRun syncRun = syncRunRepository.save(RestaurantSyncRun.start(SOURCE));
 		log.info("음식점 적재 시작 (sync run #{}): {}", syncRun.getId(), csvPath);
 		long startedAt = System.nanoTime();
 
 		SyncResult result;
 		try {
-			// 전체를 한 트랜잭션으로 묶는다: 중간에 실패하면 전부 롤백되어 테이블이 반쯤 갱신된 상태로 남지 않는다
+			// 중간에 실패하면 전부 롤백되도록 한 트랜잭션으로 처리
 			result = transactionTemplate.execute(status -> sync(csvPath, LocalDateTime.now()));
 		} catch (RuntimeException e) {
 			syncRun.fail(failureMessage(e));
 			try {
 				syncRunRepository.save(syncRun);
 			} catch (RuntimeException saveError) {
-				// 이력 저장 실패가 원래 적재 오류를 덮지 않도록, 원래 예외에 붙여서 함께 던진다
+				// 이력 저장 실패가 원래 적재 오류를 덮지 않도록 원래 예외에 추가
 				e.addSuppressed(saveError);
 			}
 			throw e;
@@ -137,13 +130,13 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 	}
 
 	private SyncResult sync(Path csvPath, LocalDateTime now) {
-		// 다른 적재가 실행 중이면 기다리지 않고 실패한다 (기다렸다 이어서 실행하면 같은 CSV를 두 번 적재할 뿐이다)
+		// 다른 적재가 실행 중이면 대기 없이 실패 (같은 CSV의 중복 적재 방지)
 		if (!Boolean.TRUE.equals(jdbcTemplate.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean.class,
 			LOAD_LOCK_KEY))) {
 			throw new IllegalStateException("다른 음식점 적재가 실행 중입니다. 끝난 뒤 다시 실행하세요.");
 		}
 
-		// 관리번호 → 현재 값. 잠금을 잡은 뒤에 읽어야 앞선 적재가 커밋한 결과를 기준으로 비교한다
+		// 관리번호 → 현재 값. 앞선 적재가 커밋한 결과와 비교하도록 잠금을 잡은 뒤 조회
 		Map<String, Existing> existing = new HashMap<>();
 		jdbcTemplate.query(EXISTING_SQL, rs -> {
 			existing.put(rs.getString("license_no"), new Existing(
@@ -157,7 +150,7 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 		});
 
 		Map<RestaurantCategory, Integer> categoryCounts = new EnumMap<>(RestaurantCategory.class);
-		// reWriteBatchedInserts로 여러 행이 한 문장이 되면, 같은 문장 안의 중복 관리번호는 ON CONFLICT로 처리되지 않고 오류가 난다
+		// reWriteBatchedInserts로 여러 행이 한 문장이 되면, 중복 관리번호는 ON CONFLICT로 처리되지 않고 오류 발생
 		Set<String> csvLicenseNos = new HashSet<>();
 		List<Row> toUpsert = new ArrayList<>();
 		int inserted = 0;
@@ -182,7 +175,7 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 				if (current == null) {
 					inserted++;
 				} else if (current.sameAs(row)) {
-					// 바뀐 게 없으면 UPDATE하지 않는다: PostgreSQL은 UPDATE마다 새 행 버전을 만들어 테이블·인덱스가 커진다
+					// PostgreSQL은 UPDATE마다 새 행 버전을 만들어 테이블·인덱스가 커지므로 바뀐 게 없으면 생략
 					continue;
 				} else {
 					updated++;
@@ -196,12 +189,12 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 			throw new UncheckedIOException("음식점 CSV를 읽지 못했습니다: " + csvPath, e);
 		}
 
-		// 영업 중이었는데 이번 CSV에 없는 가게 → 폐업 처리
+		// 영업 중이었지만 이번 CSV에 없는 가게 → 폐업 처리
 		List<String> toClose = existing.entrySet().stream()
 			.filter(entry -> entry.getValue().active() && !csvLicenseNos.contains(entry.getKey()))
 			.map(Map.Entry::getKey)
 			.toList();
-		// 쓰기 전에 검사한다: 잘린 CSV라면 아무것도 쓰지 않고 바로 중단된다
+		// 잘린 CSV라면 아무것도 쓰지 않고 중단하도록 쓰기 전에 검사
 		checkCloseRatio(toClose.size(), existing);
 
 		executeInBatches(UPSERT_SQL, toUpsert, (ps, row) -> {
@@ -235,16 +228,12 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 		}
 	}
 
-	/** 항목 하나의 값을 PreparedStatement에 넣는다 */
 	@FunctionalInterface
 	private interface StatementSetter<T> {
 		void setValues(PreparedStatement ps, T item) throws SQLException;
 	}
 
-	/**
-	 * items를 BATCH_SIZE 단위로 나눠 batch 실행한다.
-	 * (JdbcTemplate의 batchSize 인자 버전과 ParameterizedPreparedStatementSetter는 Spring 7.1에서 deprecated 되어 직접 나눈다)
-	 */
+	/** JdbcTemplate의 batchSize 버전과 ParameterizedPreparedStatementSetter는 Spring 7.1에서 deprecated되어 직접 분할 */
 	private <T> void executeInBatches(String sql, List<T> items, StatementSetter<T> setter) {
 		for (int from = 0; from < items.size(); from += BATCH_SIZE) {
 			List<T> chunk = items.subList(from, Math.min(from + BATCH_SIZE, items.size()));
@@ -281,18 +270,13 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 			.get();
 	}
 
-	/** 감싼 예외만 보면 원인을 알 수 없는 경우가 많아(예: DataIntegrityViolation) 가장 안쪽 원인을 함께 남긴다 */
+	/** 감싼 예외만으로는 원인을 알기 어려워(예: DataIntegrityViolation) 가장 안쪽 원인도 기록 */
 	private static String failureMessage(RuntimeException e) {
 		Throwable cause = NestedExceptionUtils.getMostSpecificCause(e);
 		return cause == e ? e.toString() : e + System.lineSeparator() + "원인: " + cause;
 	}
 
-	/**
-	 * 동기화 결과
-	 *
-	 * @param updated   이미 있던 가게 중 내용이 바뀌어 갱신한 수 (영업 재개 포함)
-	 * @param unchanged 이미 있던 가게 중 바뀐 게 없어 건너뛴 수
-	 */
+	/** updated: 내용이 바뀌어 갱신한 수 (영업 재개 포함), unchanged: 바뀐 게 없어 건너뛴 수 */
 	private record SyncResult(
 		int total,
 		int inserted,
@@ -304,7 +288,7 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 	) {
 	}
 
-	/** 테이블에 이미 있는 가게의 현재 값 (CSV와 비교해 바뀌었는지 판단한다) */
+	/** CSV와 비교할 테이블의 현재 값 */
 	private record Existing(
 		String displayName,
 		String category,
@@ -316,7 +300,7 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 
 		/**
 		 * CSV 행과 내용이 같고 영업 중이면 true.
-		 * 좌표는 CSV 문자열 → double → PostGIS(float8)로 저장되어 값이 그대로 보존되므로 정확히 비교한다.
+		 * 좌표는 CSV 문자열 → double → PostGIS(float8)로 값이 보존되어 정확히 비교 가능
 		 */
 		boolean sameAs(Row row) {
 			return active
@@ -328,7 +312,6 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 		}
 	}
 
-	/** 정제 CSV 한 줄 */
 	private record Row(
 		String licenseNo,
 		String name,
@@ -350,7 +333,7 @@ public class RestaurantCsvLoader implements ApplicationRunner {
 					Double.parseDouble(record.get("latitude"))
 				);
 			} catch (IllegalArgumentException e) {
-				// 헤더가 1행이므로 데이터 n번째 레코드는 파일의 n+1행
+				// 헤더가 1행이라 데이터 n번째 레코드는 파일의 n+1행
 				throw new IllegalStateException(
 					"음식점 CSV " + (record.getRecordNumber() + 1) + "행을 읽지 못했습니다: " + record, e);
 			}

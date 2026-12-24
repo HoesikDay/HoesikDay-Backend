@@ -16,7 +16,6 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
 
 	Optional<PushSubscription> findByEndpoint(String endpoint);
 
-	/** 알림을 받을 사람들의 구독 (구독하지 않은 사람은 빠진다) */
 	List<PushSubscription> findByUserIdIn(Collection<Long> userIds);
 
 	@Transactional
@@ -24,7 +23,7 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
 	@Query("DELETE FROM PushSubscription s WHERE s.user.id = :userId")
 	int deleteByUserId(@Param("userId") Long userId);
 
-	/** 푸시 서버가 만료됐다고 한 구독을 지운다. 그사이 같은 사용자가 새로 구독했으면(주소가 다르면) 남긴다 */
+	/** 만료된 구독 삭제. 주소로 지우므로 그사이 새로 만든 구독은 유지 */
 	@Transactional
 	@Modifying
 	@Query("DELETE FROM PushSubscription s WHERE s.endpoint = :endpoint")

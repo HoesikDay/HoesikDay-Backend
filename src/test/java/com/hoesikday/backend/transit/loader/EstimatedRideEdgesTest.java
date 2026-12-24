@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** 시각표가 없는 2호선 지선 구간을 좌표 거리로 추정하는 규칙 */
 class EstimatedRideEdgesTest {
 
 	/** 2호선 지선 10개 역 + 본선 2개 역 (실제 좌표) */
@@ -47,7 +46,7 @@ class EstimatedRideEdgesTest {
 		return stationIds.get(name);
 	}
 
-	/** 뚝섬↔한양대 시각표 구간: 평균 속도를 정한다 */
+	/** 뚝섬↔한양대 시각표 구간, 평균 속도 계산용 */
 	private List<RideEdge> mainLine(BigDecimal minutes) {
 		return List.of(
 			new RideEdge(id("뚝섬"), id("한양대"), minutes, 100),

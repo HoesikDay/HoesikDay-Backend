@@ -23,9 +23,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 적재기를 실제 PostgreSQL(PostGIS) 컨테이너에 실행해 동기화 동작을 확인한다.
- * <p>
- * 적재기 빈은 load-stations profile에서만 만들어지므로(만들어지면 기동 때 바로 적재한다) 테스트마다 직접 생성한다.
+ * 실제 PostgreSQL(PostGIS) 컨테이너로 동기화 동작 확인.
+ * 적재기 빈은 load-stations profile에서 기동 즉시 적재하므로 테스트마다 직접 생성
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -54,7 +53,7 @@ class StationCsvLoaderIntegrationTest {
 
 	@BeforeEach
 	void cleanUp() {
-		// subway_stations를 참조하는 구간·막차·사용자 집 근처역도 CASCADE로 함께 비운다
+		// subway_stations를 참조하는 구간·막차·사용자 집 근처역도 CASCADE로 함께 비움
 		jdbcTemplate.execute("TRUNCATE subway_stations CASCADE");
 	}
 
@@ -68,7 +67,7 @@ class StationCsvLoaderIntegrationTest {
 			.containsEntry("longitude", 127.0278789)
 			.containsEntry("latitude", 37.4973854)
 			.containsEntry("source_code", "D007");
-		// 이름이 같아도 호선이 다르면 다른 역이고, 지역으로 구분된다. 빈 역 코드는 null
+		// 이름이 같아도 호선이 다르면 다른 역, 빈 역 코드는 null
 		assertThat(station("양평", "경의중앙선"))
 			.containsEntry("region", "GYEONGGI")
 			.containsEntry("source_code", null);
@@ -83,9 +82,9 @@ class StationCsvLoaderIntegrationTest {
 
 		load(csv);
 
-		// xmin은 행을 마지막으로 쓴 트랜잭션 ID: 같으면 UPDATE가 실행되지 않은 것이다
+		// xmin은 행을 마지막으로 쓴 트랜잭션 ID: 같으면 UPDATE가 실행되지 않은 것
 		assertThat(rowVersion("강남", "2호선")).isEqualTo(xmin);
-		// 바뀐 게 없으면 문장을 보내지 않으므로 ON CONFLICT가 id 시퀀스를 소비하지도 않는다
+		// 바뀐 게 없으면 문장을 보내지 않아 ON CONFLICT가 id 시퀀스를 소비하지 않음
 		assertThat(idSequence()).isEqualTo(sequence);
 	}
 
@@ -110,7 +109,7 @@ class StationCsvLoaderIntegrationTest {
 
 		load(csv(GANGNAM_2));
 
-		// 집 근처역·구간·막차가 참조할 수 있어 남겨 둔다 (로그로 경고만 한다)
+		// 집 근처역·구간·막차가 참조할 수 있어 유지 (로그로 경고만 기록)
 		assertThat(count("SELECT count(*) FROM subway_stations")).isEqualTo(2);
 	}
 
@@ -144,7 +143,7 @@ class StationCsvLoaderIntegrationTest {
 
 	@Test
 	void 다른_적재가_실행_중이면_멈춘다() throws Exception {
-		// 다른 적재가 잠금을 잡고 있는 상황: 별도 커넥션의 트랜잭션에서 같은 키로 잠금을 잡는다
+		// 다른 적재가 실행 중인 상황: 별도 커넥션의 트랜잭션에서 같은 키로 잠금
 		try (Connection other = dataSource.getConnection()) {
 			other.setAutoCommit(false);
 			try (PreparedStatement lock = other.prepareStatement("SELECT pg_advisory_xact_lock(?)")) {

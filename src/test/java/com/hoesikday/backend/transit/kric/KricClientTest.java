@@ -18,12 +18,12 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
-/** KRIC API 응답 해석을 가짜 서버(MockRestServiceServer)로 확인한다. 실제 API는 부르지 않는다 */
+/** KRIC API 응답 해석을 가짜 서버로 확인 */
 class KricClientTest {
 
 	private static final String BASE_URL = "https://kric.example.test";
 
-	/** 빠르게 연달아 부르면 200 응답에 이런 GIF가 온다 */
+	/** 빠르게 연달아 호출하면 200 응답에 오는 GIF */
 	private static final String GIF_PAGE = "GIF89a;P  !XMP DataXMP";
 
 	private static final KricRouteStation CITY_HALL = new KricRouteStation("S1", "2", "201", "시청", 1);

@@ -25,11 +25,7 @@ import org.hibernate.type.SqlTypes;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-/**
- * 기기 토큰
- * <p>
- * 원본 토큰은 저장하지 않고 SHA-256 해시(hex 64자)만 저장한다.
- */
+/** 기기 토큰. 원문 없이 SHA-256 해시만 저장 */
 @Getter
 @Entity
 @Table(
@@ -44,34 +40,29 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class DeviceToken {
 
-	/** 토큰 ID */
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	/** 사용자 (FK: user_id) */
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "user_id", nullable = false)
 	private User user;
 
-	/** 토큰 해시 (SHA-256 hex) */
+	/** SHA-256 hex 64자 */
 	@JdbcTypeCode(SqlTypes.CHAR)
 	@Column(name = "token_hash", length = 64, nullable = false)
 	private String tokenHash;
 
-	/** 브라우저 정보 */
 	@Column(name = "user_agent", length = 300)
 	private String userAgent;
 
-	/** 마지막 사용 일시 */
 	@Column(name = "last_seen_at")
 	private LocalDateTime lastSeenAt;
 
-	/** 무효화 일시 (null이면 유효한 토큰) */
+	/** null이면 유효한 토큰 */
 	@Column(name = "revoked_at")
 	private LocalDateTime revokedAt;
 
-	/** 생성 일시 */
 	@CreatedDate
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
@@ -83,11 +74,7 @@ public class DeviceToken {
 		this.userAgent = userAgent;
 	}
 
-	/**
-	 * 마지막 사용 일시를 갱신한다. 요청마다 UPDATE하지 않도록 마지막 갱신 후 {@code interval}이 지났을 때만 바꾼다.
-	 *
-	 * @return 갱신했으면 true
-	 */
+	/** 요청마다 UPDATE하지 않도록 interval이 지났을 때만 갱신, 갱신했으면 true */
 	public boolean markUsed(LocalDateTime now, Duration interval) {
 		if (lastSeenAt != null && lastSeenAt.plus(interval).isAfter(now)) {
 			return false;
@@ -96,7 +83,7 @@ public class DeviceToken {
 		return true;
 	}
 
-	/** 토큰을 무효화한다. 이미 무효화된 토큰은 최초 무효화 시점을 유지한다. */
+	/** 이미 무효화된 토큰은 처음 무효화한 시각 유지 */
 	public void revoke() {
 		if (this.revokedAt == null) {
 			this.revokedAt = LocalDateTime.now();

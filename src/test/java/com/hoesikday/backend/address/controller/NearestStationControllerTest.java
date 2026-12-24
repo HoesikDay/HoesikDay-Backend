@@ -22,10 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/**
- * 고른 주소의 가장 가까운 역 미리보기 (GET /api/addresses/nearest-station).
- * 행안부 좌표 API는 가짜(FakeJusoCoordConfiguration)이고, 가까운 역은 테스트 DB(PostGIS)에서 실제로 찾는다.
- */
+/** 행안부 좌표 API는 가짜(FakeJusoCoordConfiguration), 가까운 역 조회는 테스트 DB(PostGIS) 사용 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -51,7 +48,7 @@ class NearestStationControllerTest {
 		// 테헤란로 152(37.50002, 127.03651) 기준: 역삼 약 300m, 강남 약 800m
 		long yeoksam = PlaceFixtures.station(jdbcTemplate, "역삼", "2호선", 37.5006, 127.0364);
 		PlaceFixtures.station(jdbcTemplate, "강남", "2호선", 37.4979, 127.0276);
-		// 같은 이름·지역의 다른 노선은 한 묶음으로 나온다
+		// 같은 이름·지역의 다른 노선은 한 묶음
 		PlaceFixtures.station(jdbcTemplate, "역삼", "9호선", 37.5005, 127.0365);
 
 		nearestStation(GANGNAM_KEY)

@@ -9,20 +9,16 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 /**
- * 장소 후보 추가 요청. 둘 중 하나로 보낸다 (섞어 보내면 400 VOTE_400_2).
- * <ul>
- *   <li>검색으로 고른 가게: restaurantId (+ 1인 예상 금액·지도 링크는 선택)</li>
- *   <li>직접 입력: name, stationId, category (+ 1인 예상 금액·지도 링크는 선택)</li>
- * </ul>
- * 어느 쪽인지는 서비스에서 확인한다 (필드 하나의 형식만 보는 Bean Validation으로는 "둘 중 하나"를 표현하기 어렵다).
+ * 검색한 가게(restaurantId)와 직접 입력(name, stationId, category) 중 하나만 전송.
+ * Bean Validation으로는 "둘 중 하나"를 표현하기 어려워 서비스에서 확인
  */
-@Schema(description = "장소 후보 추가 요청. 검색한 가게는 restaurantId만, 직접 입력은 name·stationId·category를 보낸다")
+@Schema(description = "장소 후보 추가 요청 (검색한 가게는 restaurantId만, 직접 입력은 name·stationId·category 전송)")
 public record AddVenueCandidateRequest(
 	@Schema(description = "검색으로 고른 음식점 ID (음식점 검색 결과의 restaurantId). 직접 입력이면 null", example = "1024",
 		nullable = true)
 	Long restaurantId,
 
-	@Schema(description = "직접 입력: 가게 이름 (앞뒤 공백은 지운다)", example = "을지로 노가리",
+	@Schema(description = "직접 입력: 가게 이름", example = "을지로 노가리",
 		maxLength = VenueCandidate.MANUAL_NAME_MAX_LENGTH, nullable = true)
 	@Size(max = VenueCandidate.MANUAL_NAME_MAX_LENGTH,
 		message = "가게 이름은 " + VenueCandidate.MANUAL_NAME_MAX_LENGTH + "자 이하로 입력하세요.")
@@ -50,17 +46,15 @@ public record AddVenueCandidateRequest(
 	String mapUrl
 ) {
 
-	/** 검색으로 고른 가게인지 */
 	public boolean fromSearch() {
 		return restaurantId != null;
 	}
 
-	/** 직접 입력 항목이 하나라도 있는지 */
 	public boolean hasManualFields() {
 		return name != null || stationId != null || category != null;
 	}
 
-	/** 직접 입력에 필요한 항목이 다 있는지 (이름은 공백만 있으면 없는 것으로 본다) */
+	/** 이름은 공백만 있으면 없는 것으로 처리 */
 	public boolean hasAllManualFields() {
 		return name != null && !name.isBlank() && stationId != null && category != null;
 	}

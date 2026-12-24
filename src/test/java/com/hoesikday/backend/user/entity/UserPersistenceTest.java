@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-/** User를 실제 DB(PostgreSQL)에 저장하고 다시 읽어 기본값과 못 먹는 음식 저장 형식을 확인한다. */
+/** User를 실제 DB(PostgreSQL)에 저장 후 다시 읽어 기본값과 못 먹는 음식 저장 형식 확인 */
 @SpringBootTest
 @Transactional
 @Import(TestcontainersConfiguration.class)

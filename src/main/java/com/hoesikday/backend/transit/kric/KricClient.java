@@ -14,13 +14,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 국가철도공단 철도산업정보센터(KRIC) Open API: 도시철도 전체노선정보, 열차별 운행시각표.
- * <ul>
- *   <li>정상이면 {@code header.resultCode}가 00이고 {@code body}가 배열이다. 데이터가 없으면 03이다</li>
- *   <li>빠르게 연달아 부르면 200 응답에 JSON 대신 GIF 오류 페이지가 온다. 간격을 두고 다시 시도한다</li>
- * </ul>
- * 서비스 키는 URL 쿼리로만 받는 API라 URL에 들어간다. 실패를 기록할 때 URL이 담길 수 있는 예외 메시지는 남기지 않는다.
- * 사용자 요청이 아니라 수동 적재에서만 부른다.
+ * KRIC 도시철도 전체노선정보, 열차별 운행시각표 API 호출 (수동 적재 전용).
+ * 빠르게 연달아 호출하면 200 응답에 JSON 대신 GIF 오류 페이지가 와서 간격을 두고 재시도.
+ * 서비스 키를 URL로만 받는 API라, 실패 로그에 URL이 담길 수 있는 예외 메시지는 제외
  */
 @Slf4j
 @Component
@@ -29,7 +25,7 @@ public class KricClient {
 	static final String ROUTE_PATH = "/openapi/trainUseInfo/subwayRouteInfo";
 	static final String TIMETABLE_PATH = "/openapi/trainUseInfo/subwayTimetable";
 
-	/** 수도권 (mreaWideCd) */
+	/** 수도권 */
 	private static final String CAPITAL_AREA = "01";
 	private static final String OK = "00";
 	private static final String NO_DATA = "03";
@@ -44,16 +40,11 @@ public class KricClient {
 		this.jsonMapper = jsonMapper;
 	}
 
-	/** 서비스 키가 있는지 */
 	public boolean hasServiceKey() {
 		return properties.serviceKey() != null && !properties.serviceKey().isBlank();
 	}
 
-	/**
-	 * 수도권 노선 하나의 역 목록 (노선 코드는 필수다. 빼면 데이터가 없다고 온다).
-	 *
-	 * @throws KricApiException 서비스 키 없음, 연결 실패, 오류 응답, 형식 다름
-	 */
+	/** 수도권 노선 하나의 역 목록 (노선 코드를 빼면 데이터 없음으로 응답) */
 	public List<KricRouteStation> routeStations(String lineCode) {
 		Map<String, String> params = new LinkedHashMap<>();
 		params.put("mreaWideCd", CAPITAL_AREA);
@@ -71,11 +62,7 @@ public class KricClient {
 		return stations;
 	}
 
-	/**
-	 * 한 역(운영기관·노선·역 코드)의 하루치 시각표. 운행이 없는 요일이면 빈 목록이다.
-	 *
-	 * @throws KricApiException 서비스 키 없음, 연결 실패, 오류 응답, 형식 다름
-	 */
+	/** 한 역의 하루치 시각표, 운행이 없는 요일이면 빈 목록 */
 	public List<KricStop> timetable(KricRouteStation station, KricDayType dayType) {
 		Map<String, String> params = new LinkedHashMap<>();
 		params.put("railOprIsttCd", station.operatorCode());
@@ -95,7 +82,7 @@ public class KricClient {
 		}
 		String lastFailure = "";
 		for (int attempt = 1; attempt <= properties.maxAttempts(); attempt++) {
-			// 매 호출 전에 쉬고, 다시 시도할 때는 더 오래 쉰다
+			// 매 호출 전에 대기, 재시도는 더 길게 대기
 			pause(properties.requestInterval().multipliedBy(attempt == 1 ? 1 : attempt * 3L));
 			String body;
 			try {
@@ -110,7 +97,7 @@ public class KricClient {
 					.retrieve()
 					.body(String.class);
 			} catch (RestClientException e) {
-				// 예외 메시지에는 서비스 키가 든 URL이 들어갈 수 있어 종류만 남긴다
+				// 예외 메시지에 서비스 키가 든 URL이 들어갈 수 있어 종류만 기록
 				lastFailure = e.getClass().getSimpleName();
 				log.debug("KRIC API 호출 실패 ({}회째): {} {}", attempt, path, params);
 				continue;
@@ -157,7 +144,7 @@ public class KricClient {
 		return rows;
 	}
 
-	/** 빈 값은 null로 통일한다 (시각표의 출발역 도착 시각 등) */
+	/** 빈 값은 null로 통일 (시각표의 출발역 도착 시각 등) */
 	private static String text(JsonNode row, String field) {
 		JsonNode value = row.path(field);
 		if (value.isNull() || value.isMissingNode()) {

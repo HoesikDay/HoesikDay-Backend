@@ -25,12 +25,7 @@ import org.hibernate.annotations.SQLRestriction;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-/**
- * 날짜 후보
- * <p>
- * (room_id, date) 부분 유니크 인덱스는 soft delete 조건이 필요해 JPA로 표현할 수 없으므로
- * src/main/resources/schema.sql 에 정의되어 있다.
- */
+/** (room_id, date) 부분 유니크 인덱스는 soft delete 조건 때문에 JPA로 표현할 수 없어 schema.sql에 정의 */
 @Getter
 @Entity
 @Table(
@@ -45,31 +40,26 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class DateOption {
 
-	/** 날짜 후보 ID */
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	/** 회식 (FK: room_id) */
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "room_id", nullable = false)
 	private Room room;
 
-	/** 추가한 참여자 (FK: added_by → room_members) */
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "added_by", nullable = false)
 	private RoomMember addedBy;
 
-	/** 날짜 */
 	@Column(name = "date", nullable = false)
 	private LocalDate date;
 
-	/** 생성 일시 */
 	@CreatedDate
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
 
-	/** 삭제 일시 (soft delete) */
+	/** soft delete */
 	@Column(name = "deleted_at")
 	private LocalDateTime deletedAt;
 

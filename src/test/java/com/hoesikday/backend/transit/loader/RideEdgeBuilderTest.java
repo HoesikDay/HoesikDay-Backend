@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** 시각표로 열차 이동 구간을 만드는 규칙 */
 class RideEdgeBuilderTest {
 
 	private static final long A = 1;
@@ -20,7 +19,7 @@ class RideEdgeBuilderTest {
 	private static final long D = 4;
 	private static final long E = 5;
 
-	/** 열차 하나가 역마다 서는 시각 (stationIdAndTime: 역 ID, "HHMMSS"를 번갈아) */
+	/** stationIdAndTime: 역 ID, "HHMMSS"를 번갈아 입력 */
 	private static List<TrainStop> train(String trainNo, Object... stationIdAndTime) {
 		List<TrainStop> stops = new ArrayList<>();
 		for (int i = 0; i < stationIdAndTime.length; i += 2) {
@@ -29,7 +28,7 @@ class RideEdgeBuilderTest {
 		return stops;
 	}
 
-	/** 같은 시각표로 다니는 열차 여러 편 (구간은 열차 3편 이상에서 나와야 인정된다) */
+	/** 같은 시각표로 다니는 열차 여러 편 (구간 인정 기준이 3편 이상) */
 	private static List<TrainStop> trains(int count, String trainNo, Object... stationIdAndTime) {
 		List<TrainStop> stops = new ArrayList<>();
 		for (int k = 1; k <= count; k++) {
@@ -44,7 +43,7 @@ class RideEdgeBuilderTest {
 		for (List<TrainStop> train : trains) {
 			stops.addAll(train);
 		}
-		// 시각표는 역별로 오므로 열차 순서가 섞여 있다: 순서를 뒤집어 넘겨도 같은 결과여야 한다
+		// 시각표는 역별로 와서 열차 순서가 섞이므로, 순서를 뒤집어도 같은 결과인지 확인
 		return RideEdgeBuilder.build(stops.reversed());
 	}
 
@@ -66,11 +65,11 @@ class RideEdgeBuilderTest {
 			train("1", A, "080000", B, "080200", C, "080500"),
 			train("2", A, "081000", B, "081230", C, "081530"),
 			train("3", A, "082000", B, "082600", C, "082900"),
-			// 반대 방향은 따로 만든다
+			// 반대 방향은 별도 구간
 			trains(3, "4", C, "090000", B, "090300", A, "090500"));
 
 		assertThat(edges).hasSize(4);
-		// A→B: 2분, 2.5분, 6분 → 중앙값 2.5분 (한 편이 늦어도 끌려가지 않는다)
+		// A→B: 2분, 2.5분, 6분 → 중앙값 2.5분 (늦은 한 편의 영향 없음)
 		assertThat(edge(edges, A, B).minutes()).isEqualByComparingTo("2.5");
 		assertThat(edge(edges, A, B).trains()).isEqualTo(3);
 		assertThat(edge(edges, B, C).minutes()).isEqualByComparingTo("3");
@@ -105,13 +104,13 @@ class RideEdgeBuilderTest {
 	void 시각이_뒤바뀐_열차_한두_편은_구간을_만들지도_지우지도_못한다() {
 		Result result = result(
 			trains(5, "정상", A, "080000", B, "080200", C, "080400", D, "080600"),
-			// B와 D의 시각이 뒤바뀐 열차: A D C B 순서가 된다
+			// B와 D의 시각이 뒤바뀐 열차: A D C B 순서
 			train("오류", A, "090000", D, "090200", C, "090400", B, "090600"));
 
-		// 오류 열차가 A와 B 사이에 D, C를 끼워 넣었어도 정상 구간 A→B는 지워지지 않는다
+		// 오류 열차가 A와 B 사이에 D, C를 끼워 넣어도 정상 구간 A→B는 유지
 		assertThat(result.edges()).extracting(RideEdge::fromStationId, RideEdge::toStationId)
 			.containsExactlyInAnyOrder(tuple(A, B), tuple(B, C), tuple(C, D));
-		// 오류 열차만 지나는 있을 수 없는 구간은 확인용으로만 남는다 (A→D는 정상 열차가 사이 역에 서서 건너뛴 구간)
+		// 오류 열차만 지나는 구간은 확인용으로만 기록 (A→D는 정상 열차가 사이 역에 서서 건너뛴 구간)
 		assertThat(result.rare()).extracting(RideEdge::fromStationId, RideEdge::toStationId)
 			.containsExactlyInAnyOrder(tuple(D, C), tuple(C, B));
 	}
@@ -120,7 +119,7 @@ class RideEdgeBuilderTest {
 	void 하루_몇_편만_다녀도_그_구간이_아니면_이어지지_않는_역이면_살린다() {
 		Result result = result(
 			trains(5, "본선", A, "080000", B, "080200", C, "080400"),
-			// C에서 D로는 하루 2편만 간다 (경의중앙선 문산→운천)
+			// C에서 D로는 하루 2편만 운행 (경의중앙선 문산→운천)
 			trains(2, "연장", B, "120000", C, "120200", D, "120800"));
 
 		assertThat(edge(result.edges(), C, D)).isNotNull();
@@ -142,7 +141,7 @@ class RideEdgeBuilderTest {
 
 	@Test
 	void 순환선은_한_바퀴를_돌아도_이웃_구간이_빠지지_않는다() {
-		// A B C D E A B C: 열차가 순환선을 계속 돈다
+		// A B C D E A B C: 순환선을 계속 도는 열차
 		List<RideEdge> edges = build(trains(3, "2001",
 			A, "080000", B, "080200", C, "080400", D, "080600", E, "080800",
 			A, "081000", B, "081200", C, "081400"));
@@ -162,7 +161,7 @@ class RideEdgeBuilderTest {
 
 	@Test
 	void 같은_열차_번호라도_30분_넘게_벌어지면_다른_운행이다() {
-		// 아침에 A→B로 간 열차 번호를 저녁에 C→D에 다시 쓴다: B→C 구간이 생기면 안 된다
+		// 아침에 A→B로 간 열차 번호를 저녁에 C→D에 재사용: B→C 구간이 생기지 않는지 확인
 		Result result = result(trains(3, "1", A, "080000", B, "080200", C, "180000", D, "180200"));
 
 		assertThat(edge(result.edges(), B, C)).isNull();

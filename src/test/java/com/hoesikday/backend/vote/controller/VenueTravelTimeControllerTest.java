@@ -51,17 +51,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * 장소 후보별 이동 시간 API를 실제 PostgreSQL 컨테이너와 함께 확인한다.
- * <p>
+ * 실제 PostgreSQL 컨테이너로 확인. 회식 회사(테헤란로 152)의 가까운 역은 역삼, 회식은 19시~21시.
  * 지하철: 역삼 ↔ 강남(2호선) 1.5분, 강남 ↔ 교대 2분, 강남(신분당) ↔ 양재 3분, 양재 ↔ 판교 10분, 강남 환승 4분.
- * 회식 회사(테헤란로 152)의 가까운 역은 역삼이다.
- * <p>
- * 막차(평일): 역삼 00:10 → 강남 00:12 → 교대 00:15가 마지막 열차다. 양재 00:06 → 강남 00:09는 환승 4분이면 00:13이라
- * 강남 00:12 열차를 놓친다. 그래서 양재에서 교대 가는 막차는 양재 23:30 → 강남 23:33 → (환승) 강남 00:12다.
- * 휴일: 역삼 22:50 → 강남 → 교대 22:55뿐이다. 회식은 19시 시작 2시간이라 21시에 끝난다.
- * <p>
- * 확정 전 회식은 카카오로 계산하므로, 우리 추정(지하철 그래프)을 확인하는 테스트는 가짜 카카오가 늘 실패하게 둔다
- * (카카오로 계산하지 못하면 추정으로 보여준다). 카카오로 계산하는 테스트는 그 안에서 가짜 카카오를 다시 정한다.
+ * 막차(평일): 역삼 00:10 → 강남 00:12 → 교대 00:15.
+ * 양재 00:06 열차는 강남 00:09 도착 + 환승 4분 = 00:13이라 강남 00:12를 놓쳐, 양재의 막차는 23:30.
+ * 막차(휴일): 역삼 22:50 → 강남 → 교대 22:55.
+ * 기본값은 가짜 카카오가 늘 실패해 우리 추정을 확인, 카카오 계산은 해당 테스트에서 따로 설정
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -170,7 +165,7 @@ class VenueTravelTimeControllerTest {
 	void 후보마다_회사에서_내_귀가_귀가_평균_최장을_준다() throws Exception {
 		travelTimes(host.token())
 			.andExpect(status().isOk())
-			// 카카오로 계산하지 못해 우리 추정이다
+			// 카카오로 계산하지 못하면 우리 추정
 			.andExpect(jsonPath("$.data.source").value("ESTIMATE"))
 			.andExpect(jsonPath("$.data.candidates.length()").value(3))
 			// 역삼: 회사(역삼)에서 0분. 귀가는 방장(교대) 3.5분, 판교 주소 1.5 + 환승 4 + 3 + 10 = 18.5분
@@ -179,7 +174,7 @@ class VenueTravelTimeControllerTest {
 			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").value(4))
 			.andExpect(jsonPath("$.data.candidates[0].averageCommuteMinutes").value(11))
 			.andExpect(jsonPath("$.data.candidates[0].longestCommuteMinutes").value(19))
-			// 집 정보가 없는 이과장, 불참한 최사원은 평균·최장에서 빠진다
+			// 집 정보가 없는 이과장, 불참한 최사원은 평균·최장에서 제외
 			.andExpect(jsonPath("$.data.candidates[0].commuteMemberCount").value(2))
 			// 양재: 회사에서 1.5 + 환승 4 + 3 = 8.5분. 귀가는 방장 3 + 4 + 2 = 9분, 판교 10분
 			.andExpect(jsonPath("$.data.candidates[1].candidateId").value(yangjaeCandidate))
@@ -203,7 +198,7 @@ class VenueTravelTimeControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").value(19))
 			.andExpect(jsonPath("$.data.candidates[1].myCommuteMinutes").value(10))
-			// 평균·최장은 누가 봐도 같다
+			// 평균·최장은 누가 봐도 동일
 			.andExpect(jsonPath("$.data.candidates[0].averageCommuteMinutes").value(11))
 			.andExpect(jsonPath("$.data.candidates[0].members").doesNotExist());
 
@@ -212,7 +207,7 @@ class VenueTravelTimeControllerTest {
 			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").isEmpty())
 			.andExpect(jsonPath("$.data.candidates[0].fromOfficeMinutes").value(0));
 
-		// 불참 중이어도 내 귀가는 보인다 (평균에는 들어가지 않는다)
+		// 불참 중이어도 내 귀가는 표시 (평균에서는 제외)
 		travelTimes(declined.token())
 			.andExpect(jsonPath("$.data.candidates[1].myCommuteMinutes").value(0))
 			.andExpect(jsonPath("$.data.candidates[1].commuteMemberCount").value(2));
@@ -220,7 +215,7 @@ class VenueTravelTimeControllerTest {
 
 	@Test
 	void 회사에서_시간은_내가_이_회식에서_고른_출발_회사_기준이다() throws Exception {
-		// 김팀장이 이 회식의 출발 회사를 판교로 바꾼다 (회식 회사는 강남 그대로)
+		// 김팀장이 이 회식의 출발 회사를 판교로 변경 (회식 회사는 강남 유지)
 		roomService.updateMyMembership(pangyoHome.userId(), room.roomId(),
 			new UpdateMyMembershipRequest(TestAddresses.PANGYO, TestAddresses.PANGYO_KEY, null, null));
 
@@ -229,15 +224,15 @@ class VenueTravelTimeControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.candidates[0].fromOfficeMinutes").value(19))
 			.andExpect(jsonPath("$.data.candidates[1].fromOfficeMinutes").value(10))
-			// 귀가 평균·최장은 출발 회사와 상관없다
+			// 귀가 평균·최장은 출발 회사와 무관
 			.andExpect(jsonPath("$.data.candidates[0].averageCommuteMinutes").value(11));
 
-		// 다른 멤버는 자기 출발 회사(강남, 가까운 역 역삼) 기준 그대로다
+		// 다른 멤버는 자기 출발 회사(강남, 가까운 역 역삼) 기준 유지
 		travelTimes(host.token())
 			.andExpect(jsonPath("$.data.candidates[0].fromOfficeMinutes").value(0))
 			.andExpect(jsonPath("$.data.candidates[1].fromOfficeMinutes").value(9));
 
-		// 예전 데이터라 내 회사 좌표가 없으면 회식 회사(역삼) 기준이다
+		// 내 회사 좌표가 없으면(예전 데이터) 회식 회사(역삼) 기준
 		jdbcTemplate.update("UPDATE room_members SET office_location = NULL WHERE room_id = ? AND user_id = ?",
 			room.roomId(), pangyoHome.userId());
 		travelTimes(pangyoHome.token())
@@ -254,16 +249,16 @@ class VenueTravelTimeControllerTest {
 			// 양재역의 마지막 열차(00:06)가 아니라 강남에서 갈아탈 열차까지 이어지는 23:30
 			.andExpect(jsonPath("$.data.candidates[1].myLastTrain").value("23:30"))
 			.andExpect(jsonPath("$.data.candidates[2].myLastTrain").isEmpty())
-			// 택시비는 확정 탭 가는 길에서만 준다
+			// 택시비는 확정 탭 가는 길에서만 응답
 			.andExpect(jsonPath("$.data.candidates[0].myTaxiFare").doesNotExist());
 
-		// 판교 집: 시각표로 이어지지 않아 막차를 모른다
+		// 판교 집: 시각표로 이어지지 않아 막차 없음
 		travelTimes(pangyoHome.token())
 			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").isEmpty());
 		// 집 정보가 없으면 null
 		travelTimes(noHome.token())
 			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").isEmpty());
-		// 장소와 집이 같은 역이면 막차가 없다
+		// 장소와 집이 같은 역이면 막차 없음
 		travelTimes(declined.token())
 			.andExpect(jsonPath("$.data.candidates[1].myLastTrain").isEmpty());
 	}
@@ -310,16 +305,16 @@ class VenueTravelTimeControllerTest {
 			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").value(30))
 			.andExpect(jsonPath("$.data.candidates[0].averageCommuteMinutes").value(40))
 			.andExpect(jsonPath("$.data.candidates[0].longestCommuteMinutes").value(50))
-			// 집 정보가 없는 이과장, 불참한 최사원은 그대로 빠진다
+			// 집 정보가 없는 이과장, 불참한 최사원은 제외
 			.andExpect(jsonPath("$.data.candidates[0].commuteMemberCount").value(2))
-			// 막차는 카카오와 상관없이 같다
+			// 막차는 카카오와 무관하게 동일
 			.andExpect(jsonPath("$.data.candidates[0].myLastTrain").value("00:10"))
 			// 제주 가게: 대중교통 경로가 없고 멀어서 null
 			.andExpect(jsonPath("$.data.candidates[2].fromOfficeMinutes").isEmpty())
 			.andExpect(jsonPath("$.data.candidates[2].averageCommuteMinutes").isEmpty())
 			.andExpect(jsonPath("$.data.candidates[2].commuteMemberCount").value(0));
 
-		// 후보 3곳 × (회사 → 장소, 장소 → 방장 집, 장소 → 판교 집). 내 귀가는 방장 귀가와 같은 경로라 한 번만 부른다
+		// 후보 3곳 × (회사 → 장소, 장소 → 방장 집, 장소 → 판교 집). 내 귀가는 방장 귀가와 같은 경로라 한 번만 호출
 		assertThat(kakao.calls()).hasSize(9);
 	}
 
@@ -363,10 +358,7 @@ class VenueTravelTimeControllerTest {
 			.andExpect(jsonPath("$.code").value("ROOM_404"));
 	}
 
-	/**
-	 * 가짜 카카오: 제주 가게가 끼면 경로 없음, 방장 집(교대역)까지 30분, 장소까지(회사 → 장소) 20분, 나머지(장소 → 판교 집) 50분.
-	 * 시간은 카카오 경로의 총 시간(초)이고, 응답에는 분으로 반올림해 나온다.
-	 */
+	/** 가짜 카카오: 제주 가게는 경로 없음, 방장 집(교대역)까지 30분, 회사 → 장소 20분, 나머지(장소 → 판교 집) 50분 */
 	private void respondFromKakao() {
 		LatLng gyodaeStation = new LatLng(37.4934, 127.0140);
 		List<LatLng> venues = List.of(new LatLng(37.5003, 127.0368), new LatLng(37.4846, 127.0342));
@@ -388,7 +380,7 @@ class VenueTravelTimeControllerTest {
 				List.of(new Vehicle("2호선", "일반"))), new Path(List.of()))));
 	}
 
-	/** 확정 날짜만 바꾼다 (막차 요일 구분 확인용) */
+	/** 확정 날짜만 변경 (막차 요일 구분 확인용) */
 	private void confirmDate(LocalDate date) {
 		Long hostMemberId = jdbcTemplate.queryForObject(
 			"SELECT id FROM room_members WHERE room_id = ? AND user_id = ?", Long.class, room.roomId(), host.userId());

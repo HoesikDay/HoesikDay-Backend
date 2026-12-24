@@ -5,9 +5,8 @@ import com.hoesikday.backend.transit.dto.StationSummaryResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * 초대 미리보기에 넣는 장소 후보. 참여 전 사람에게 보여주므로 이름·종류·가까운 역만 둔다.
- * 필드 이름과 모양은 장소 후보 목록({@link VenueCandidateResponse})과 같아서 프론트가 같은 카드를 쓸 수 있다.
- * 올린 사람·투표자·표 수·1인 금액·주소는 넣지 않는다.
+ * 참여 전 사람에게 보여주므로 올린 사람·투표자·표 수·1인 금액·주소는 제외.
+ * 프론트가 같은 카드를 쓰도록 필드 이름과 모양은 VenueCandidateResponse와 동일
  */
 @Schema(description = "초대 미리보기의 장소 후보 (이름·종류·가까운 역만)")
 public record VenueCandidatePreviewResponse(
@@ -23,7 +22,7 @@ public record VenueCandidatePreviewResponse(
 	StationSummaryResponse station
 ) {
 
-	/** JPQL 생성자 표현식용. 역이 없으면(LEFT JOIN 결과 null) station을 null로 둔다 */
+	/** JPQL 생성자 표현식용. 역이 없으면(LEFT JOIN 결과 null) station은 null */
 	public VenueCandidatePreviewResponse(String name, RestaurantCategory category, Long stationId, String stationName) {
 		this(name, category, stationId == null ? null : new StationSummaryResponse(stationId, stationName));
 	}

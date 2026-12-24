@@ -23,7 +23,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-/** 행안부 좌표제공 API 호출을 가짜 서버로 확인한다. 응답 예시는 실제 API 응답(2026-12-07)에서 가져왔다. */
+/** 행안부 좌표제공 API 호출을 가짜 서버로 확인. 응답 예시는 실제 API 응답(2026-12-07) 사용 */
 @ExtendWith(OutputCaptureExtension.class)
 class JusoCoordClientTest {
 
@@ -42,7 +42,7 @@ class JusoCoordClientTest {
 
 	@Test
 	void 좌표를_읽고_승인키와_식별값은_URL이_아닌_본문으로_보낸다() {
-		// requestTo가 쿼리 없는 주소와 정확히 같아야 하므로, 키가 URL에 붙으면 실패한다
+		// requestTo는 쿼리 없는 주소와 정확히 비교하므로, 키가 URL에 붙으면 실패
 		server.expect(requestTo(COORD_URL))
 			.andExpect(method(HttpMethod.POST))
 			.andExpect(content().formDataContains(Map.of(

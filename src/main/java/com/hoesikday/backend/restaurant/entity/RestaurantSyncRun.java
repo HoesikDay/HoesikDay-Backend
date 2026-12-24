@@ -18,11 +18,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/**
- * 음식점 데이터 동기화 실행 이력
- * <p>
- * 동기화 1회 = 1행. {@link #start}로 시작해 {@link #succeed} 또는 {@link #fail}로 끝난다.
- */
+/** 음식점 데이터 동기화 실행 이력 (1회 = 1행) */
 @Getter
 @Entity
 @Table(name = "restaurant_sync_runs")
@@ -33,39 +29,32 @@ public class RestaurantSyncRun {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	/** 시작 일시 */
 	@Column(name = "started_at", nullable = false, updatable = false)
 	private LocalDateTime startedAt;
 
-	/** 종료 일시 (실행 중이면 null) */
+	/** 실행 중이면 null */
 	@Column(name = "finished_at")
 	private LocalDateTime finishedAt;
 
-	/** 데이터 출처 */
 	@Column(name = "source", length = 10, nullable = false)
 	private String source;
 
-	/** 새로 추가된 음식점 수 */
 	@ColumnDefault("0")
 	@Column(name = "inserted", nullable = false)
 	private int inserted;
 
-	/** 갱신된 음식점 수 */
 	@ColumnDefault("0")
 	@Column(name = "updated", nullable = false)
 	private int updated;
 
-	/** 폐업 처리된 음식점 수 */
 	@ColumnDefault("0")
 	@Column(name = "closed", nullable = false)
 	private int closed;
 
-	/** 실행 상태 */
 	@Enumerated(EnumType.STRING)
 	@Column(name = "status", length = 10, nullable = false)
 	private SyncStatus status;
 
-	/** 실패 시 오류 내용 */
 	@JdbcTypeCode(SqlTypes.LONG32VARCHAR)
 	@Column(name = "error")
 	private String error;

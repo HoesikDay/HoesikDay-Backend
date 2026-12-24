@@ -5,13 +5,10 @@ import com.hoesikday.backend.restaurant.repository.RestaurantRepository.Restaura
 import com.hoesikday.backend.transit.dto.StationSummaryResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * 회식방 없이 찾은 음식점 한 건 (회식 만들기 단계).
- * {@link RestaurantResponse}에서 회식방에 따라 달라지는 값(added)만 뺀 모양이라, 화면은 같은 가게 카드로 그린다.
- */
+/** RestaurantResponse에서 회식방에 따라 달라지는 added만 제외 */
 @Schema(description = "음식점 검색 결과 한 건 (회식방 없이, 회식 만들기 단계)")
 public record NearbyRestaurantResponse(
-	@Schema(description = "음식점 ID. 회식을 만든 뒤 장소 후보로 올릴 때 restaurantId로 보낸다", example = "1024")
+	@Schema(description = "음식점 ID (장소 후보 추가 시 restaurantId로 전송)", example = "1024")
 	Long restaurantId,
 
 	@Schema(description = "가게 이름", example = "역삼 숯불갈비")

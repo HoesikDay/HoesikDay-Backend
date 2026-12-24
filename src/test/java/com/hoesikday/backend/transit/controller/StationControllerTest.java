@@ -18,9 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/**
- * 역 검색 API를 실제 PostgreSQL 컨테이너와 함께 요청부터 JSON 응답까지 확인한다.
- */
+/** 역 검색 API를 실제 PostgreSQL 컨테이너로 요청부터 JSON 응답까지 확인 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -117,7 +115,7 @@ class StationControllerTest {
 
 	@Test
 	void 초성_한_글자는_그_초성으로_시작하는_역만_찾는다() throws Exception {
-		// ㅇ이 들어간 수원시청·시청·용인대는 나오지 않는다
+		// ㅇ이 들어간 수원시청·시청·용인대는 제외
 		search("ㅇ")
 			.andExpect(jsonPath("$.data[*].name", contains("양평", "양평", "역삼")))
 			.andExpect(jsonPath("$.data[*].region", contains("SEOUL", "GYEONGGI", "SEOUL")));
