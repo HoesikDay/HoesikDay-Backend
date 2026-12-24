@@ -4,8 +4,10 @@ import com.hoesikday.backend.global.auth.DeviceTokenAuthenticationFilter;
 import com.hoesikday.backend.global.auth.JsonAuthenticationEntryPoint;
 import com.hoesikday.backend.user.service.DeviceTokenService;
 import jakarta.servlet.DispatcherType;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -22,6 +24,20 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+
+	/**
+	 * 관리용 포트(management.server.port)의 상태·지표 조회. Prometheus가 토큰 없이 수집하므로 외부에 열지 않는 포트에서만 허용.
+	 * EndpointRequest는 관리용 포트의 요청에만 일치하므로 API 포트의 /actuator는 아래 규칙대로 인증 필요
+	 */
+	@Bean
+	@Order(1)
+	public SecurityFilterChain actuatorSecurityFilterChain(HttpSecurity http) throws Exception {
+		http
+			.securityMatcher(EndpointRequest.toAnyEndpoint())
+			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+		return http.build();
+	}
 
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http, DeviceTokenService deviceTokenService,

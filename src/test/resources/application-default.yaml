@@ -28,3 +28,8 @@ kakao-map:
 scheduling:
   # 1분마다 도는 리마인드 조회가 테스트의 TRUNCATE와 교착 상태가 되지 않도록 비활성화
   enabled: false
+
+management:
+  server:
+    # 켜 둔 로컬 서버와 겹치지 않도록 빈 포트 사용
+    port: 0
