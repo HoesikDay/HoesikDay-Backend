@@ -25,6 +25,7 @@ import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
 import com.hoesikday.backend.support.FakeKakaoTransitConfiguration.FakeKakaoTransitClient;
 import com.hoesikday.backend.support.PlaceFixtures;
+import com.hoesikday.backend.support.QueryCounter;
 import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.transit.service.LastTrainCalculator;
 import com.hoesikday.backend.transit.service.SubwayGraph;
@@ -34,6 +35,7 @@ import com.hoesikday.backend.user.service.UserService;
 import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
 import com.hoesikday.backend.vote.service.VenueVoteService;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -63,6 +65,9 @@ import org.springframework.test.web.servlet.ResultActions;
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class VenueTravelTimeControllerTest {
+
+	@Autowired
+	private EntityManagerFactory entityManagerFactory;
 
 	@Autowired
 	private MeterRegistry meterRegistry;
@@ -367,6 +372,24 @@ class VenueTravelTimeControllerTest {
 		confirmDate(LocalDate.now().plusDays(7));
 		travelTimes(host.token());
 		assertThat(results("ESTIMATE") - estimateBefore).isEqualTo(1);
+	}
+
+	@Test
+	void 참석자가_늘어도_쿼리_수는_그대로다() throws Exception {
+		// 첫 요청은 기기 토큰의 마지막 사용 일시도 저장하므로 비교에서 제외
+		travelTimes(host.token());
+		long before = QueryCounter.count(entityManagerFactory, () -> travelTimes(host.token()));
+
+		long jamsil = PlaceFixtures.station(jdbcTemplate, "잠실", "2호선", 37.5133, 127.1001);
+		JoinRoomRequest join = new JoinRoomRequest(TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, null);
+		roomService.join(createUser("역 1", yangjae, null, null).userId(), room.code(), join);
+		roomService.join(createUser("역 2", jamsil, null, null).userId(), room.code(), join);
+		roomService.join(createUser("주소 1", null, TestAddresses.JEONGJA, TestAddresses.JEONGJA_KEY).userId(),
+			room.code(), join);
+		roomService.join(createUser("주소 2", null, TestAddresses.YEOKSAM, TestAddresses.YEOKSAM_KEY).userId(),
+			room.code(), join);
+
+		assertThat(QueryCounter.count(entityManagerFactory, () -> travelTimes(host.token()))).isEqualTo(before);
 	}
 
 	private double results(String source) {

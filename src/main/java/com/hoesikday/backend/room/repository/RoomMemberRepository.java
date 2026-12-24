@@ -34,4 +34,12 @@ public interface RoomMemberRepository extends JpaRepository<RoomMember, Long> {
 		JOIN FETCH m.user
 		WHERE m.room = :room AND m.leftAt IS NULL""")
 	List<RoomMember> findActiveMembersWithUser(@Param("room") Room room);
+
+	/** 이동 시간용. 멤버마다 추가 조회가 생기지 않도록 집 근처역도 함께 조회 */
+	@Query("""
+		SELECT m FROM RoomMember m
+		JOIN FETCH m.user u
+		LEFT JOIN FETCH u.homeStation
+		WHERE m.room = :room AND m.leftAt IS NULL""")
+	List<RoomMember> findActiveMembersWithHome(@Param("room") Room room);
 }

@@ -21,9 +21,9 @@ import com.hoesikday.backend.transit.repository.SubwayStationRepository;
 import com.hoesikday.backend.transit.service.StationService;
 import com.hoesikday.backend.transit.service.SubwayGraph;
 import com.hoesikday.backend.transit.service.SubwayGraph.Reach;
+import com.hoesikday.backend.user.entity.User;
 import com.hoesikday.backend.vote.repository.VenueCandidateRepository;
 import com.hoesikday.backend.vote.service.VoteRules;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -67,12 +67,13 @@ public class AreaService {
 		Room room = me.getRoom();
 
 		// 지금 참석 중이고 집 역이 있는 멤버만 포함 (이동 시간 API와 같은 기준)
-		List<Reach> commutes = new ArrayList<>();
-		for (RoomMember member : roomMemberRepository.findActiveMembersWithUser(room)) {
-			if (member.isAttending()) {
-				stationService.homeStationId(member.getUser()).map(subwayGraph::to).ifPresent(commutes::add);
-			}
-		}
+		List<User> attending = roomMemberRepository.findActiveMembersWithUser(room).stream()
+			.filter(RoomMember::isAttending)
+			.map(RoomMember::getUser)
+			.toList();
+		List<Reach> commutes = stationService.homeStationIds(attending).values().stream()
+			.map(subwayGraph::to)
+			.toList();
 		if (commutes.isEmpty()) {
 			return AreasResponse.empty();
 		}

@@ -1,5 +1,6 @@
 package com.hoesikday.backend.area.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.lessThan;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -18,6 +19,7 @@ import com.hoesikday.backend.room.entity.RoomType;
 import com.hoesikday.backend.room.service.RoomConfirmationService;
 import com.hoesikday.backend.room.service.RoomService;
 import com.hoesikday.backend.support.PlaceFixtures;
+import com.hoesikday.backend.support.QueryCounter;
 import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.transit.service.SubwayGraph;
 import com.hoesikday.backend.user.dto.CreateUserRequest;
@@ -26,6 +28,7 @@ import com.hoesikday.backend.user.service.UserService;
 import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
 import com.hoesikday.backend.vote.service.DateVoteService;
 import com.hoesikday.backend.vote.service.VenueVoteService;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import org.junit.jupiter.api.AfterEach;
@@ -51,6 +54,9 @@ import org.springframework.test.web.servlet.ResultActions;
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class AreaControllerTest {
+
+	@Autowired
+	private EntityManagerFactory entityManagerFactory;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -147,6 +153,19 @@ class AreaControllerTest {
 		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
 		subwayGraph.reload();
 		areaStations.reload();
+	}
+
+	@Test
+	void 참석자가_늘어도_쿼리_수는_그대로다() throws Exception {
+		// 첫 요청은 기기 토큰의 마지막 사용 일시도 저장하므로 비교에서 제외
+		areas(host.token());
+		long before = QueryCounter.count(entityManagerFactory, () -> areas(host.token()));
+
+		join(createUser("역", yangjae, null, null));
+		join(createUser("주소 1", null, TestAddresses.JEONGJA, TestAddresses.JEONGJA_KEY));
+		join(createUser("주소 2", null, TestAddresses.YEOKSAM, TestAddresses.YEOKSAM_KEY));
+
+		assertThat(QueryCounter.count(entityManagerFactory, () -> areas(host.token()))).isEqualTo(before);
 	}
 
 	@Test

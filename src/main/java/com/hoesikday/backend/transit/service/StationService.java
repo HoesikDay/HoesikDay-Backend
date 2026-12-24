@@ -8,7 +8,10 @@ import com.hoesikday.backend.transit.entity.SubwayStation;
 import com.hoesikday.backend.transit.repository.SubwayStationRepository;
 import com.hoesikday.backend.user.entity.HomeType;
 import com.hoesikday.backend.user.entity.User;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,14 +69,25 @@ public class StationService {
 	}
 
 	/**
-	 * 근처역으로 등록했으면 그 역, 주소로 등록했으면 가장 가까운 역, 둘 다 없으면 빈 값.
+	 * 사용자 ID → 집 역 ID. 근처역으로 등록했으면 그 역, 주소로 등록했으면 가장 가까운 역, 둘 다 없으면 결과에서 제외.
 	 * 이동 시간과 추천 동네가 같은 기준을 쓰도록 여기서만 결정
 	 */
-	public Optional<Long> homeStationId(User user) {
-		if (user.getHomeType() == HomeType.STA) {
-			return Optional.ofNullable(user.getHomeStation()).map(SubwayStation::getId);
+	public Map<Long, Long> homeStationIds(Collection<User> users) {
+		Map<Long, Long> stationIds = new HashMap<>();
+		List<Long> addressUserIds = new ArrayList<>();
+		for (User user : users) {
+			if (user.getHomeType() == HomeType.STA) {
+				Optional.ofNullable(user.getHomeStation())
+					.ifPresent(station -> stationIds.put(user.getId(), station.getId()));
+			} else if (user.getHomeLocation() != null) {
+				addressUserIds.add(user.getId());
+			}
 		}
-		return nearestStationId(user.getHomeLocation());
+		if (!addressUserIds.isEmpty()) {
+			subwayStationRepository.findNearestToHomes(addressUserIds, NEAREST_MAX_METERS)
+				.forEach(home -> stationIds.put(home.getUserId(), home.getStationId()));
+		}
+		return stationIds;
 	}
 
 	/** 좌표가 없으면 빈 값 */
