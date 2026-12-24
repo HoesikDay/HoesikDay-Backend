@@ -19,6 +19,7 @@ import com.hoesikday.backend.route.service.KakaoQuota;
 import com.hoesikday.backend.route.service.KakaoQuota.Use;
 import com.hoesikday.backend.route.service.TransitRoutes;
 import com.hoesikday.backend.support.FakeKakaoTransitConfiguration.FakeKakaoTransitClient;
+import com.hoesikday.backend.support.InMemoryQuotaStore;
 import com.hoesikday.backend.support.MutableClock;
 import com.hoesikday.backend.vote.dto.VenueTravelTimeResponse;
 import java.time.Instant;
@@ -71,7 +72,7 @@ class KakaoTravelTimesTest {
 
 	@Test
 	void 이미_받은_경로는_다시_부르지_않고_한도도_쓰지_않는다() {
-		KakaoQuota quota = new KakaoQuota(new KakaoDailyLimitProperties(100, 0, 0), clock);
+		KakaoQuota quota = new KakaoQuota(new KakaoDailyLimitProperties(100, 0, 0), new InMemoryQuotaStore(), clock);
 		kakaoTravelTimes.shutdown();
 		kakaoTravelTimes = new KakaoTravelTimes(transitRoutes, quota);
 		respondInMinutes(Map.of(VENUE, 20, MY_HOME, 30, OTHER_HOME, 50));
@@ -81,7 +82,7 @@ class KakaoTravelTimesTest {
 
 		assertThat(again).isPresent();
 		assertThat(kakao.calls()).hasSize(3);
-		assertThat(quota.used(Use.TRAVEL_TIME)).isEqualTo(3);
+		assertThat(quota.used(Use.TRAVEL_TIME)).hasValue(3);
 	}
 
 	@Test
@@ -149,7 +150,7 @@ class KakaoTravelTimesTest {
 
 	private KakaoTravelTimes withLimit(int travelTimeLimit) {
 		return new KakaoTravelTimes(transitRoutes,
-			new KakaoQuota(new KakaoDailyLimitProperties(travelTimeLimit, 0, 0), clock));
+			new KakaoQuota(new KakaoDailyLimitProperties(travelTimeLimit, 0, 0), new InMemoryQuotaStore(), clock));
 	}
 
 	/** 도착 좌표별 소요 시간(분), 없는 도착은 경로 없음 */

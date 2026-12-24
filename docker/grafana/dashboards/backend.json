@@ -134,12 +134,12 @@
       "id": 11,
       "type": "bargauge",
       "title": "카카오 오늘 한도 사용률",
-      "description": "100%면 이동 시간·택시비는 추정값으로 대체, 가는 길은 조회 불가. 서버를 재시작하면 0부터 다시 계산",
+      "description": "100%면 이동 시간·택시비는 추정값으로 대체, 가는 길은 조회 불가. 모든 서버의 합계이며 자정에 0부터 다시 계산",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 0, "y": 28, "w": 8, "h": 8 },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 0.7 }, { "color": "red", "value": 0.9 }] } }, "overrides": [] },
       "targets": [
-        { "refId": "A", "expr": "hoesikday_kakao_quota_used{job=\"hoesikday-backend\"} / (hoesikday_kakao_quota_limit{job=\"hoesikday-backend\"} > 0)", "legendFormat": "{{use}}" }
+        { "refId": "A", "expr": "max by (use) (hoesikday_kakao_quota_used{job=\"hoesikday-backend\"}) / (max by (use) (hoesikday_kakao_quota_limit{job=\"hoesikday-backend\"}) > 0)", "legendFormat": "{{use}}" }
       ]
     },
     {
@@ -151,7 +151,7 @@
       "gridPos": { "x": 8, "y": 28, "w": 8, "h": 8 },
       "fieldConfig": { "defaults": { "unit": "short", "min": 0, "decimals": 0 }, "overrides": [] },
       "targets": [
-        { "refId": "A", "expr": "hoesikday_kakao_quota_used{job=\"hoesikday-backend\"}", "legendFormat": "{{use}}" }
+        { "refId": "A", "expr": "max by (use) (hoesikday_kakao_quota_used{job=\"hoesikday-backend\"})", "legendFormat": "{{use}}" }
       ]
     },
     {

@@ -4,6 +4,7 @@ import com.hoesikday.backend.route.service.KakaoQuota.Use;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
+import java.util.OptionalInt;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +18,7 @@ public class KakaoQuotaMetrics implements MeterBinder {
 	@Override
 	public void bindTo(MeterRegistry registry) {
 		for (Use use : Use.values()) {
-			Gauge.builder("hoesikday.kakao.quota.used", quota, q -> q.used(use))
+			Gauge.builder("hoesikday.kakao.quota.used", quota, q -> used(q, use))
 				.description("카카오 API 오늘 사용 건수")
 				.tag("use", use.name())
 				.register(registry);
@@ -26,5 +27,11 @@ public class KakaoQuotaMetrics implements MeterBinder {
 				.tag("use", use.name())
 				.register(registry);
 		}
+	}
+
+	/** 확인할 수 없으면 0과 구분되도록 값 없음(NaN)으로 표시 */
+	private static double used(KakaoQuota quota, Use use) {
+		OptionalInt used = quota.used(use);
+		return used.isPresent() ? used.getAsInt() : Double.NaN;
 	}
 }
