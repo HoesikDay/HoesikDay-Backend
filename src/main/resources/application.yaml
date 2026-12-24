@@ -11,6 +11,18 @@ spring:
     username: ${POSTGRES_USER:hoesikday}
     password: ${POSTGRES_PASSWORD:hoesikday}
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:hoesikday}
+      # Redis가 느리거나 꺼졌을 때 API가 오래 기다리지 않도록 짧게 설정
+      connect-timeout: 1s
+      timeout: 500ms
+      repositories:
+        # 캐시와 카운터로만 사용
+        enabled: false
+
   jpa:
     hibernate:
       ddl-auto: update
@@ -121,6 +133,10 @@ management:
     web:
       exposure:
         include: health, prometheus
+  health:
+    redis:
+      # Redis가 꺼져도 서버는 동작하므로 서버 상태 판단에서 제외
+      enabled: false
   metrics:
     distribution:
       percentiles-histogram:

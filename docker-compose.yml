@@ -13,6 +13,20 @@ services:
       - db-data:/var/lib/postgresql/data
       - ./docker/db/init:/docker-entrypoint-initdb.d
 
+  redis:
+    image: redis:8.6-alpine
+    container_name: hoesikday-redis
+    # 메모리가 차면 오래 안 쓴 캐시부터 삭제
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-hoesikday}
+      --maxmemory 256mb
+      --maxmemory-policy volatile-lru
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+
   # 모니터링은 필요할 때만 실행: docker compose --profile monitoring up -d
   prometheus:
     image: prom/prometheus:v3.17.0
@@ -47,5 +61,6 @@ services:
 
 volumes:
   db-data:
+  redis-data:
   prometheus-data:
   grafana-data:
