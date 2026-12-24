@@ -33,6 +33,7 @@ import com.hoesikday.backend.user.dto.CreateUserResponse;
 import com.hoesikday.backend.user.service.UserService;
 import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
 import com.hoesikday.backend.vote.service.VenueVoteService;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -62,6 +63,9 @@ import org.springframework.test.web.servlet.ResultActions;
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class VenueTravelTimeControllerTest {
+
+	@Autowired
+	private MeterRegistry meterRegistry;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -343,6 +347,30 @@ class VenueTravelTimeControllerTest {
 			.andExpect(jsonPath("$.data.candidates[0].myCommuteMinutes").value(4));
 
 		assertThat(kakao.calls()).isEmpty();
+	}
+
+	@Test
+	void 카카오_값인지_추정으로_대체됐는지_센다() throws Exception {
+		double kakaoBefore = results("KAKAO");
+		double estimateBefore = results("ESTIMATE");
+		kakao.reset();
+		respondFromKakao();
+
+		travelTimes(host.token());
+		assertThat(results("KAKAO") - kakaoBefore).isEqualTo(1);
+
+		kakao.failNext();
+		travelTimes(host.token());
+		assertThat(results("ESTIMATE") - estimateBefore).isEqualTo(1);
+
+		// 확정된 회식은 처음부터 추정이라 제외
+		confirmDate(LocalDate.now().plusDays(7));
+		travelTimes(host.token());
+		assertThat(results("ESTIMATE") - estimateBefore).isEqualTo(1);
+	}
+
+	private double results(String source) {
+		return meterRegistry.get("hoesikday.kakao.results").tag("use", "TRAVEL_TIME").tag("source", source).counter().count();
 	}
 
 	@Test

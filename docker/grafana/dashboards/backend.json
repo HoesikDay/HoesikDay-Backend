@@ -177,6 +177,42 @@
       "targets": [
         { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le, client_name, uri) (rate(http_client_requests_seconds_bucket{job=\"hoesikday-backend\"}[5m])))", "legendFormat": "{{client_name}} {{uri}}" }
       ]
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "카카오 값과 추정값",
+      "description": "최근 5분 동안의 횟수. ESTIMATE는 한도 초과·장애로 추정값을 보여준 것, 처음부터 추정인 요청은 제외",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 0, "y": 44, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (use, source) (increase(hoesikday_kakao_results_total{job=\"hoesikday-backend\"}[5m]))", "legendFormat": "{{use}} {{source}}" }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "SSE 연결 수",
+      "description": "지금 회식방 화면을 열어 둔 연결 (탭마다 1개)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 8, "y": 44, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "hoesikday_sse_connections{job=\"hoesikday-backend\"}", "legendFormat": "연결" }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "웹 푸시 전송 결과",
+      "description": "최근 5분 동안의 횟수. EXPIRED는 만료된 구독, DROPPED는 밀린 알림이 많아 버린 것",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 16, "y": 44, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (result) (increase(hoesikday_push_deliveries_total{job=\"hoesikday-backend\"}[5m]))", "legendFormat": "{{result}}" }
+      ]
     }
   ]
 }

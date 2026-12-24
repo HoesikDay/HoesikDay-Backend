@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -36,6 +37,7 @@ import com.hoesikday.backend.user.service.UserService;
 import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
 import com.hoesikday.backend.vote.service.DateVoteService;
 import com.hoesikday.backend.vote.service.VenueVoteService;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.interfaces.ECPublicKey;
 import java.time.LocalDate;
@@ -69,6 +71,9 @@ class RoomPushNotifierTest {
 
 	@MockitoBean
 	private WebPushClient webPushClient;
+
+	@Autowired
+	private MeterRegistry meterRegistry;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -198,6 +203,28 @@ class RoomPushNotifierTest {
 		assertThat(sentTo(2)).containsExactlyInAnyOrder(endpoint(member), endpoint(absentee));
 		waitUntil(() -> subscriptionCount(member) == 0);
 		assertThat(subscriptionCount(absentee)).isEqualTo(1);
+	}
+
+	@Test
+	void 전송_결과를_성공_만료_실패로_나눠_센다() throws Exception {
+		double success = deliveries("SUCCESS");
+		double expired = deliveries("EXPIRED");
+		double failed = deliveries("FAILED");
+		when(webPushClient.send(any(), any())).thenAnswer(invocation ->
+			invocation.<PushTarget>getArgument(0).endpoint().equals(endpoint(member)) ? 410 : 201);
+
+		roomConfirmationService.confirm(host.userId(), room.roomId(), dateOptionId, venueId);
+		waitUntil(() -> deliveries("SUCCESS") - success == 1 && deliveries("EXPIRED") - expired == 1);
+
+		// 만료된 구독은 지워져 남은 한 명에게만 전송
+		doThrow(new IllegalStateException("연결 실패")).when(webPushClient).send(any(), any());
+		roomConfirmationService.cancel(host.userId(), room.roomId());
+		waitUntil(() -> deliveries("FAILED") - failed == 1);
+		assertThat(deliveries("SUCCESS") - success).isEqualTo(1);
+	}
+
+	private double deliveries(String result) {
+		return meterRegistry.get("hoesikday.push.deliveries").tag("result", result).counter().count();
 	}
 
 	@Test

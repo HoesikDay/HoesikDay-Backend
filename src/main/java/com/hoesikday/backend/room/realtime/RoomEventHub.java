@@ -89,6 +89,11 @@ public class RoomEventHub {
 		return rooms.getOrDefault(roomId, Set.of()).size();
 	}
 
+	/** 모든 회식방의 연결 수 */
+	public int connectionCount() {
+		return rooms.values().stream().mapToInt(Set::size).sum();
+	}
+
 	private void send(Long roomId, Subscriber subscriber, SseEmitter.SseEventBuilder event) {
 		try {
 			subscriber.emitter().send(event);

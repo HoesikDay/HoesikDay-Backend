@@ -31,6 +31,7 @@ import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
 import com.hoesikday.backend.vote.entity.VoteAnswer;
 import com.hoesikday.backend.vote.service.DateVoteService;
 import com.hoesikday.backend.vote.service.VenueVoteService;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.AsyncEvent;
 import jakarta.servlet.AsyncListener;
 import java.time.LocalDate;
@@ -65,6 +66,9 @@ class RoomEventControllerTest {
 
 	private static final JoinRoomRequest JOIN =
 		new JoinRoomRequest(TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, null);
+
+	@Autowired
+	private MeterRegistry meterRegistry;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -196,6 +200,24 @@ class RoomEventControllerTest {
 		assertThat(events(hostTab)).containsExactly("CONNECTED", "MEMBERS_CHANGED", "MEMBERS_CHANGED", "ROOM_UPDATED");
 		assertThat(events(memberTab)).containsExactly("CONNECTED", "MEMBERS_CHANGED", "MEMBERS_CHANGED");
 		assertThat(roomEventHub.connectionCount(room.roomId())).isEqualTo(1);
+	}
+
+	@Test
+	void 모든_회식방의_연결_수를_지표로_보여준다() throws Exception {
+		double before = connections();
+
+		subscribe(host, room);
+		subscribe(member, room);
+		assertThat(connections() - before).isEqualTo(2);
+
+		roomService.leave(member.userId(), room.roomId());
+		// MockMvc에는 실제 연결이 없어 닫힌 연결은 다음 전송 때 정리
+		roomEventHub.heartbeat();
+		assertThat(connections() - before).isEqualTo(1);
+	}
+
+	private double connections() {
+		return meterRegistry.get("hoesikday.sse.connections").gauge().value();
 	}
 
 	@Test
