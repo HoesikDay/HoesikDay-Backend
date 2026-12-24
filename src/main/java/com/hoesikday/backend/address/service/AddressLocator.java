@@ -35,17 +35,12 @@ public class AddressLocator {
 
 	/** reusable(이미 저장된 주소) 중 식별값이 같고 좌표가 있으면 행안부 호출 없이 재사용 */
 	public LocatedAddress locate(String roadAddress, String addressKey, LocatedAddress... reusable) {
-		if (isBlank(roadAddress) || isBlank(addressKey)) {
+		if (isBlank(roadAddress)) {
 			throw new AddressException(AddressErrorCode.ADDRESS_INCOMPLETE);
 		}
+		BuildingKey buildingKey = parseKey(addressKey, AddressErrorCode.ADDRESS_INCOMPLETE);
 		String road = roadAddress.strip();
 		String key = addressKey.strip();
-		BuildingKey buildingKey;
-		try {
-			buildingKey = BuildingKey.parse(key);
-		} catch (IllegalArgumentException e) {
-			throw new AddressException(AddressErrorCode.ADDRESS_INCOMPLETE);
-		}
 
 		Optional<LocatedAddress> known = Arrays.stream(reusable)
 			.filter(Objects::nonNull)
@@ -60,16 +55,19 @@ public class AddressLocator {
 
 	/** 저장하지 않는 미리보기용 좌표 조회 */
 	public Point locate(String addressKey) {
+		return fetchLocation(parseKey(addressKey, AddressErrorCode.ADDRESS_KEY_INVALID));
+	}
+
+	/** 비어 있거나 형식이 틀리면 errorCode로 예외 발생 */
+	private static BuildingKey parseKey(String addressKey, AddressErrorCode errorCode) {
 		if (isBlank(addressKey)) {
-			throw new AddressException(AddressErrorCode.ADDRESS_KEY_INVALID);
+			throw new AddressException(errorCode);
 		}
-		BuildingKey buildingKey;
 		try {
-			buildingKey = BuildingKey.parse(addressKey.strip());
+			return BuildingKey.parse(addressKey.strip());
 		} catch (IllegalArgumentException e) {
-			throw new AddressException(AddressErrorCode.ADDRESS_KEY_INVALID);
+			throw new AddressException(errorCode);
 		}
-		return fetchLocation(buildingKey);
 	}
 
 	/**
