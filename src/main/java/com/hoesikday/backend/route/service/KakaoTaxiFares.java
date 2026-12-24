@@ -1,5 +1,7 @@
 package com.hoesikday.backend.route.service;
 
+import com.hoesikday.backend.global.cache.SafeCache;
+import com.hoesikday.backend.global.cache.SafeCaches;
 import com.hoesikday.backend.global.config.CacheConfig;
 import com.hoesikday.backend.global.geo.LatLng;
 import com.hoesikday.backend.route.client.KakaoTaxiFareClient;
@@ -8,10 +10,7 @@ import com.hoesikday.backend.route.exception.RouteException;
 import com.hoesikday.backend.route.service.KakaoQuota.Use;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Objects;
 import java.util.Optional;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
 
 /**
@@ -26,18 +25,17 @@ public class KakaoTaxiFares {
 
 	private final KakaoTaxiFareClient client;
 	private final KakaoQuota quota;
-	private final Cache cache;
+	private final SafeCache<Integer> cache;
 
-	public KakaoTaxiFares(KakaoTaxiFareClient client, KakaoQuota quota, CacheManager cacheManager) {
+	public KakaoTaxiFares(KakaoTaxiFareClient client, KakaoQuota quota, SafeCaches caches) {
 		this.client = client;
 		this.quota = quota;
-		this.cache = Objects.requireNonNull(cacheManager.getCache(CacheConfig.TAXI_FARE),
-			CacheConfig.TAXI_FARE + " 캐시가 없습니다.");
+		this.cache = caches.get(CacheConfig.TAXI_FARE, Integer.class);
 	}
 
 	/** 카카오 호출 없이 캐시만 확인, 심야 할증을 뺀 요금 (원) */
 	public Optional<Integer> cached(LatLng from, LatLng to, LocalDateTime departure) {
-		return Optional.ofNullable(cache.get(cacheKey(from, to, departure), Integer.class));
+		return cache.get(cacheKey(from, to, departure));
 	}
 
 	/** 캐시에 없으면 카카오에서 조회. departure는 현재보다 뒤여야 하고, 반환값은 심야 할증을 뺀 요금 (원) */

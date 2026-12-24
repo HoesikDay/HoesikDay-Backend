@@ -25,8 +25,8 @@ import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** 다른 테스트는 캐시를 끄므로 여기서만 운영과 같은 Caffeine 사용, 테스트마다 비움 */
-@SpringBootTest(properties = "spring.cache.type=caffeine")
+/** 다른 테스트는 캐시를 끄므로 여기서만 운영과 같은 Redis 사용, 테스트마다 비움 */
+@SpringBootTest(properties = "spring.cache.type=redis")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class AddressCoordCacheTest {

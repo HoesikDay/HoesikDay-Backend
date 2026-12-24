@@ -2,6 +2,7 @@ package com.hoesikday.backend.vote.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.hoesikday.backend.global.cache.SafeCaches;
 import com.hoesikday.backend.global.config.CacheConfig;
 import com.hoesikday.backend.global.config.TimeConfig;
 import com.hoesikday.backend.global.geo.LatLng;
@@ -43,7 +44,7 @@ class KakaoTravelTimesTest {
 	private final MutableClock clock = new MutableClock(Instant.parse("2026-12-18T09:00:00Z"), TimeConfig.KOREA);
 	private final FakeKakaoTransitClient kakao = new FakeKakaoTransitClient();
 	private final TransitRoutes transitRoutes = new TransitRoutes(kakao,
-		new ConcurrentMapCacheManager(CacheConfig.TRANSIT_ROUTE), clock);
+		SafeCaches.of(new ConcurrentMapCacheManager(CacheConfig.TRANSIT_ROUTE, CacheConfig.TRAVEL_TIME)), clock);
 	private KakaoTravelTimes kakaoTravelTimes = withLimit(100);
 
 	@AfterEach

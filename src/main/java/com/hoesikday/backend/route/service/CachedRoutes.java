@@ -9,7 +9,7 @@ import java.util.OptionalInt;
 /**
  * 카카오 대중교통 캐시 값: 변환을 마친 경로(빠른 순, 없으면 빈 목록)와 받은 시각.
  * 가는 길(1시간)과 장소 탭 이동 시간(1일)의 재사용 기간이 달라 받은 시각도 함께 저장.
- * Redis로 옮길 때 JSON으로 변환할 수 있는 타입만 사용
+ * Redis에 JSON으로 저장하므로 JSON으로 변환할 수 있는 타입만 사용
  */
 public record CachedRoutes(List<RouteResponse> routes, Instant fetchedAt) {
 
