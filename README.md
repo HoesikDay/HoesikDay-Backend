@@ -29,7 +29,7 @@
    JUSO_SEARCH_API_KEY=
    JUSO_COORD_API_KEY=
    ```
-2. DB와 Redis를 실행합니다.
+2. DB, Redis, Kafka를 실행합니다.
    ```bash
    docker compose up -d
    ```
@@ -55,6 +55,7 @@ docker compose와 Spring 서버가 모두 프로젝트 루트의 `.env`를 읽�
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | 로컬 DB 이름과 계정 |
 | `REDIS_PASSWORD` | Redis 비밀번호. 로컬은 적지 않아도 되고(기본값 사용), 배포할 때는 반드시 설정 |
 | `REDIS_HOST`, `REDIS_PORT` | Redis 주소 (기본 `localhost:6379`) |
+| `KAFKA_BOOTSTRAP_SERVERS` | Kafka 주소 (기본 `localhost:9092`) |
 | `JUSO_SEARCH_API_KEY` | 주소 검색 ([행안부](https://business.juso.go.kr) 도로명주소 검색 API) |
 | `JUSO_COORD_API_KEY` | 주소 → 좌표 (행안부 좌표제공 검색 API) | 
 | `KAKAO_REST_API_KEY` | 가는 길, 이동 시간, 택시비 ([카카오](https://developers.kakao.com) **REST API 키**, 어드민 키 아님) | 

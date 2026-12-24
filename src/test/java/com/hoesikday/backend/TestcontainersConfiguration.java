@@ -8,12 +8,13 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
 /**
- * 테스트용 PostgreSQL(PostGIS)과 Redis 컨테이너, 로컬 docker-compose와 같은 이미지와 초기화 스크립트 사용 (Docker 필요).
+ * 테스트용 PostgreSQL(PostGIS), Redis, Kafka 컨테이너, 로컬 docker-compose와 같은 이미지와 초기화 스크립트 사용 (Docker 필요).
  * 모든 통합 테스트가 실제 API를 호출하지 않도록 행안부 좌표와 카카오 클라이언트도 가짜로 교체
  */
 @TestConfiguration(proxyBeanMethods = false)
@@ -37,5 +38,11 @@ public class TestcontainersConfiguration {
 	@ServiceConnection(name = "redis")
 	GenericContainer<?> redis() {
 		return new GenericContainer<>("redis:8.6-alpine").withExposedPorts(6379);
+	}
+
+	@Bean
+	@ServiceConnection
+	KafkaContainer kafka() {
+		return new KafkaContainer("apache/kafka:4.4.0");
 	}
 }

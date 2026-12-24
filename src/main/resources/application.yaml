@@ -23,6 +23,9 @@ spring:
         # 캐시와 카운터로만 사용
         enabled: false
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
   jpa:
     hibernate:
       ddl-auto: update
