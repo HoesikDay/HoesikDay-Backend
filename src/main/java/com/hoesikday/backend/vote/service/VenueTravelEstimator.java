@@ -63,10 +63,11 @@ public class VenueTravelEstimator {
 
 		// 내 집 역도 여기서 함께 조회되므로 homeLocation보다 먼저 실행
 		List<RoomMember> members = roomMemberRepository.findActiveMembersWithHome(room);
+		Map<Long, Long> homeStationIds = stationService.homeStationIds(members.stream().map(RoomMember::getUser).toList());
 		// 회사는 멤버마다 다를 수 있어 내 출발 회사 기준
 		Optional<Reach> fromOffice = stationService.nearestStationId(me.departureOfficeLocation())
 			.map(subwayGraph::from);
-		Optional<Long> myHomeStationId = stationService.homeStationId(me.getUser());
+		Optional<Long> myHomeStationId = Optional.ofNullable(homeStationIds.get(me.getUser().getId()));
 		Optional<Reach> myCommute = myHomeStationId.map(subwayGraph::to);
 		List<Long> candidateStationIds = candidates.stream()
 			.map(VenueCandidate::getStation)
@@ -88,7 +89,7 @@ public class VenueTravelEstimator {
 			}
 			Optional<Reach> commute = member.getId().equals(me.getId())
 				? myCommute
-				: stationService.homeStationId(member.getUser()).map(subwayGraph::to);
+				: Optional.ofNullable(homeStationIds.get(member.getUser().getId())).map(subwayGraph::to);
 			commute.ifPresent(commutes::add);
 			Optional.ofNullable(homeLocation(member.getUser())).map(LatLng::of).ifPresent(attendingHomes::add);
 		}

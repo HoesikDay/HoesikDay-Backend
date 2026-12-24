@@ -25,6 +25,7 @@ import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
 import com.hoesikday.backend.support.FakeKakaoTransitConfiguration.FakeKakaoTransitClient;
 import com.hoesikday.backend.support.PlaceFixtures;
+import com.hoesikday.backend.support.QueryCounter;
 import com.hoesikday.backend.support.TestAddresses;
 import com.hoesikday.backend.transit.service.LastTrainCalculator;
 import com.hoesikday.backend.transit.service.SubwayGraph;
@@ -41,8 +42,6 @@ import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -378,30 +377,19 @@ class VenueTravelTimeControllerTest {
 	@Test
 	void 참석자가_늘어도_쿼리_수는_그대로다() throws Exception {
 		// 첫 요청은 기기 토큰의 마지막 사용 일시도 저장하므로 비교에서 제외
-		queriesForTravelTimes();
-		long before = queriesForTravelTimes();
+		travelTimes(host.token());
+		long before = QueryCounter.count(entityManagerFactory, () -> travelTimes(host.token()));
 
-		for (long station : List.of(gyodae, yangjae, PlaceFixtures.station(jdbcTemplate, "잠실", "2호선", 37.5133, 127.1001))) {
-			CreateUserResponse user = createUser("참석자", station, null, null);
-			roomService.join(user.userId(), room.code(),
-				new JoinRoomRequest(TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, null));
-		}
+		long jamsil = PlaceFixtures.station(jdbcTemplate, "잠실", "2호선", 37.5133, 127.1001);
+		JoinRoomRequest join = new JoinRoomRequest(TestAddresses.GANGNAM, TestAddresses.GANGNAM_KEY, null);
+		roomService.join(createUser("역 1", yangjae, null, null).userId(), room.code(), join);
+		roomService.join(createUser("역 2", jamsil, null, null).userId(), room.code(), join);
+		roomService.join(createUser("주소 1", null, TestAddresses.JEONGJA, TestAddresses.JEONGJA_KEY).userId(),
+			room.code(), join);
+		roomService.join(createUser("주소 2", null, TestAddresses.YEOKSAM, TestAddresses.YEOKSAM_KEY).userId(),
+			room.code(), join);
 
-		assertThat(queriesForTravelTimes()).isEqualTo(before);
-	}
-
-	private long queriesForTravelTimes() throws Exception {
-		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-		statistics.setStatisticsEnabled(true);
-		statistics.clear();
-		try {
-			mockMvc.perform(get("/api/rooms/{roomId}/venue-candidates/travel-times", room.roomId())
-					.header(HttpHeaders.AUTHORIZATION, "Bearer " + host.token()))
-				.andExpect(status().isOk());
-			return statistics.getPrepareStatementCount();
-		} finally {
-			statistics.setStatisticsEnabled(false);
-		}
+		assertThat(QueryCounter.count(entityManagerFactory, () -> travelTimes(host.token()))).isEqualTo(before);
 	}
 
 	private double results(String source) {

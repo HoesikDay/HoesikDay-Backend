@@ -2,6 +2,7 @@ package com.hoesikday.backend.transit.repository;
 
 import com.hoesikday.backend.transit.entity.StationRegion;
 import com.hoesikday.backend.transit.entity.SubwayStation;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -31,4 +32,28 @@ public interface SubwayStationRepository extends JpaRepository<SubwayStation, Lo
 		LIMIT 1""", nativeQuery = true)
 	Optional<SubwayStation> findNearest(@Param("latitude") double latitude, @Param("longitude") double longitude,
 		@Param("maxMeters") double maxMeters);
+
+	/**
+	 * 사용자별 집 주소에서 가장 가까운 역의 대표 역 (같은 이름·지역 묶음에서 가장 작은 ID), findNearest와 같은 기준.
+	 * 사람 수만큼 조회하지 않도록 한 번에 처리. 집 주소가 없거나 maxMeters 안에 역이 없으면 결과에서 제외
+	 */
+	@Query(value = """
+		SELECT u.id AS "userId",
+			(SELECT min(g.id) FROM subway_stations g WHERE g.name = n.name AND g.region = n.region) AS "stationId"
+		FROM users u
+		CROSS JOIN LATERAL (
+			SELECT s.name, s.region FROM subway_stations s
+			WHERE ST_DWithin(s.location, u.home_location, :maxMeters)
+			ORDER BY s.location <-> u.home_location, s.id
+			LIMIT 1) n
+		WHERE u.id IN (:userIds)""", nativeQuery = true)
+	List<HomeStation> findNearestToHomes(@Param("userIds") Collection<Long> userIds,
+		@Param("maxMeters") double maxMeters);
+
+	interface HomeStation {
+
+		Long getUserId();
+
+		Long getStationId();
+	}
 }
