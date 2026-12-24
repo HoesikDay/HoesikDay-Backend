@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Import;
 
 /** 상태·지표를 관리용 포트에서만 조회할 수 있는지 실제 포트로 확인. 지표 수집은 테스트에서 기본으로 꺼져 있어 활성화 */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
-	"management.prometheus.metrics.export.enabled=true", "spring.cache.type=caffeine"})
+	"management.prometheus.metrics.export.enabled=true", "spring.cache.type=redis"})
 @Import(TestcontainersConfiguration.class)
 class ActuatorTest {
 

@@ -5,7 +5,7 @@
 ### 실행
 
 ```bash
-docker compose --profile monitoring up -d     # DB, Prometheus, Grafana 실행
+docker compose --profile monitoring up -d     # DB, Redis, Prometheus, Grafana 실행
 docker compose stop prometheus grafana        # Prometheus, Grafana 종료
 ```
 

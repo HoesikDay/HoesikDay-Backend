@@ -2,7 +2,7 @@
 spring:
   cache:
     # 저장된 좌표 재사용 같은 테스트가 캐시 덕분에 통과하지 않도록 비활성화.
-    # 캐시 테스트(AddressCoordCacheTest, RouteCacheTest)에서만 caffeine 사용
+    # 캐시 테스트(AddressCoordCacheTest, RouteCacheTest, SafeCacheRedisTest)에서만 redis 사용
     type: none
 
 holiday:

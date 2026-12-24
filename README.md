@@ -15,7 +15,7 @@
 |---|---|
 | 언어/프레임워크 | Java 25, Spring Boot 4.2, Spring Security, Spring Data JPA |
 | DB | PostgreSQL 17, PostGIS, pg_trgm |
-| 캐시 | Caffeine |
+| 캐시 | Redis |
 | 모니터링 | Actuator, Prometheus, Grafana |
 | 테스트 | JUnit, Testcontainers |
 | 외부 API | 행정안전부 도로명주소, 카카오맵, 카카오모빌리티, 한국천문연구원 특일정보, 국가철도공단 |
@@ -29,7 +29,7 @@
    JUSO_SEARCH_API_KEY=
    JUSO_COORD_API_KEY=
    ```
-2. DB를 실행합니다.
+2. DB와 Redis를 실행합니다.
    ```bash
    docker compose up -d
    ```
@@ -53,6 +53,8 @@ docker compose와 Spring 서버가 모두 프로젝트 루트의 `.env`를 읽�
 | 변수 | 용도 |
 |---|---|
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | 로컬 DB 이름과 계정 |
+| `REDIS_PASSWORD` | Redis 비밀번호. 로컬은 적지 않아도 되고(기본값 사용), 배포할 때는 반드시 설정 |
+| `REDIS_HOST`, `REDIS_PORT` | Redis 주소 (기본 `localhost:6379`) |
 | `JUSO_SEARCH_API_KEY` | 주소 검색 ([행안부](https://business.juso.go.kr) 도로명주소 검색 API) |
 | `JUSO_COORD_API_KEY` | 주소 → 좌표 (행안부 좌표제공 검색 API) | 
 | `KAKAO_REST_API_KEY` | 가는 길, 이동 시간, 택시비 ([카카오](https://developers.kakao.com) **REST API 키**, 어드민 키 아님) | 
@@ -149,7 +151,7 @@ docker compose와 Spring 서버가 모두 프로젝트 루트의 `.env`를 읽�
 ./gradlew test --tests "*DateOptionControllerTest"    # 특정 테스트만
 ```
 
-- **Docker가 실행 중이어야 합니다.** DB를 쓰는 테스트는 Testcontainers로 로컬 DB와 같은 PostGIS 이미지(`postgis/postgis:17-3.5`)를 띄워 실행하고 끝나면 컨테이너를 지웁니다. 로컬 DB(`docker compose`)는 켜 둘 필요가 없고 테스트가 로컬 DB 데이터를 건드리지 않습니다.
+- **Docker가 실행 중이어야 합니다.** DB를 쓰는 테스트는 Testcontainers로 로컬 DB와 같은 PostGIS, Redis 이미지를 띄워 실행하고 끝나면 컨테이너를 지웁니다. 로컬 DB와 Redis(`docker compose`)는 켜 둘 필요가 없고 테스트가 로컬 데이터를 건드리지 않습니다.
 - 공용 컨테이너 설정은 `TestcontainersConfiguration`입니다. DB가 필요한 테스트는 `@SpringBootTest`에 `@Import(TestcontainersConfiguration.class)`를 붙입니다.
 
 ### 문서

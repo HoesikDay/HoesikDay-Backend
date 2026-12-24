@@ -1,10 +1,11 @@
 package com.hoesikday.backend.vote.service;
 
 import com.hoesikday.backend.global.geo.LatLng;
-import com.hoesikday.backend.route.service.CachedRoutes;
+import com.hoesikday.backend.route.service.CachedTravelTime;
 import com.hoesikday.backend.route.service.KakaoQuota;
 import com.hoesikday.backend.route.service.KakaoQuota.Use;
 import com.hoesikday.backend.route.service.TransitRoutes;
+import com.hoesikday.backend.route.service.TransitRoutes.Leg;
 import com.hoesikday.backend.vote.dto.VenueTravelTimeResponse;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
@@ -14,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -69,9 +69,6 @@ public class KakaoTravelTimes {
 		executor.shutdownNow();
 	}
 
-	private record Leg(LatLng from, LatLng to) {
-	}
-
 	/** plan의 후보 순서. 하나라도 카카오로 계산하지 못하면 빈 값 */
 	Optional<List<VenueTravelTimeResponse>> calculate(TravelPlan plan) {
 		Set<Leg> legs = new LinkedHashSet<>();
@@ -79,21 +76,18 @@ public class KakaoTravelTimes {
 			legs.addAll(legsOf(plan, candidate.venue()));
 		}
 
-		Map<Leg, CachedRoutes> routes = new ConcurrentHashMap<>();
-		List<Leg> missing = new ArrayList<>();
-		for (Leg leg : legs) {
-			transitRoutes.cached(leg.from(), leg.to(), MAX_AGE)
-				.ifPresentOrElse(cached -> routes.put(leg, cached), () -> missing.add(leg));
-		}
+		Map<Leg, CachedTravelTime> travelTimes = new ConcurrentHashMap<>(
+			transitRoutes.cachedTravelTimes(legs, MAX_AGE));
+		List<Leg> missing = legs.stream().filter(leg -> !travelTimes.containsKey(leg)).toList();
 		// 일부만 받으면 한도만 쓰고 추정으로 표시해야 하므로, 필요한 만큼 한 번에 확보하지 못하면 호출하지 않음
 		if (!quota.tryAcquire(Use.TRAVEL_TIME, missing.size())) {
 			return Optional.empty();
 		}
-		if (!fetchAll(missing, routes)) {
+		if (!fetchAll(missing, travelTimes)) {
 			return Optional.empty();
 		}
 		return Optional.of(plan.candidates().stream()
-			.map(candidate -> toResponse(plan, candidate, routes))
+			.map(candidate -> toResponse(plan, candidate, travelTimes))
 			.toList());
 	}
 
@@ -113,7 +107,7 @@ public class KakaoTravelTimes {
 	}
 
 	/** 빠진 경로를 동시에 호출, 하나라도 실패하면 남은 호출 생략 */
-	private boolean fetchAll(List<Leg> missing, Map<Leg, CachedRoutes> routes) {
+	private boolean fetchAll(List<Leg> missing, Map<Leg, CachedTravelTime> travelTimes) {
 		if (missing.isEmpty()) {
 			return true;
 		}
@@ -125,7 +119,7 @@ public class KakaoTravelTimes {
 						return;
 					}
 					try {
-						routes.put(leg, transitRoutes.fetch(leg.from(), leg.to(), MAX_AGE));
+						travelTimes.put(leg, transitRoutes.fetchTravelTime(leg, MAX_AGE));
 					} catch (RuntimeException e) {
 						// 원인은 KakaoTransitClient에서 이미 기록
 						failed.set(true);
@@ -147,17 +141,17 @@ public class KakaoTravelTimes {
 	}
 
 	private static VenueTravelTimeResponse toResponse(TravelPlan plan, TravelPlan.Candidate candidate,
-		Map<Leg, CachedRoutes> routes) {
+		Map<Leg, CachedTravelTime> travelTimes) {
 		VenueTravelTimeResponse estimate = candidate.estimate();
 		LatLng venue = candidate.venue();
 		if (venue == null) {
 			// 위치를 모르는 후보는 추정도 모두 null
 			return estimate;
 		}
-		Integer fromOffice = plan.myOffice() == null ? null : minutes(new Leg(plan.myOffice(), venue), routes);
-		Integer myCommute = plan.myHome() == null ? null : minutes(new Leg(venue, plan.myHome()), routes);
+		Integer fromOffice = plan.myOffice() == null ? null : minutes(new Leg(plan.myOffice(), venue), travelTimes);
+		Integer myCommute = plan.myHome() == null ? null : minutes(new Leg(venue, plan.myHome()), travelTimes);
 		List<Integer> commutes = plan.attendingHomes().stream()
-			.map(home -> minutes(new Leg(venue, home), routes))
+			.map(home -> minutes(new Leg(venue, home), travelTimes))
 			.filter(Objects::nonNull)
 			.toList();
 		Integer average = commutes.isEmpty()
@@ -170,10 +164,10 @@ public class KakaoTravelTimes {
 	}
 
 	/** 가장 빠른 경로의 분. 대중교통 경로가 없으면 걸어갈 만한 거리일 때만 걷는 시간, 아니면 null */
-	private static Integer minutes(Leg leg, Map<Leg, CachedRoutes> routes) {
-		OptionalInt fastest = routes.get(leg).fastestMinutes();
-		if (fastest.isPresent()) {
-			return fastest.getAsInt();
+	private static Integer minutes(Leg leg, Map<Leg, CachedTravelTime> travelTimes) {
+		Integer fastest = travelTimes.get(leg).minutes();
+		if (fastest != null) {
+			return fastest;
 		}
 		double meters = leg.from().distanceMetersTo(leg.to());
 		return meters <= WALK_ONLY_MAX_METERS ? (int) Math.round(meters * WALK_DETOUR / WALK_METERS_PER_MINUTE) : null;

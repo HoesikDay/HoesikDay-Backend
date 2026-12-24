@@ -3,6 +3,7 @@ package com.hoesikday.backend.route.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.hoesikday.backend.global.cache.SafeCaches;
 import com.hoesikday.backend.global.config.CacheConfig;
 import com.hoesikday.backend.global.config.TimeConfig;
 import com.hoesikday.backend.global.geo.LatLng;
@@ -15,6 +16,7 @@ import com.hoesikday.backend.route.client.KakaoTransitApiResponse.StepProperties
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Stop;
 import com.hoesikday.backend.route.client.KakaoTransitApiResponse.Vehicle;
 import com.hoesikday.backend.route.exception.RouteException;
+import com.hoesikday.backend.route.service.TransitRoutes.Leg;
 import com.hoesikday.backend.support.FakeKakaoTransitConfiguration.FakeKakaoTransitClient;
 import com.hoesikday.backend.support.MutableClock;
 import java.time.Duration;
@@ -32,7 +34,7 @@ class TransitRoutesTest {
 	private final MutableClock clock = new MutableClock(Instant.parse("2026-12-18T09:00:00Z"), TimeConfig.KOREA);
 	private final FakeKakaoTransitClient kakao = new FakeKakaoTransitClient();
 	private final TransitRoutes transitRoutes = new TransitRoutes(kakao,
-		new ConcurrentMapCacheManager(CacheConfig.TRANSIT_ROUTE), clock);
+		SafeCaches.of(new ConcurrentMapCacheManager(CacheConfig.TRANSIT_ROUTE, CacheConfig.TRAVEL_TIME)), clock);
 
 	@Test
 	void 받은_지_maxAge가_안_됐으면_다시_부르지_않는다() {
@@ -69,6 +71,21 @@ class TransitRoutesTest {
 		assertThat(transitRoutes.cached(OFFICE, VENUE, Duration.ofHours(1))).isEmpty();
 		assertThat(transitRoutes.cached(OFFICE, VENUE, Duration.ofDays(1))).isPresent();
 		assertThat(kakao.calls()).hasSize(1);
+	}
+
+	@Test
+	void 소요_시간은_따로_저장하고_없거나_오래된_경로는_뺀다() {
+		kakao.respondWith(List.of(subway(600)));
+		transitRoutes.fetch(OFFICE, VENUE, Duration.ofDays(1));
+		Leg cached = new Leg(OFFICE, VENUE);
+		Leg missing = new Leg(VENUE, OFFICE);
+
+		assertThat(transitRoutes.cachedTravelTimes(List.of(cached, missing), Duration.ofDays(1)))
+			.containsOnlyKeys(cached)
+			.extractingByKey(cached).extracting(CachedTravelTime::minutes).isEqualTo(10);
+
+		clock.advance(Duration.ofDays(1));
+		assertThat(transitRoutes.cachedTravelTimes(List.of(cached), Duration.ofDays(1))).isEmpty();
 	}
 
 	@Test

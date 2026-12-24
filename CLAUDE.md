@@ -1,17 +1,17 @@
 ## HoesikDay Backend
 
 회식 날짜, 장소를 투표로 정하고 확정 후 가는 길, 막차, 택시비까지 알려주는 서비스 회식날의 백엔드 API 서버.
-Java 25, Spring Boot 4.2, Spring Data JPA, PostgreSQL 17 + PostGIS, Caffeine. 프론트는 별도 저장소(Next.js) 운영.
+Java 25, Spring Boot 4.2, Spring Data JPA, PostgreSQL 17 + PostGIS, Redis. 프론트는 별도 저장소(Next.js) 운영.
 
 ### Commands
 
 ```bash
-docker compose up -d                                  # 로컬 DB (.env 필요, README "시작하기")
+docker compose up -d                                  # 로컬 DB, Redis (.env 필요, README "시작하기")
 ./gradlew bootRun                                     # 서버 실행 (프로젝트 루트에서). Swagger: localhost:8080/swagger-ui.html
 ./gradlew test --tests "*DateOptionControllerTest"    # 특정 테스트만
 ./gradlew build                                       # 컴파일 + 전체 테스트 (PR 전 필수)
 ```
-- 테스트는 Testcontainers를 쓰므로 Docker가 켜져 있어야 한다. 로컬 DB와 외부 API 키는 필요 없다.
+- 테스트는 Testcontainers를 쓰므로 Docker가 켜져 있어야 한다. 로컬 DB, Redis와 외부 API 키는 필요 없다.
 - 작업 중에는 관련 테스트만 돌리고 마무리할 때 `./gradlew build`로 전체를 확인한다.
 
 ### Architecture
@@ -22,6 +22,7 @@ docker compose up -d                                  # 로컬 DB (.env 필요, 
 - 인증은 기기 토큰 방식이고 사용자 ID는 `@CurrentUser Long userId`로 받는다. 토큰 없이 여는 API만 `SecurityConfig`에 추가한다.
 - 회식방 데이터가 바뀌면 RoomChangedEvent를 발행한다. SSE/푸시 전송은 DB 트랜잭션이 커밋된 뒤에 하며 서비스에서 직접 보내지 않는다.
 - 외부 API 클라이언트는 도메인의 `client` 패키지에 두고 `RestClients`로 만든다.
+- 캐시는 `SafeCaches`로 만들고 `CacheConfig`에 이름과 값 타입을 등록한다. Redis가 꺼져도 API가 동작해야 하며, 캐시 키에 좌표가 있으므로 로그에 남기지 않는다.
 
 ### Conventions
 

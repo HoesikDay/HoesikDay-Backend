@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.hoesikday.backend.global.config.TimeConfig;
 import com.hoesikday.backend.route.config.KakaoDailyLimitProperties;
 import com.hoesikday.backend.route.service.KakaoQuota.Use;
+import com.hoesikday.backend.support.InMemoryQuotaStore;
 import com.hoesikday.backend.support.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -16,7 +17,8 @@ class KakaoQuotaMetricsTest {
 	/** 2026-12-18 23:50 (한국 시간) */
 	private final MutableClock clock = new MutableClock(
 		LocalDateTime.of(2026, 12, 18, 23, 50).atZone(TimeConfig.KOREA).toInstant(), TimeConfig.KOREA);
-	private final KakaoQuota quota = new KakaoQuota(new KakaoDailyLimitProperties(800, 200, 3000), clock);
+	private final InMemoryQuotaStore store = new InMemoryQuotaStore();
+	private final KakaoQuota quota = new KakaoQuota(new KakaoDailyLimitProperties(800, 200, 3000), store, clock);
 	private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
 	KakaoQuotaMetricsTest() {
@@ -42,6 +44,13 @@ class KakaoQuotaMetricsTest {
 		clock.advance(Duration.ofMinutes(10));
 
 		assertThat(gauge("used", Use.ROUTE)).isZero();
+	}
+
+	@Test
+	void 사용량을_확인할_수_없으면_0이_아니라_값_없음이다() {
+		store.setDown(true);
+
+		assertThat(gauge("used", Use.ROUTE)).isNaN();
 	}
 
 	private double gauge(String name, Use use) {

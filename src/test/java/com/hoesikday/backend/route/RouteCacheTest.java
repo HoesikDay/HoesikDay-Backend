@@ -51,8 +51,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** 다른 테스트는 캐시를 끄므로 여기서만 운영과 같은 Caffeine 사용, 테스트마다 비움 */
-@SpringBootTest(properties = "spring.cache.type=caffeine")
+/** 다른 테스트는 캐시를 끄므로 여기서만 운영과 같은 Redis 사용, 테스트마다 비움 */
+@SpringBootTest(properties = "spring.cache.type=redis")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class RouteCacheTest {
@@ -97,6 +97,7 @@ class RouteCacheTest {
 	void setUp() {
 		jdbcTemplate.execute("TRUNCATE users, rooms, restaurants, subway_stations CASCADE");
 		cacheManager.getCache(CacheConfig.TRANSIT_ROUTE).clear();
+		cacheManager.getCache(CacheConfig.TRAVEL_TIME).clear();
 		cacheManager.getCache(CacheConfig.TAXI_FARE).clear();
 		kakao.reset();
 		taxi.reset();

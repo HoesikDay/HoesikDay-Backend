@@ -4,14 +4,14 @@ import com.hoesikday.backend.address.client.BuildingKey;
 import com.hoesikday.backend.address.client.JusoCoordClient;
 import com.hoesikday.backend.address.exception.AddressErrorCode;
 import com.hoesikday.backend.address.exception.AddressException;
+import com.hoesikday.backend.global.cache.SafeCache;
+import com.hoesikday.backend.global.cache.SafeCaches;
 import com.hoesikday.backend.global.config.CacheConfig;
 import com.hoesikday.backend.global.geo.CoordinateTransformer;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import org.locationtech.jts.geom.Point;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 
 /**
@@ -23,14 +23,13 @@ public class AddressLocator {
 
 	private final JusoCoordClient jusoCoordClient;
 	private final CoordinateTransformer coordinateTransformer;
-	private final Cache coordCache;
+	private final SafeCache<CachedLocation> coordCache;
 
 	public AddressLocator(JusoCoordClient jusoCoordClient, CoordinateTransformer coordinateTransformer,
-		CacheManager cacheManager) {
+		SafeCaches caches) {
 		this.jusoCoordClient = jusoCoordClient;
 		this.coordinateTransformer = coordinateTransformer;
-		this.coordCache = Objects.requireNonNull(cacheManager.getCache(CacheConfig.ADDRESS_COORD),
-			"spring.cache.cache-names에 " + CacheConfig.ADDRESS_COORD + "가 없습니다.");
+		this.coordCache = caches.get(CacheConfig.ADDRESS_COORD, CachedLocation.class);
 	}
 
 	/** reusable(이미 저장된 주소) 중 식별값이 같고 좌표가 있으면 행안부 호출 없이 재사용 */
@@ -70,20 +69,9 @@ public class AddressLocator {
 		}
 	}
 
-	/**
-	 * @Cacheable은 동시 요청을 한 번만 처리하는 sync와 좌표 없음을 제외하는 unless를 함께 쓸 수 없어 미사용.
-	 * Cache.get은 같은 키를 한 번만 계산하고, 예외(좌표 없음, 행안부 장애)가 나면 저장하지 않음
-	 */
+	/** 예외(좌표 없음, 행안부 장애)가 나면 저장하지 않음 */
 	private Point fetchLocation(BuildingKey buildingKey) {
-		try {
-			return coordCache.get(buildingKey.value(), () -> lookUp(buildingKey)).toPoint();
-		} catch (Cache.ValueRetrievalException e) {
-			// 캐시가 감싼 예외에서 원래 오류(400·503)를 꺼내 전달
-			if (e.getCause() instanceof AddressException addressException) {
-				throw addressException;
-			}
-			throw e;
-		}
+		return coordCache.getOrLoad(buildingKey.value(), () -> lookUp(buildingKey)).toPoint();
 	}
 
 	private CachedLocation lookUp(BuildingKey buildingKey) {
