@@ -16,6 +16,7 @@
 | 언어/프레임워크 | Java 25, Spring Boot 4.2, Spring Security, Spring Data JPA |
 | DB | PostgreSQL 17, PostGIS, pg_trgm |
 | 캐시 | Redis |
+| 메시지 | Kafka |
 | 모니터링 | Actuator, Prometheus, Grafana |
 | 테스트 | JUnit, Testcontainers |
 | 외부 API | 행정안전부 도로명주소, 카카오맵, 카카오모빌리티, 한국천문연구원 특일정보, 국가철도공단 |
@@ -152,7 +153,7 @@ docker compose와 Spring 서버가 모두 프로젝트 루트의 `.env`를 읽�
 ./gradlew test --tests "*DateOptionControllerTest"    # 특정 테스트만
 ```
 
-- **Docker가 실행 중이어야 합니다.** DB를 쓰는 테스트는 Testcontainers로 로컬 DB와 같은 PostGIS, Redis 이미지를 띄워 실행하고 끝나면 컨테이너를 지웁니다. 로컬 DB와 Redis(`docker compose`)는 켜 둘 필요가 없고 테스트가 로컬 데이터를 건드리지 않습니다.
+- **Docker가 실행 중이어야 합니다.** DB를 쓰는 테스트는 Testcontainers로 로컬 DB와 같은 PostGIS, Redis, Kafka 이미지를 띄워 실행하고 끝나면 컨테이너를 지웁니다. 로컬 DB, Redis, Kafka(`docker compose`)는 켜 둘 필요가 없고 테스트가 로컬 데이터를 건드리지 않습니다.
 - 공용 컨테이너 설정은 `TestcontainersConfiguration`입니다. DB가 필요한 테스트는 `@SpringBootTest`에 `@Import(TestcontainersConfiguration.class)`를 붙입니다.
 
 ### 문서

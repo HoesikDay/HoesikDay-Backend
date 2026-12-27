@@ -5,12 +5,16 @@
 ### 실행
 
 ```bash
-docker compose --profile monitoring up -d     # DB, Redis, Prometheus, Grafana 실행
+docker compose --profile monitoring up -d     # DB, Redis, Kafka, Prometheus, Grafana 실행
 docker compose stop prometheus grafana        # Prometheus, Grafana 종료
 ```
 
 - 대시보드: http://localhost:3001/d/hoesikday-backend
 - 그래프가 비어 있으면 http://localhost:9090/targets 에서 서버 연결 상태를 확인합니다.
+- "보내지 못한 알림 (DLT)"이 0보다 크면 보관된 알림과 실패 이유를 확인합니다.
+  ```bash
+  docker exec hoesikday-kafka sh -c '/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic room-notifications-dlt --from-beginning --timeout-ms 5000 --formatter-property print.headers=true'
+  ```
 - 행안부는 오류도 HTTP 200으로 응답해 외부 API 그래프에 `SUCCESS`로 나옵니다. "서버 오류 (5xx)"에서 확인합니다.
 
 ### 지표나 그래프를 추가할 때
