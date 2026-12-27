@@ -267,6 +267,10 @@ class RoomPushNotifierTest {
 		assertThat(deliveries("SUCCESS") - success).isEqualTo(1);
 	}
 
+	private double deadLetters() {
+		return meterRegistry.get("hoesikday.notification.dead.letters").counter().count();
+	}
+
 	private double deliveries(String result) {
 		return meterRegistry.get("hoesikday.push.deliveries").tag("result", result).counter().count();
 	}
@@ -347,6 +351,7 @@ class RoomPushNotifierTest {
 
 	@Test
 	void 끝까지_실패한_알림은_구독_주소_없이_DLT에_보관하고_다음_알림을_보낸다() throws Exception {
+		double deadLetters = deadLetters();
 		when(webPushClient.send(any(), any())).thenAnswer(invocation -> {
 			if (invocation.<PushTarget>getArgument(0).endpoint().equals(endpoint(member))) {
 				throw new ResourceAccessException("I/O error on POST request for \"" + endpoint(member) + "\"");
@@ -362,6 +367,7 @@ class RoomPushNotifierTest {
 		waitUntil(() -> deliveredCount() == 1);
 		ConsumerRecord<String, String> dead = deadLetter();
 		assertThat(jsonMapper.readValue(dead.value(), NotificationMessage.class).userId()).isEqualTo(member.userId());
+		waitUntil(() -> deadLetters() - deadLetters == 1);
 		String headers = Arrays.stream(dead.headers().toArray())
 			.map(header -> new String(header.value(), StandardCharsets.UTF_8))
 			.collect(Collectors.joining());

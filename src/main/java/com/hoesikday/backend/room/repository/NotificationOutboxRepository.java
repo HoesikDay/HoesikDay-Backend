@@ -31,6 +31,8 @@ public interface NotificationOutboxRepository extends JpaRepository<Notification
 		ORDER BY o.id""")
 	List<NotificationOutbox> findPublishable(@Param("now") LocalDateTime now, Limit limit);
 
+	long countByPublishedAtIsNull();
+
 	@Transactional
 	@Modifying
 	@Query("UPDATE NotificationOutbox o SET o.publishedAt = :now WHERE o.id IN :ids")

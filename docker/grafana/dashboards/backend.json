@@ -206,12 +206,48 @@
       "id": 17,
       "type": "timeseries",
       "title": "웹 푸시 전송 결과",
-      "description": "최근 5분 동안의 횟수. EXPIRED는 만료된 구독, DROPPED는 밀린 알림이 많아 버린 것",
+      "description": "최근 5분 동안의 횟수. 시도할 때마다 셈. EXPIRED는 만료된 구독, FAILED는 재시도하거나 DLT에 보관",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 16, "y": 44, "w": 8, "h": 8 },
       "fieldConfig": { "defaults": { "unit": "short", "min": 0 }, "overrides": [] },
       "targets": [
         { "refId": "A", "expr": "sum by (result) (increase(hoesikday_push_deliveries_total{job=\"hoesikday-backend\"}[5m]))", "legendFormat": "{{result}}" }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "알림 발행 대기",
+      "description": "DB에 저장됐지만 아직 Kafka에 넣지 못한 회식 알림. 계속 0보다 크면 Kafka가 꺼졌거나 발행 실패",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 0, "y": 52, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0, "decimals": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "max(hoesikday_notification_pending{job=\"hoesikday-backend\"})", "legendFormat": "대기" }
+      ]
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Kafka 컨슈머 지연 (lag)",
+      "description": "Kafka에 쌓여 전송을 기다리는 메시지 (받는 사람마다 1개). 계속 늘면 푸시 서버가 느리거나 실패하는 중",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 8, "y": 52, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0, "decimals": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(max by (topic, partition) (kafka_consumer_fetch_manager_records_lag{job=\"hoesikday-backend\"}))", "legendFormat": "지연" }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "보내지 못한 알림 (DLT)",
+      "description": "최근 5분 동안 재시도까지 모두 실패해 DLT에 보관한 알림",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "x": 16, "y": 52, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0, "decimals": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(increase(hoesikday_notification_dead_letters_total{job=\"hoesikday-backend\"}[5m]))", "legendFormat": "DLT" }
       ]
     }
   ]

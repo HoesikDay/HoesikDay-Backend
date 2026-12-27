@@ -28,6 +28,7 @@ import com.hoesikday.backend.user.service.UserService;
 import com.hoesikday.backend.vote.dto.AddVenueCandidateRequest;
 import com.hoesikday.backend.vote.service.DateVoteService;
 import com.hoesikday.backend.vote.service.VenueVoteService;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -75,6 +76,9 @@ class NotificationPublisherTest {
 
 	@Autowired
 	private JsonMapper jsonMapper;
+
+	@Autowired
+	private MeterRegistry meterRegistry;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -183,6 +187,7 @@ class NotificationPublisherTest {
 		doThrow(new IllegalStateException("Kafka 꺼짐")).when(kafkaTemplate).send(any(), any(), any());
 		publisher.publishPending();
 		assertThat(pendingCount()).isEqualTo(2);
+		assertThat(meterRegistry.get("hoesikday.notification.pending").gauge().value()).isEqualTo(2);
 
 		reset(kafkaTemplate);
 		publisher.publishPending();
