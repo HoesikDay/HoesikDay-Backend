@@ -1,4 +1,4 @@
-ㅈ# 지하철 구간 적재 전용 profile: ./gradlew bootRun --args='--spring.profiles.active=load-subway-edges'
+# 지하철 구간 적재 전용 profile: ./gradlew bootRun --args='--spring.profiles.active=load-subway-edges'
 # 역(load-stations) 적재 후 실행
 spring:
   main:
