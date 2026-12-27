@@ -23,6 +23,39 @@ spring:
         # 캐시와 카운터로만 사용
         enabled: false
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      # Kafka가 꺼져 있어도 서버가 바로 켜지도록 토픽은 알림을 발행할 때 생성 (NotificationPublisher)
+      auto-create: false
+      operation-timeout: 5s
+    producer:
+      # 브로커가 저장한 것을 확인해야 발행 완료로 처리
+      acks: all
+      properties:
+        # Kafka가 꺼졌을 때 오래 기다리지 않도록 짧게 설정, 못 보낸 알림은 DB에 남아 다시 발행
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
+    consumer:
+      group-id: push
+      # 처음 켤 때 이미 쌓여 있던 알림도 전송
+      auto-offset-reset: earliest
+      # 푸시 서버가 느려도(한 건 최대 8초) max.poll.interval(5분)을 넘지 않도록 조금씩 조회
+      max-poll-records: 20
+      properties:
+        # 강제 종료된 서버가 맡던 알림을 다른 서버가 이어받기까지 걸리는 시간
+        session.timeout.ms: 15000
+    listener:
+      # 서버 한 대가 동시에 처리하는 알림 수, 서버를 모두 합쳐 파티션 수(6)까지 효과 있음
+      concurrency: 3
+
+  task:
+    scheduling:
+      pool:
+        # 기본값 1이면 Kafka를 기다리는 동안 SSE heartbeat와 리마인드가 늦어짐
+        size: 4
+
   jpa:
     hibernate:
       ddl-auto: update
@@ -116,6 +149,12 @@ web-push:
   read-timeout: 5s
   # 브라우저가 꺼져 있을 때 푸시 서버의 알림 보관 시간
   ttl: 24h
+
+notification:
+  retry:
+    # 1, 2, 4, 8, 16초 뒤 다시 시도 (약 31초), 끝까지 실패하면 DLT에 보관
+    initial-interval: 1s
+    max-retries: 5
 
 cors:
   # 프론트 주소, 여러 개면 쉼표로 구분 (예: http://localhost:3000,https://hoesikday.com)

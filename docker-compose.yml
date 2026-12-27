@@ -27,6 +27,31 @@ services:
     volumes:
       - redis-data:/data
 
+  kafka:
+    image: apache/kafka:4.4.0
+    container_name: hoesikday-kafka
+    environment:
+      # 서버 한 대가 메시지 저장(broker)과 관리(controller)를 함께 담당 (KRaft, ZooKeeper 없음)
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      # 브로커가 한 대라 복제본도 하나 (기본값 3이면 컨슈머 그룹이 동작하지 않음)
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # 오타로 새 토픽이 생기지 않도록 코드에 선언한 토픽만 사용
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    ports:
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+
   # 모니터링은 필요할 때만 실행: docker compose --profile monitoring up -d
   prometheus:
     image: prom/prometheus:v3.17.0
@@ -62,5 +87,6 @@ services:
 volumes:
   db-data:
   redis-data:
+  kafka-data:
   prometheus-data:
   grafana-data:

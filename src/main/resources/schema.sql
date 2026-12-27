@@ -33,3 +33,8 @@ CREATE INDEX IF NOT EXISTS idx_restaurants_display_name_trgm
 -- 막차는 열차 연결(train_connections)로 계산하므로 쓰지 않는 last_trains 테이블 삭제.
 -- ddl-auto: update는 엔티티에서 뺀 테이블을 지우지 않아 직접 삭제
 DROP TABLE IF EXISTS last_trains;
+
+-- 발행 대기 중인 알림 조회용 인덱스. 대부분은 발행이 끝난 행이라 대기 중인 행만 포함
+CREATE INDEX IF NOT EXISTS idx_notification_outbox_pending
+    ON notification_outbox (room_id, id)
+    WHERE published_at IS NULL;
