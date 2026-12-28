@@ -1,6 +1,9 @@
 # 운영 전용 profile: SPRING_PROFILES_ACTIVE=prod
 # application.yaml과 다른 값만 작성, 비밀번호와 키는 환경변수로 전달
 spring:
+  lifecycle:
+    # 실시간 연결(SSE)은 스스로 끝나지 않아 종료할 때 기본값(30초)을 모두 기다리므로 짧게 설정
+    timeout-per-shutdown-phase: 5s
   datasource:
     hikari:
       data-source-properties:
