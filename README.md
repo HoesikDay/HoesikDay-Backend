@@ -1,5 +1,7 @@
 ## 회식날 (HoesikDay) Backend
 
+[![CI](https://github.com/HoesikDay/HoesikDay-Backend/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/HoesikDay/HoesikDay-Backend/actions/workflows/ci.yml)
+
 회식 날짜와 장소를 투표로 정하고 확정한 뒤에는 가는 길, 막차, 택시비까지 알려주는 서비스 "회식날"의 백엔드 API 서버
 
 ### 주요 기능
