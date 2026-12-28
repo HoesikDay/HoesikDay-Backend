@@ -1,0 +1,44 @@
+# 테스트 전용 설정. 테스트는 프로필을 지정하지 않아 default 프로필인 이 파일이 application.yaml보다 우선 적용
+spring:
+  kafka:
+    listener:
+      # 알림을 확인하는 테스트에서만 컨슈머를 직접 실행
+      auto-startup: false
+  cache:
+    # 저장된 좌표 재사용 같은 테스트가 캐시 덕분에 통과하지 않도록 비활성화.
+    # 캐시 테스트(AddressCoordCacheTest, RouteCacheTest, SafeCacheRedisTest)에서만 redis 사용
+    type: none
+
+holiday:
+  sync:
+    # .env에 키가 있어도 실제 특일정보 API를 호출하지 않도록 비활성화
+    enabled: false
+
+notification:
+  retry:
+    initial-interval: 10ms
+    max-retries: 2
+
+web-push:
+  # 알림 전송이 켜진 상태로 확인하기 위한 테스트 전용 VAPID 키 (운영 키 아님).
+  # 알림 테스트는 WebPushClient를 가짜로 교체하므로 실제 푸시 서버 호출 없음
+  public-key: BD3VMaMIHE-kp__X49H9hAzXdLWaU4kM525-AwSQ86z2vVLAsKWV_UFBF8dlp-YmjAI50Vt0KIADduYPRBTZ9m8
+  private-key: CfyryKTQtVOPAkasxLhUn2nwOeRpPlxwigGg-7JXkcE
+  subject: mailto:test@example.com
+
+kakao-map:
+  daily-limit:
+    # 같은 스프링 컨텍스트의 테스트끼리 카운터를 공유하므로 한도에 닿지 않도록 크게 설정.
+    # 한도 초과는 KakaoQuotaTest, KakaoTravelTimesTest에서 확인
+    travel-time: 100000
+    route: 100000
+    taxi-fare: 100000
+
+scheduling:
+  # 1분마다 도는 리마인드 조회가 테스트의 TRUNCATE와 교착 상태가 되지 않도록 비활성화
+  enabled: false
+
+management:
+  server:
+    # 켜 둔 로컬 서버와 겹치지 않도록 빈 포트 사용
+    port: 0

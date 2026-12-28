@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  # 머지된 결과 확인, PR이 재사용할 Gradle 캐시 저장
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+# 같은 PR에 새 커밋이 올라오면 이전 실행 취소, develop은 머지마다 끝까지 실행
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # 기본 브랜치(develop)에서만 캐시 저장, PR은 읽기만
+      - uses: gradle/actions/setup-gradle@v6
+
+      # 테스트용 DB, Redis, Kafka는 Testcontainers가 실행, 외부 API 키 불필요
+      - name: 컴파일, 전체 테스트
+        run: ./gradlew build
+
+      - name: 실패한 테스트 리포트 저장
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-report
+          path: build/reports/tests/test
+          if-no-files-found: ignore
+          retention-days: 7

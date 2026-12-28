@@ -1,0 +1,105 @@
+package com.hoesikday.backend.address.client;
+
+import com.hoesikday.backend.address.config.JusoProperties;
+import com.hoesikday.backend.address.exception.AddressErrorCode;
+import com.hoesikday.backend.address.exception.AddressException;
+import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+/**
+ * 행안부 좌표제공 API 호출.
+ * 승인키는 POST 본문으로 전송 (URL에 넣으면 연결 오류 때 로그에 키가 남음).
+ * 오류도 HTTP 200으로 오므로 본문의 errorCode로 구분
+ */
+@Slf4j
+@Component
+public class JusoCoordClient {
+
+	static final String COORD_PATH = "/addrlink/addrCoordApi.do";
+
+	private final RestClient restClient;
+	private final JusoProperties properties;
+
+	public JusoCoordClient(RestClient jusoRestClient, JusoProperties properties) {
+		this.restClient = jusoRestClient;
+		this.properties = properties;
+	}
+
+	/** 건물 출입구 좌표 (UTM-K), 행안부에 좌표가 없으면 빈 값 */
+	public Optional<UtmkPoint> find(BuildingKey key) {
+		if (properties.coordKey() == null || properties.coordKey().isBlank()) {
+			log.error("좌표제공 API 승인키가 없습니다. .env의 JUSO_COORD_API_KEY를 확인하세요.");
+			throw unavailable();
+		}
+
+		MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+		form.add("confmKey", properties.coordKey());
+		form.add("admCd", key.admCd());
+		form.add("rnMgtSn", key.rnMgtSn());
+		form.add("udrtYn", key.udrtYn());
+		form.add("buldMnnm", key.buldMnnm());
+		form.add("buldSlno", key.buldSlno());
+		form.add("resultType", "json");
+
+		JusoCoordApiResponse response;
+		try {
+			response = restClient.post()
+				.uri(COORD_PATH)
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.body(form)
+				.retrieve()
+				.body(JusoCoordApiResponse.class);
+		} catch (RestClientException e) {
+			// 예외 메시지·스택에 요청 정보가 들어갈 수 있어 종류만 기록
+			log.warn("좌표제공 API 호출 실패: {} (원인: {})", e.getClass().getSimpleName(),
+				NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName());
+			throw unavailable();
+		}
+
+		if (response == null || response.results() == null || response.results().common() == null) {
+			log.warn("좌표제공 API 응답 형식이 예상과 다릅니다.");
+			throw unavailable();
+		}
+		return toPoint(response.results(), key);
+	}
+
+	private static Optional<UtmkPoint> toPoint(JusoCoordApiResponse.Results results, BuildingKey key) {
+		JusoCoordApiResponse.Common common = results.common();
+		String errorCode = common.errorCode();
+		if (!JusoErrorCodes.isOk(errorCode)) {
+			if (JusoErrorCodes.isKeyError(errorCode)) {
+				log.error("좌표제공 API 승인키 문제: {} {}", errorCode, common.errorMessage());
+				throw unavailable();
+			}
+			if (JusoErrorCodes.isInputError(errorCode)) {
+				log.info("좌표제공 API가 식별값 {}를 받지 않았습니다: {} {}", key.value(), errorCode, common.errorMessage());
+				return Optional.empty();
+			}
+			log.warn("좌표제공 API 오류: {} {}", errorCode, common.errorMessage());
+			throw unavailable();
+		}
+		if (results.juso() == null || results.juso().isEmpty()) {
+			return Optional.empty();
+		}
+
+		JusoCoordApiResponse.Coord coord = results.juso().getFirst();
+		try {
+			return Optional.of(new UtmkPoint(Double.parseDouble(coord.entX()), Double.parseDouble(coord.entY())));
+		} catch (NullPointerException | NumberFormatException e) {
+			// 좌표가 비어 있는 건물(공사 중 등) 존재
+			log.info("좌표제공 API가 식별값 {}의 좌표를 비워서 보냈습니다.", key.value());
+			return Optional.empty();
+		}
+	}
+
+	private static AddressException unavailable() {
+		return new AddressException(AddressErrorCode.ADDRESS_LOCATION_UNAVAILABLE);
+	}
+}

@@ -1,0 +1,20 @@
+# 지하철 구간 적재 전용 profile: ./gradlew bootRun --args='--spring.profiles.active=load-subway-edges'
+# 역(load-stations) 적재 후 실행
+spring:
+  main:
+    # 웹 서버 없이 실행, 적재(ApplicationRunner)가 끝나면 자동 종료
+    web-application-type: none
+
+subway:
+  load:
+    # KRIC에서 받은 노선·시각표 저장 폴더 (상대 경로는 실행 위치 기준), 없는 노선만 다운로드
+    data-dir: data/kric
+    # true면 저장된 파일이 있어도 다시 다운로드 (--subway.load.refresh=true)
+    refresh: false
+    # 환승 시간 (분). KRIC 환승정보에 거리·시간이 없어 모든 환승에 같은 값 사용
+    transfer-minutes: 4
+
+holiday:
+  sync:
+    # 적재 전용 실행이라 공휴일 갱신 제외
+    enabled: false

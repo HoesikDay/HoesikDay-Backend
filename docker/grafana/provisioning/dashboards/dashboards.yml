@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: hoesikday
+    type: file
+    # 화면에서 바꾼 내용은 저장되지 않으므로 JSON 파일로 반영
+    allowUiUpdates: false
+    # 10초 이하(기본값)면 파일 변경 신호를 기다리는데, Docker로 연결한 폴더에서는 신호가 오지 않아 직접 확인
+    updateIntervalSeconds: 15
+    options:
+      path: /var/lib/grafana/dashboards
