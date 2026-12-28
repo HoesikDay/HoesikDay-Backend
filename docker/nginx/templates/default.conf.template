@@ -1,0 +1,62 @@
+# ${API_DOMAIN}은 컨테이너를 켤 때 환경변수 값으로 치환
+
+# 검색어에 집, 회사 주소가 있어 ? 뒤의 내용($args)은 기록하지 않음
+log_format no_query '$remote_addr [$time_local] "$request_method $uri" $status '
+                    '$body_bytes_sent $request_time $upstream_status';
+
+server_tokens off;
+
+# 앱 컨테이너를 새로 만들면 내부 IP가 바뀌므로 Docker DNS로 다시 조회
+resolver 127.0.0.11 valid=5s;
+upstream backend {
+    zone backend 64k;
+    server app:8080 resolve;
+}
+
+server {
+    listen 80;
+    server_name ${API_DOMAIN};
+    # 기본 로그 설정을 대체하려면 server 안에 작성 필요
+    access_log /var/log/nginx/access.log no_query;
+    # 일반 오류 로그에는 검색어까지 남아 심각한 오류만 기록, 앱 연결 실패는 위 로그의 502로 확인
+    error_log /var/log/nginx/error.log crit;
+
+    # Let's Encrypt가 도메인 주인인지 확인하는 파일
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${API_DOMAIN};
+    access_log /var/log/nginx/access.log no_query;
+    error_log /var/log/nginx/error.log crit;
+
+    ssl_certificate /etc/letsencrypt/live/${API_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${API_DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    # 사용자가 보낸 값은 버리고 nginx가 확인한 값으로 교체
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    location / {
+        proxy_pass http://backend;
+    }
+
+    # 실시간 알림(SSE)은 모아 두지 않고 바로 전달.
+    # 25초마다 heartbeat가 와서 proxy_read_timeout(기본 60초)은 그대로 사용
+    location ~ ^/api/rooms/[0-9]+/events$ {
+        proxy_pass http://backend;
+        proxy_buffering off;
+    }
+}

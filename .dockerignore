@@ -1,0 +1,8 @@
+# 전부 제외하고 빌드에 필요한 파일만 허용.
+# .env, data/ 같은 파일이 새로 생겨도 이미지에 들어가지 않음
+*
+!gradlew
+!gradle/
+!build.gradle
+!settings.gradle
+!src/main/

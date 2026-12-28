@@ -79,4 +79,5 @@ docker compose up -d                                  # 로컬 DB, Redis, Kafka 
 - 음식점, 지하철 데이터 적재: `docs/data-loading.md`
 - 부하 테스트: `docs/load-test.md`
 - 모니터링 실행, 지표 추가 규칙: `docs/monitoring.md`
+- 배포, 되돌리기, 서버 설정: `docs/deployment.md`
   

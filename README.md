@@ -56,6 +56,7 @@ docker compose와 Spring 서버가 모두 프로젝트 루트의 `.env`를 읽�
 | 변수 | 용도 |
 |---|---|
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | 로컬 DB 이름과 계정 |
+| `DB_HOST`, `DB_PORT` | DB 주소 (기본 `localhost:5432`) |
 | `REDIS_PASSWORD` | Redis 비밀번호. 로컬은 적지 않아도 되고(기본값 사용), 배포할 때는 반드시 설정 |
 | `REDIS_HOST`, `REDIS_PORT` | Redis 주소 (기본 `localhost:6379`) |
 | `KAFKA_BOOTSTRAP_SERVERS` | Kafka 주소 (기본 `localhost:9092`) |
@@ -166,4 +167,5 @@ docker compose와 Spring 서버가 모두 프로젝트 루트의 `.env`를 읽�
 | [데이터 적재](docs/data-loading.md) | 음식점, 지하철역, 지하철 구간 |
 | [부하 테스트](docs/load-test.md) | 실행 방법과 기준값 |
 | [모니터링](docs/monitoring.md) | 실행 방법, 지표 추가와 배포 시 주의사항 |
+| [배포](docs/deployment.md) | 배포, 되돌리기, 서버 처음 설정 |
 | [CLAUDE.md](CLAUDE.md) | 코드 컨벤션과 작업 규칙 |
