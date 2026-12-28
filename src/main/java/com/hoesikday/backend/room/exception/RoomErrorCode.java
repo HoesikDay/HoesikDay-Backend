@@ -15,7 +15,8 @@ public enum RoomErrorCode implements ErrorCode {
 	MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "ROOM_404_1", "회식 멤버를 찾을 수 없습니다."),
 	HOST_CANNOT_LEAVE(HttpStatus.FORBIDDEN, "ROOM_403_1", "방장은 회식에서 나갈 수 없습니다. 회식을 삭제하세요."),
 	HOST_ONLY(HttpStatus.FORBIDDEN, "ROOM_403_2", "방장만 할 수 있습니다."),
-	ALREADY_JOINED(HttpStatus.CONFLICT, "ROOM_409", "이미 참여한 회식입니다.");
+	ALREADY_JOINED(HttpStatus.CONFLICT, "ROOM_409", "이미 참여한 회식입니다."),
+	CONFIRMATION_CLOSED(HttpStatus.CONFLICT, "ROOM_409_1", "지난 회식의 확정은 바꾸거나 취소할 수 없습니다.");
 
 	private final HttpStatus status;
 	private final String code;

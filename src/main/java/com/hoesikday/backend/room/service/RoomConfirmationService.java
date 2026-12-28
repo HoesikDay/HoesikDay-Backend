@@ -2,6 +2,7 @@ package com.hoesikday.backend.room.service;
 
 import com.hoesikday.backend.room.entity.Room;
 import com.hoesikday.backend.room.entity.RoomMember;
+import com.hoesikday.backend.room.entity.RoomProgress;
 import com.hoesikday.backend.room.event.RoomChangedEvent;
 import com.hoesikday.backend.room.event.RoomConfirmationChangedEvent;
 import com.hoesikday.backend.room.event.RoomConfirmationChangedEvent.Change;
@@ -40,6 +41,7 @@ public class RoomConfirmationService {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		RoomAccess.requireHost(me);
 		Room room = me.getRoom();
+		requireNotDone(room);
 		DateOption dateOption = dateOptionRepository.findById(dateOptionId)
 			.filter(option -> option.getRoom().getId().equals(room.getId()))
 			.orElseThrow(() -> new VoteException(VoteErrorCode.DATE_OPTION_NOT_FOUND));
@@ -62,17 +64,26 @@ public class RoomConfirmationService {
 		}
 	}
 
-	/** 투표가 다시 열리고 기존 투표는 유지. 확정 전에 호출해도 성공 */
+	/** 투표가 다시 열리고 기존 투표는 유지. 확정 전에 호출해도 성공, 지난 회식은 취소 불가 */
 	@Transactional
 	public void cancel(Long userId, Long roomId) {
 		RoomMember me = roomAccess.activeMember(roomId, userId);
 		RoomAccess.requireHost(me);
-		boolean wasConfirmed = me.getRoom().isConfirmed();
-		me.getRoom().cancelConfirmation();
+		Room room = me.getRoom();
+		requireNotDone(room);
+		boolean wasConfirmed = room.isConfirmed();
+		room.cancelConfirmation();
 		eventPublisher.publishEvent(RoomChangedEvent.of(roomId, RoomEventType.CONFIRMATION_CHANGED));
 		// 확정 전이었으면 알림 생략
 		if (wasConfirmed) {
 			eventPublisher.publishEvent(new RoomConfirmationChangedEvent(roomId, userId, Change.CANCELED));
+		}
+	}
+
+	/** 이미 끝난 회식이 다시 투표 중으로 바뀌고 취소·변경 알림이 가는 것을 방지 */
+	private void requireNotDone(Room room) {
+		if (RoomProgress.of(room.confirmedDate(), LocalDate.now(clock)) == RoomProgress.DONE) {
+			throw new RoomException(RoomErrorCode.CONFIRMATION_CLOSED);
 		}
 	}
 }
