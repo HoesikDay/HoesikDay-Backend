@@ -1,0 +1,21 @@
+# 운영 전용 profile: SPRING_PROFILES_ACTIVE=prod
+# application.yaml과 다른 값만 작성, 비밀번호와 키는 환경변수로 전달
+spring:
+  datasource:
+    hikari:
+      data-source-properties:
+        # 유니크 제약 위반 로그에 푸시 구독 주소 같은 실제 값이 남지 않도록 비활성화
+        logServerErrorDetail: false
+
+server:
+  request:
+    header:
+      forwarded:
+        # HTTPS는 Nginx가 처리하고 앱에는 HTTP로 전달하므로, 원래 요청 주소를 X-Forwarded-* 헤더로 확인
+        strategy: web-server
+
+logging:
+  level:
+    # SQL에 들어가는 값에 집, 회사 위치와 푸시 구독 키가 있어 비활성화
+    org.hibernate.SQL: info
+    org.hibernate.orm.jdbc.bind: info
