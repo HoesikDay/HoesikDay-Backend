@@ -175,7 +175,7 @@ public class RoomController {
 		summary = "회식 확정 (방장)",
 		description = """
 			- 방장만 가능 (공식, 번개 모두), 날짜 후보와 장소 후보를 하나씩 함께 전송
-			- 이미 확정된 회식이면 새 날짜, 장소로 변경
+			- 이미 확정된 회식이면 새 날짜, 장소로 변경 (지난 회식은 변경 불가)
 			- 필수 멤버가 안 되는 날이나 표가 적은 장소도 확정 가능, 오늘 날짜도 가능
 			- 확정된 동안 후보 추가, 삭제와 투표는 409 `VOTE_409_6`
 			- 응답은 바뀐 회식 상세
@@ -186,6 +186,7 @@ public class RoomController {
 			- 403 `ROOM_403_2`: 방장이 아님
 			- 404 `ROOM_404`: 없는 회식이거나 참여 중이 아님
 			- 404 `VOTE_404_1`, `VOTE_404_2`: 이 회식의 날짜, 장소 후보가 아님 (삭제된 후보 포함)
+			- 409 `ROOM_409_1`: 이미 확정된 날짜가 지난 회식 (한국 시간 기준)
 			""")
 	@PutMapping("/{roomId}/confirmation")
 	public ApiResponse<RoomDetailResponse> confirm(@CurrentUser Long userId,
@@ -198,7 +199,7 @@ public class RoomController {
 	@Operation(
 		summary = "회식 확정 취소 (방장)",
 		description = """
-			- 방장만 가능, 날짜가 지난 회식도 취소 가능
+			- 방장만 가능, 회식 당일까지 취소 가능
 			- 후보 추가, 삭제와 투표가 다시 열리고 기존 투표는 유지
 			- 확정 전에 호출해도 성공
 			- 응답은 바뀐 회식 상세
@@ -206,6 +207,7 @@ public class RoomController {
 			**오류**
 			- 403 `ROOM_403_2`: 방장이 아님
 			- 404 `ROOM_404`: 없는 회식이거나 참여 중이 아님
+			- 409 `ROOM_409_1`: 확정 날짜가 지난 회식 (한국 시간 기준)
 			""")
 	@DeleteMapping("/{roomId}/confirmation")
 	public ApiResponse<RoomDetailResponse> cancelConfirmation(@CurrentUser Long userId,

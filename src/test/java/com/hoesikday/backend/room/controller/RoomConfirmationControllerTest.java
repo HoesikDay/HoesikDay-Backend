@@ -263,6 +263,51 @@ class RoomConfirmationControllerTest {
 		cancel(host.token(), room).andExpect(status().isOk());
 	}
 
+	@Test
+	void 지난_회식은_확정을_취소하거나_바꿀_수_없다() throws Exception {
+		CreateRoomResponse room = createRoom(RoomType.OFFICIAL);
+		long date = addDate(room, TODAY);
+		long otherDate = addDate(room, TODAY.plusDays(7));
+		long venue = addVenue(room, "을지로 노가리");
+		confirm(host.token(), room, date, venue).andExpect(status().isOk());
+		// 확정한 뒤 하루가 지난 회식
+		jdbcTemplate.update("UPDATE date_options SET date = ? WHERE id = ?", TODAY.minusDays(1), date);
+		int notifications = countNotifications(room);
+
+		cancel(host.token(), room)
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("ROOM_409_1"));
+		confirm(host.token(), room, otherDate, venue)
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("ROOM_409_1"));
+
+		assertThat(jdbcTemplate.queryForMap(
+			"SELECT confirmed_date_option_id, confirmed_venue_id FROM rooms WHERE id = ?", room.roomId()))
+			.containsEntry("confirmed_date_option_id", date)
+			.containsEntry("confirmed_venue_id", venue);
+		assertThat(countNotifications(room)).isEqualTo(notifications);
+	}
+
+	@Test
+	void 회식_당일에는_확정을_바꾸거나_취소할_수_있다() throws Exception {
+		CreateRoomResponse room = createRoom(RoomType.OFFICIAL);
+		long today = addDate(room, TODAY);
+		long otherDate = addDate(room, TODAY.plusDays(7));
+		long venue = addVenue(room, "을지로 노가리");
+		confirm(host.token(), room, today, venue).andExpect(status().isOk());
+
+		confirm(host.token(), room, otherDate, venue).andExpect(status().isOk());
+		confirm(host.token(), room, today, venue).andExpect(status().isOk());
+		cancel(host.token(), room)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.progress").value("PLANNING"));
+	}
+
+	private int countNotifications(CreateRoomResponse room) {
+		return jdbcTemplate.queryForObject("SELECT count(*) FROM notification_outbox WHERE room_id = ?",
+			Integer.class, room.roomId());
+	}
+
 	private void expectLocked(ResultActions result) throws Exception {
 		result.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VOTE_409_6"));
 	}
