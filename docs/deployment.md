@@ -1,8 +1,9 @@
 ## 배포
 
 ```
-사용자 ─HTTPS─> [EC2] nginx ─> app ─> redis, kafka
-                               └───> [RDS] PostgreSQL + PostGIS
+                             ┌─> frontend (Next.js)
+사용자 ─HTTPS─> [EC2] nginx ─┴─> app ─┬─> redis, kafka
+                                      └─> [RDS] PostgreSQL + PostGIS
 ```
 ## 다시 배포하기
 
@@ -17,6 +18,12 @@ git rev-parse --short HEAD      # 출력된 값이 이미지 태그
 docker build --platform linux/arm64 -t ghcr.io/hoesikday/backend:<태그> --push .
 ```
 
+프론트엔드는 프론트엔드 저장소에서 같은 순서로 만듭니다. **두 주소는 이미지를 만들 때 코드에 들어가므로** 빠뜨리면 로컬 주소로 요청합니다.
+
+```bash
+docker build --platform linux/arm64 -t ghcr.io/hoesikday/frontend:<태그> --build-arg NEXT_PUBLIC_API_BASE_URL=https://<API_DOMAIN> --build-arg SITE_URL=https://<WEB_DOMAIN> --push .
+```
+
 이미지마다 커밋 번호를 태그로 붙입니다. 어떤 코드가 실행 중인지 알 수 있고, 되돌릴 때도 사용합니다.
 
 ### 2. EC2: 새 이미지 실행
@@ -24,25 +31,25 @@ docker build --platform linux/arm64 -t ghcr.io/hoesikday/backend:<태그> --push
 ```bash
 cd ~/HoesikDay-Backend
 git pull                        # Compose, nginx 설정 변경 반영
-nano .env                       # IMAGE_TAG를 새 태그로 변경
-docker compose pull app
+nano .env                       # 백엔드는 IMAGE_TAG, 프론트엔드는 FRONTEND_IMAGE_TAG를 새 태그로 변경
+docker compose pull app frontend
 docker compose up -d --wait
 ```
 
-- 앱이 켜지는 동안(약 10~30초) API가 502로 응답합니다.
+- 태그가 바뀐 컨테이너만 새로 만듭니다. 백엔드가 켜지는 동안(약 10~30초) API가 502로 응답합니다.
 - `--wait`는 앱이 정상으로 켜질 때까지 기다립니다. 실패하면 `docker compose logs app`을 확인합니다.
 - `docker/nginx`가 바뀌었으면 `docker compose up -d --force-recreate nginx`도 실행합니다.
 
 ## 이전 버전으로 되돌리기
 
-EC2에서 `.env`의 `IMAGE_TAG`를 이전 태그로 바꾸고 다시 실행합니다.
+EC2에서 `.env`의 `IMAGE_TAG`(프론트엔드는 `FRONTEND_IMAGE_TAG`)를 이전 태그로 바꾸고 다시 실행합니다.
 
 ```bash
 nano .env
 docker compose up -d --wait
 ```
 
-- 이전 태그는 `docker images ghcr.io/hoesikday/backend`나 GitHub의 Packages에서 확인합니다.
+- 이전 태그는 `docker images`나 GitHub의 Packages에서 확인합니다.
 - **DB는 되돌아가지 않습니다.** 새 버전이 추가한 컬럼은 남습니다. 새 컬럼이 `NOT NULL`이면 이전 버전에서 저장이 실패할 수 있습니다.
 - `schema.sql`로 컬럼이나 테이블을 지운 배포는 이미지만으로 되돌릴 수 없습니다. 배포 전에 RDS 스냅샷을 만들어 둡니다.
 
@@ -53,7 +60,7 @@ docker compose up -d --wait
 | 확인 | 명령 |
 |---|---|
 | 컨테이너 상태 | `docker compose ps` |
-| 앱 로그 | `docker compose logs -f --tail 100 app` |
+| 앱 로그 | `docker compose logs -f --tail 100 app` (프론트엔드는 `frontend`) |
 | 접속 로그 | `docker compose logs -f --tail 100 nginx` |
 | 메모리 사용량 | `docker stats --no-stream` |
 | 디스크 사용량 | `df -h /` |
@@ -77,8 +84,10 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 | 항목 | 설정 |
 |---|---|
 | 리전 | 서울 (`ap-northeast-2`) |
-| EC2 | Ubuntu 24.04 LTS **ARM(64비트)**, `t4g.medium`, gp3 30GB, 탄력적 IP 연결 |
+| EC2 | Ubuntu 26.04 LTS **ARM(64비트)**, `t4g.medium`, gp3 30GB, 탄력적 IP 연결 |
 | RDS | PostgreSQL 17, `db.t4g.micro`, gp3 20GB, 단일 AZ, 초기 데이터베이스 이름 `hoesikday`, 자동 백업 7일 |
+
+EC2를 만들 때 **키 페어**를 꼭 선택합니다. 나중에 추가하기 어려워 빠뜨리면 다시 만들어야 합니다.
 
 EC2와 RDS는 같은 VPC에 만들고, RDS의 **퍼블릭 액세스는 "아니요"** 로 설정합니다.
 
@@ -90,7 +99,7 @@ EC2와 RDS는 같은 VPC에 만들고, RDS의 **퍼블릭 액세스는 "아니�
 | EC2 | 22 | 내 IP |
 | RDS | 5432 | EC2의 보안 그룹 |
 
-도메인 관리 화면에서 `api` A 레코드를 EC2의 탄력적 IP로 연결합니다. `nslookup api.<도메인>`에 그 IP가 나오면 다음으로 넘어갑니다.
+도메인 관리 화면에서 `@`(프론트엔드)와 `api`(백엔드) A 레코드를 EC2의 탄력적 IP로 연결합니다. `nslookup <도메인>`과 `nslookup api.<도메인>`에 그 IP가 나오면 다음으로 넘어갑니다.
 
 ### 2. PC: GHCR 로그인
 
@@ -100,7 +109,7 @@ GitHub의 Settings > Developer settings > Personal access tokens (classic)에서
 docker login ghcr.io -u <GitHub 아이디>     # 비밀번호 자리에 토큰 입력
 ```
 
-[이미지를 올린 뒤](#1-pc-이미지-만들어-올리기) 조직의 Packages에서 `backend`를 Public으로 바꾸면 EC2에서 로그인 없이 받을 수 있습니다. 이미지에는 비밀번호와 키가 없습니다.
+[이미지를 올린 뒤](#1-pc-이미지-만들어-올리기) 조직의 Packages에서 `backend`, `frontend`를 Public으로 바꾸면 EC2에서 로그인 없이 받을 수 있습니다. 이미지에는 비밀번호와 키가 없습니다.
 
 ### 3. EC2: Docker 설치, 저장소 받기
 
@@ -118,6 +127,8 @@ git clone -b main https://github.com/HoesikDay/HoesikDay-Backend.git
 # 서버에서는 항상 운영용 Compose를 사용 (매번 -f를 붙이지 않아도 됨)
 COMPOSE_FILE=docker-compose.prod.yml
 IMAGE_TAG=
+FRONTEND_IMAGE_TAG=
+WEB_DOMAIN=
 API_DOMAIN=
 FRONTEND_ORIGIN=
 
@@ -136,7 +147,7 @@ VAPID_PRIVATE_KEY=
 VAPID_SUBJECT=
 ```
 
-- `API_DOMAIN`은 `https://` 없이(`api.example.com`), `FRONTEND_ORIGIN`은 `https://`를 붙이고 끝의 `/` 없이(`https://example.com`) 적습니다.
+- `WEB_DOMAIN`, `API_DOMAIN`은 `https://` 없이(`example.com`, `api.example.com`), `FRONTEND_ORIGIN`은 `https://`를 붙이고 끝의 `/` 없이(`https://example.com`) 적습니다.
 - `DB_HOST`는 RDS의 엔드포인트입니다.
 - 값에 `$`가 있으면 작은따옴표로 감쌉니다. 감싸지 않으면 변수로 처리해 값이 달라집니다.
 - DB, Redis 비밀번호는 로컬과 다른 값으로 새로 만듭니다.
@@ -153,11 +164,11 @@ docker run --rm -it postgres:17-alpine psql -h <RDS 엔드포인트> -U <POSTGRE
 
 ### 6. EC2: HTTPS 인증서 발급
 
-nginx는 인증서가 있어야 켜지므로 먼저 발급받습니다.
+nginx는 인증서가 있어야 켜지므로 먼저 발급받습니다. `<WEB_DOMAIN>`과 `<API_DOMAIN>`에 한 번씩 실행합니다.
 
 ```bash
 docker compose run --rm -p 80:80 --entrypoint certbot certbot \
-  certonly --standalone --agree-tos --register-unsafely-without-email -d <API_DOMAIN>
+  certonly --standalone --agree-tos --register-unsafely-without-email -d <도메인>
 ```
 
 이후에는 `certbot` 컨테이너가 자동으로 갱신합니다.
@@ -166,8 +177,9 @@ docker compose run --rm -p 80:80 --entrypoint certbot certbot \
 
 ```bash
 docker compose up -d --wait
+curl -I https://<WEB_DOMAIN>
 curl -I https://<API_DOMAIN>/swagger-ui.html
-docker compose exec certbot certbot renew --webroot -w /var/www/certbot --dry-run   # 자동 갱신 시험
+docker compose exec certbot certbot renew --webroot -w /var/www/certbot --dry-run --no-random-sleep-on-renew   # 자동 갱신 시험
 ```
 
 ### 8. PC: 데이터 적재
