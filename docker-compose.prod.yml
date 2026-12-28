@@ -16,10 +16,13 @@ services:
     depends_on:
       app:
         condition: service_healthy
+      frontend:
+        condition: service_started
     environment:
+      WEB_DOMAIN: ${WEB_DOMAIN:?}
       API_DOMAIN: ${API_DOMAIN:?}
-      # nginx 변수($host 등)는 그대로 두고 API_DOMAIN만 치환
-      NGINX_ENVSUBST_FILTER: ^API_DOMAIN$$
+      # nginx 변수($host 등)는 그대로 두고 도메인만 치환
+      NGINX_ENVSUBST_FILTER: ^(WEB|API)_DOMAIN$$
     # 외부에 여는 포트는 여기뿐
     ports:
       - "80:80"
@@ -84,6 +87,19 @@ services:
     # 앱이 DB와 Kafka 연결을 정리하기 전에 강제 종료되지 않도록 넉넉하게 설정
     stop_grace_period: 30s
     mem_limit: 1536m
+    logging: *logging
+
+  # 별도 저장소(HoesikDay-Frontend)에서 만든 이미지. 백엔드 주소는 이미지를 만들 때 코드에 들어감
+  frontend:
+    image: ghcr.io/hoesikday/frontend:${FRONTEND_IMAGE_TAG:?}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/sw.js"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    mem_limit: 512m
     logging: *logging
 
   redis:
