@@ -57,3 +57,6 @@ __pycache__/
 .mcp.json
 CLAUDE.local.md
 .claude/settings.local.json
+
+### 배포 스크립트가 서버에 만드는 잠금 파일 ###
+.deploy.lock
