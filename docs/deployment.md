@@ -7,24 +7,13 @@
 ```
 ## 다시 배포하기
 
-### 1. PC: 이미지 만들어 올리기
+### 1. GitHub: 이미지 만들기
 
-`develop` → `main` PR을 **Create a merge commit**으로 머지한 뒤 실행합니다.
+`develop` → `main` PR을 **Create a merge commit**으로 머지하면 GitHub Actions가 이미지를 만들어 GHCR에 올립니다. 백엔드와 프론트엔드 저장소 모두 같은 방식입니다.
 
-```bash
-git switch main
-git pull
-git rev-parse --short HEAD      # 출력된 값이 이미지 태그
-docker build --platform linux/arm64 -t ghcr.io/hoesikday/backend:<태그> --push .
-```
-
-프론트엔드는 프론트엔드 저장소에서 같은 순서로 만듭니다. **두 주소는 이미지를 만들 때 코드에 들어가므로** 빠뜨리면 로컬 주소로 요청합니다.
-
-```bash
-docker build --platform linux/arm64 -t ghcr.io/hoesikday/frontend:<태그> --build-arg NEXT_PUBLIC_API_BASE_URL=https://<API_DOMAIN> --build-arg SITE_URL=https://<WEB_DOMAIN> --push .
-```
-
-이미지마다 커밋 번호를 태그로 붙입니다. 어떤 코드가 실행 중인지 알 수 있고, 되돌릴 때도 사용합니다.
+- 진행 상황은 저장소의 Actions 탭 > "배포용 이미지"에서 확인합니다. 끝나면 실행 결과 화면에 이미지 이름이 나옵니다.
+- 이미지 태그는 `main` 커밋 번호의 앞 7자리입니다. 어떤 코드가 실행 중인지 알 수 있고, 되돌릴 때도 사용합니다.
+- 머지하지 않고 다시 만들려면 Actions 탭에서 `main` 브랜치를 골라 **Run workflow**를 누릅니다.
 
 ### 2. EC2: 새 이미지 실행
 
@@ -101,15 +90,14 @@ EC2와 RDS는 같은 VPC에 만들고, RDS의 **퍼블릭 액세스는 "아니�
 
 도메인 관리 화면에서 `@`(프론트엔드)와 `api`(백엔드) A 레코드를 EC2의 탄력적 IP로 연결합니다. `nslookup <도메인>`과 `nslookup api.<도메인>`에 그 IP가 나오면 다음으로 넘어갑니다.
 
-### 2. PC: GHCR 로그인
+### 2. GitHub: 이미지 저장소 설정
 
-GitHub의 Settings > Developer settings > Personal access tokens (classic)에서 `write:packages` 권한으로 토큰을 만들고 로그인합니다.
+이미지를 한 번 올린 뒤 조직의 Packages에서 `backend`, `frontend`를 각각 설정합니다.
 
-```bash
-docker login ghcr.io -u <GitHub 아이디>     # 비밀번호 자리에 토큰 입력
-```
+- **공개 범위**: Public으로 바꾸면 EC2에서 로그인 없이 받을 수 있습니다. 이미지에는 비밀번호와 키가 없습니다.
+- **쓰기 권한**: Package settings > Manage Actions access에 해당 저장소를 `Write`로 추가합니다. PC에서 먼저 올린 패키지는 이 설정이 없으면 Actions에서 올릴 때 권한 오류가 납니다.
 
-[이미지를 올린 뒤](#1-pc-이미지-만들어-올리기) 조직의 Packages에서 `backend`, `frontend`를 Public으로 바꾸면 EC2에서 로그인 없이 받을 수 있습니다. 이미지에는 비밀번호와 키가 없습니다.
+프론트엔드 이미지에 들어가는 주소는 프론트엔드 저장소의 README를 봅니다.
 
 ### 3. EC2: Docker 설치, 저장소 받기
 
