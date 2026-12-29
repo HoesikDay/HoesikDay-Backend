@@ -7,39 +7,40 @@
 ```
 ## 다시 배포하기
 
-### 1. GitHub: 이미지 만들기
+### 백엔드
 
-`develop` → `main` PR을 **Create a merge commit**으로 머지하면 GitHub Actions가 이미지를 만들어 GHCR에 올립니다. 백엔드와 프론트엔드 저장소 모두 같은 방식입니다.
+1. `develop` → `main` PR을 **Create a merge commit**으로 머지합니다. GitHub Actions의 "배포"가 이미지를 만들어 GHCR에 올립니다.
+2. Actions 탭에서 실행 중인 "배포"를 열고 **Review deployments > production > Approve and deploy**를 누릅니다. 승인하기 전에는 서버가 바뀌지 않습니다.
 
-- 진행 상황은 저장소의 Actions 탭 > "배포용 이미지"에서 확인합니다. 끝나면 실행 결과 화면에 이미지 이름이 나옵니다.
-- 이미지 태그는 `main` 커밋 번호의 앞 7자리입니다. 어떤 코드가 실행 중인지 알 수 있고, 되돌릴 때도 사용합니다.
-- 머지하지 않고 다시 만들려면 Actions 탭에서 `main` 브랜치를 골라 **Run workflow**를 누릅니다.
+승인하면 서버에서 [`scripts/deploy.sh`](../scripts/deploy.sh)를 실행합니다.
 
-### 2. EC2: 새 이미지 실행
+- 최신 Compose 설정과 새 이미지를 받아 `.env`의 `IMAGE_TAG`를 바꾸고 다시 실행합니다. 백엔드가 켜지는 동안(약 10~30초) API가 502로 응답합니다.
+- 3분 안에 정상으로 켜지지 않으면 이전 태그로 되돌리고 배포를 실패로 표시합니다.
+- 이미지 태그는 `main` 커밋 번호의 앞 7자리입니다.
+- `docker/nginx`가 바뀌었으면 서버에서 `docker compose up -d --force-recreate nginx`도 실행합니다.
+- **Actions 로그는 누구나 볼 수 있으므로** 스크립트에서 앱 로그나 `.env` 내용을 출력하지 않습니다.
+
+### 프론트엔드
+
+`main`에 머지하면 이미지까지만 자동으로 만듭니다. Actions 실행 결과에 나온 태그로 EC2에서 실행합니다.
 
 ```bash
 cd ~/HoesikDay-Backend
-git pull                        # Compose, nginx 설정 변경 반영
-nano .env                       # 백엔드는 IMAGE_TAG, 프론트엔드는 FRONTEND_IMAGE_TAG를 새 태그로 변경
-docker compose pull app frontend
-docker compose up -d --wait
+git pull
+bash scripts/deploy.sh frontend <태그>
 ```
-
-- 태그가 바뀐 컨테이너만 새로 만듭니다. 백엔드가 켜지는 동안(약 10~30초) API가 502로 응답합니다.
-- `--wait`는 앱이 정상으로 켜질 때까지 기다립니다. 실패하면 `docker compose logs app`을 확인합니다.
-- `docker/nginx`가 바뀌었으면 `docker compose up -d --force-recreate nginx`도 실행합니다.
 
 ## 이전 버전으로 되돌리기
 
-EC2에서 `.env`의 `IMAGE_TAG`(프론트엔드는 `FRONTEND_IMAGE_TAG`)를 이전 태그로 바꾸고 다시 실행합니다.
+켜지지 않는 버전은 자동으로 되돌아갑니다. 켜졌지만 기능에 문제가 있으면 EC2에서 이전 태그로 다시 배포합니다.
 
 ```bash
-nano .env
-docker compose up -d --wait
+cd ~/HoesikDay-Backend
+bash scripts/deploy.sh app <이전 태그>      # 프론트엔드는 app 대신 frontend
 ```
 
 - 이전 태그는 `docker images`나 GitHub의 Packages에서 확인합니다.
-- **DB는 되돌아가지 않습니다.** 새 버전이 추가한 컬럼은 남습니다. 새 컬럼이 `NOT NULL`이면 이전 버전에서 저장이 실패할 수 있습니다.
+- **DB는 되돌아가지 않습니다.** 자동으로 되돌릴 때도 같습니다. 새 버전이 추가한 컬럼은 남습니다. 새 컬럼이 `NOT NULL`이면 이전 버전에서 저장이 실패할 수 있습니다.
 - `schema.sql`로 컬럼이나 테이블을 지운 배포는 이미지만으로 되돌릴 수 없습니다. 배포 전에 RDS 스냅샷을 만들어 둡니다.
 
 ## 상태 확인
@@ -195,3 +196,68 @@ $env:POSTGRES_PASSWORD = '<운영 DB 비밀번호>'
 - **뒤의 두 옵션을 빼지 않습니다.** 빼면 PC가 운영 알림을 로컬 Kafka로 보내 사용자가 알림을 받지 못할 수 있습니다.
 - **끝나면 PowerShell 창을 닫습니다.** 그 창에서 `bootRun`을 실행하면 운영 DB에 연결됩니다.
 - 적재한 뒤 EC2에서 `docker compose restart app`을 실행해야 추천 동네, 이동 시간, 막차에 반영됩니다.
+
+### 9. AWS, GitHub: 자동 배포 연결
+
+GitHub Actions가 AWS SSM으로 서버에 배포 명령을 보냅니다. SSH 포트를 추가로 열거나 AWS 액세스 키를 GitHub에 저장하지 않습니다.
+
+**EC2가 명령을 받도록 설정**
+
+1. IAM에서 신뢰할 대상이 EC2인 역할을 만들고 `AmazonSSMManagedInstanceCore` 정책을 연결합니다.
+2. EC2 인스턴스의 작업 > 보안 > IAM 역할 수정에서 이 역할을 연결합니다.
+3. Systems Manager의 Fleet Manager에 인스턴스가 온라인으로 나오는지 확인합니다.
+
+**GitHub Actions가 사용할 역할**
+
+1. IAM > 자격 증명 공급자에 OpenID Connect를 추가합니다. URL은 `https://token.actions.githubusercontent.com`, 대상은 `sts.amazonaws.com`입니다.
+2. 아래 신뢰 정책과 권한 정책으로 역할을 만듭니다. `production` 환경에서 실행한 이 저장소의 워크플로만 사용할 수 있습니다.
+
+신뢰 정책 (`sub`의 숫자는 조직과 저장소의 고유 번호):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "Federated": "arn:aws:iam::<AWS 계정 ID>:oidc-provider/token.actions.githubusercontent.com" },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": "repo:HoesikDay@363392462/HoesikDay-Backend@1478881194:environment:production"
+        }
+      }
+    }
+  ]
+}
+```
+
+권한 정책:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": [
+        "arn:aws:ec2:ap-northeast-2:<AWS 계정 ID>:instance/<인스턴스 ID>",
+        "arn:aws:ssm:ap-northeast-2::document/AWS-RunShellScript"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "ssm:GetCommandInvocation",
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+**GitHub 저장소 설정** (Settings > Environments > `production`)
+
+- **Required reviewers**에 승인할 사람을 추가합니다. 혼자 승인하려면 "Prevent self-review"는 끕니다.
+- **Deployment branches and tags**는 `main`만 허용합니다. 이 역할은 서버에서 관리자 권한으로 명령을 실행할 수 있으므로 반드시 제한합니다.
+- **Environment secrets**에 `AWS_DEPLOY_ROLE_ARN`(역할 ARN), `EC2_INSTANCE_ID`(인스턴스 ID)를 등록합니다.
