@@ -114,6 +114,6 @@ jobs:
             exit 1
           fi
 
-      # 서버 안에서 켜졌어도 도메인, nginx에 문제가 있을 수 있어 밖에서 한 번 더 확인
+      # 서버 안에서 켜졌어도 도메인, nginx에 문제가 있을 수 있어 밖에서 한 번 더 확인. 한글(강남)을 그대로 넣으면 400이라 인코딩한 값 사용
       - name: API 응답 확인
-        run: curl --fail --silent --show-error --output /dev/null --retry 10 --retry-delay 3 --retry-all-errors "https://api.hoesikday.site/api/stations?query=강남"
+        run: curl --fail --silent --show-error --output /dev/null --retry 10 --retry-delay 3 --retry-all-errors "https://api.hoesikday.site/api/stations?query=%EA%B0%95%EB%82%A8"
