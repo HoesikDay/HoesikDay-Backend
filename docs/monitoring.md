@@ -28,12 +28,14 @@ Prometheus와 Grafana를 서버에 두지 않고, 수집기(Grafana Alloy)가 60
    docker compose --profile monitoring up -d --force-recreate alloy
    docker compose --profile monitoring logs --tail 50 alloy     # 전송 오류 확인
    ```
+4. Grafana Cloud의 Dashboards > New > Import에 `docker/grafana/dashboards/backend.json`을 올리고, 화면 왼쪽 위에서 데이터 소스를 `grafanacloud-<스택 이름>-prom`으로 고릅니다.
 
 ### 지표나 그래프를 추가할 때
 
 - **태그에 사용자 ID, 회식 ID, 주소, 좌표, 토큰을 넣지 않습니다.**
 - 운영 서버는 `docker/alloy/config.alloy`에 적은 지표만 보냅니다. 새 지표를 쓰면 여기에도 추가합니다. (무료 한도: active series 1만 개)
-- 그래프는 `docker/grafana/dashboards/backend.json`에서 고칩니다. Grafana 화면에서 고친 내용은 저장되지 않습니다.
+- 초당 횟수나 p95는 계산 구간을 `[$__rate_interval]`로 적습니다. 수집 주기가 로컬(5초)과 운영(60초)에서 달라 `[1m]`처럼 고정하면 운영에서 그래프가 비어 있을 수 있습니다.
+- 그래프는 `docker/grafana/dashboards/backend.json`에서 고칩니다. 로컬은 Grafana 화면에서 고친 내용이 저장되지 않고, 운영은 파일을 고친 뒤 다시 Import합니다.
 
 ### 배포할 때
 
