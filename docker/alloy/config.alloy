@@ -1,0 +1,61 @@
+// 운영 서버의 지표를 읽어 Grafana Cloud로 전송. 접속 정보는 서버의 .env에 작성
+
+prometheus.scrape "backend" {
+	// 외부에 열지 않는 관리용 포트를 Compose 네트워크 안에서 조회
+	targets      = [{"__address__" = "app:8081"}]
+	metrics_path = "/actuator/prometheus"
+	// 대시보드의 쿼리가 로컬(docker/prometheus)과 같은 이름을 사용
+	job_name        = "hoesikday-backend"
+	scrape_interval = "60s"
+	forward_to      = [prometheus.relabel.used_only.receiver]
+}
+
+// 무료 한도(active series 1만 개)를 넘지 않도록 대시보드와 알림에 쓰는 지표만 전송.
+// 그래프에 새 지표를 쓰면 여기에도 추가
+prometheus.relabel "used_only" {
+	rule {
+		source_labels = ["__name__"]
+		regex         = "up|http_(server|client)_requests_seconds_(bucket|count|sum)|hikaricp_connections_(active|pending|max)|cache_gets_total|jvm_memory_(used|max)_bytes|(process|system)_cpu_usage|kafka_consumer_fetch_manager_records_lag|hoesikday_.+"
+		action        = "keep"
+	}
+
+	// 응답 시간 구간(le)은 API와 상태 코드 조합마다 69개씩 생겨 16개만 전송. le가 없는 지표는 그대로 통과
+	rule {
+		source_labels = ["le"]
+		regex         = `|0\.004194304|0\.008388607|0\.016777216|0\.033554431|0\.067108864|0\.134217727|0\.268435456|0\.536870911|0\.715827881|1\.073741824|1\.431655765|2\.147483647|4\.294967296|8\.589934591|30(\.0)?|\+Inf`
+		action        = "keep"
+	}
+	forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+}
+
+// 서버의 디스크, 메모리 사용량
+prometheus.exporter.unix "server" {
+	set_collectors = ["filesystem", "meminfo"]
+}
+
+prometheus.scrape "server" {
+	targets         = prometheus.exporter.unix.server.targets
+	scrape_interval = "60s"
+	forward_to      = [prometheus.relabel.server.receiver]
+}
+
+// 수집기의 저장 공간(볼륨)이 서버 디스크에 있어, 서버 폴더를 연결하지 않고 이 경로의 값만으로 디스크 전체 용량 확인
+prometheus.relabel "server" {
+	rule {
+		source_labels = ["__name__", "mountpoint"]
+		regex         = "node_memory_Mem(Available|Total)_bytes;|node_filesystem_(avail|size)_bytes;/var/lib/alloy/data"
+		action        = "keep"
+	}
+	forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+}
+
+prometheus.remote_write "grafana_cloud" {
+	endpoint {
+		url = sys.env("GRAFANA_CLOUD_METRICS_URL")
+
+		basic_auth {
+			username = sys.env("GRAFANA_CLOUD_METRICS_USER")
+			password = sys.env("GRAFANA_CLOUD_METRICS_TOKEN")
+		}
+	}
+}

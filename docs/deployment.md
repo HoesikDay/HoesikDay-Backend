@@ -134,13 +134,18 @@ DATA_GO_KR_SERVICE_KEY=
 VAPID_PUBLIC_KEY=
 VAPID_PRIVATE_KEY=
 VAPID_SUBJECT=
+
+# 지표를 보낼 Grafana Cloud (monitoring.md의 "운영 서버")
+GRAFANA_CLOUD_METRICS_URL=
+GRAFANA_CLOUD_METRICS_USER=
+GRAFANA_CLOUD_METRICS_TOKEN=
 ```
 
 - `WEB_DOMAIN`, `API_DOMAIN`은 `https://` 없이(`example.com`, `api.example.com`), `FRONTEND_ORIGIN`은 `https://`를 붙이고 끝의 `/` 없이(`https://example.com`) 적습니다.
 - `DB_HOST`는 RDS의 엔드포인트입니다.
 - 값에 `$`가 있으면 작은따옴표로 감쌉니다. 감싸지 않으면 변수로 처리해 값이 달라집니다.
 - DB, Redis 비밀번호는 로컬과 다른 값으로 새로 만듭니다.
-- 빠진 값이 있으면 실행되지 않고 변수 이름이 표시됩니다.
+- 빠진 값이 있으면 실행되지 않고 변수 이름이 표시됩니다. `GRAFANA_CLOUD_`로 시작하는 값은 앱과 관계없어 빠져도 배포됩니다.
 
 ### 5. EC2: RDS에 확장 설치
 
