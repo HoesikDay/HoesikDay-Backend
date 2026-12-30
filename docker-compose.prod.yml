@@ -139,8 +139,30 @@ services:
     mem_limit: 1g
     logging: *logging
 
+  # 앱 지표와 서버의 디스크, 메모리 사용량을 Grafana Cloud로 전송. 수집기 문제로 앱 배포가 실패하지 않도록 프로필로 분리해 따로 실행:
+  # docker compose --profile monitoring up -d alloy
+  alloy:
+    image: grafana/alloy:v1.23.0
+    # 지표에 서버 이름으로 표시. 정하지 않으면 컨테이너를 만들 때마다 바뀜
+    hostname: hoesikday-ec2
+    profiles: [monitoring]
+    restart: unless-stopped
+    command: run --disable-reporting --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    environment:
+      # 값이 빠져도 다른 컨테이너 배포를 막지 않도록 :? 없이 .env의 값을 그대로 전달
+      GRAFANA_CLOUD_METRICS_URL:
+      GRAFANA_CLOUD_METRICS_USER:
+      GRAFANA_CLOUD_METRICS_TOKEN:
+    volumes:
+      - ./docker/alloy:/etc/alloy:ro
+      # 전송하지 못한 지표를 다시 켠 뒤에 보내기 위해 보관
+      - alloy-data:/var/lib/alloy/data
+    mem_limit: 256m
+    logging: *logging
+
 volumes:
   letsencrypt:
   certbot-webroot:
   redis-data:
   kafka-data:
+  alloy-data:
